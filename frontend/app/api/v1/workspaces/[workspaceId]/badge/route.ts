@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
-import { prisma } from "@/lib/db/prisma";
-import { apiError, isUuid } from "@/lib/server/api";
-import { verifyBaselineToken } from "@/lib/server/baseline-token";
-import { contractPathCount } from "@/lib/server/baseline-audit";
+import { isUuid } from "@/lib/server/api";
+import { BadRequestError, isAppError, ServiceUnavailableError } from "@/lib/server/errors";
+import { withApiHandler } from "@/lib/server/http";
+import { getWorkspaceBadgeData } from "@/lib/server/services/baseline-service";
 
 export const dynamic = "force-dynamic";
 type Context = { params: Promise<{ workspaceId: string }> };
@@ -28,38 +28,39 @@ function unauthorized() {
   });
 }
 
-export async function GET(request: Request, context: Context) {
-  const { workspaceId } = await context.params;
-  if (!isUuid(workspaceId)) return apiError("Invalid workspace ID.", 400);
+export const GET = withApiHandler(
+  {
+    route: "/api/v1/workspaces/[workspaceId]/badge",
+    defaultCacheControl: "public, max-age=60, s-maxage=300, stale-while-revalidate=300",
+  },
+  async (request, ctx, context: Context) => {
+    const { workspaceId } = await context.params;
+    if (!isUuid(workspaceId)) throw new BadRequestError("Invalid workspace ID.");
 
-  const authorization = request.headers.get("authorization");
-  let token: string | null = null;
-  if (authorization !== null) {
-    const match = /^Bearer ([A-Za-z0-9_.-]{1,4096})$/.exec(authorization);
-    if (!match) return unauthorized();
-    token = match[1];
-  } else {
-    token = new URL(request.url).searchParams.get("token");
-  }
-  if (!token) return unauthorized();
-  const claims = verifyBaselineToken(token, workspaceId, "badge") ?? verifyBaselineToken(token, workspaceId, "read");
-  if (!claims) return unauthorized();
-
-  try {
-    const workspace = await prisma.workspace.findFirst({
-      where: { id: workspaceId, userId: claims.userId },
-      select: { id: true, baselineSnapshot: { select: { id: true, contract: true } } },
-    });
-    if (!workspace?.baselineSnapshot) return apiError("Workspace baseline not found.", 404);
-    return new NextResponse(svgBadge(contractPathCount(workspace.baselineSnapshot.contract)), {
-      status: 200,
-      headers: {
-        "Content-Type": "image/svg+xml; charset=utf-8",
-        "Cache-Control": "public, max-age=60, s-maxage=300, stale-while-revalidate=300",
-        "X-Content-Type-Options": "nosniff",
-      },
-    });
-  } catch {
-    return apiError("Unable to load the workspace badge.", 503);
-  }
-}
+    try {
+      const badge = await getWorkspaceBadgeData(request, workspaceId, ctx.ipAddress);
+      if (!badge.authorized) return unauthorized();
+      if (badge.notModified) {
+        return new NextResponse(null, {
+          status: 304,
+          headers: {
+            ETag: badge.etag,
+            "Cache-Control": "public, max-age=60, s-maxage=300, stale-while-revalidate=300",
+          },
+        });
+      }
+      return new NextResponse(svgBadge(badge.pathCount), {
+        status: 200,
+        headers: {
+          ETag: badge.etag,
+          "Content-Type": "image/svg+xml; charset=utf-8",
+          "Cache-Control": "public, max-age=60, s-maxage=300, stale-while-revalidate=300",
+          "X-Content-Type-Options": "nosniff",
+        },
+      });
+    } catch (error) {
+      if (isAppError(error)) throw error;
+      throw new ServiceUnavailableError("Unable to load the workspace badge.");
+    }
+  },
+);

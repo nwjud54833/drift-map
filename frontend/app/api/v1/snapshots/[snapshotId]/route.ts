@@ -1,61 +1,62 @@
 import { NextResponse } from "next/server";
-import { apiError, isUuid, readJsonBody, requireAuthenticatedUser } from "@/lib/server/api";
-import { prisma } from "@/lib/db/prisma";
+import { isUuid, readJsonBody, requireAuthenticatedUser } from "@/lib/server/api";
 import { snapshotUpdateSchema } from "@/lib/server/contracts";
+import { AppError, BadRequestError, isAppError } from "@/lib/server/errors";
+import { withApiHandler } from "@/lib/server/http";
+import { deleteSnapshot, getSnapshotDetail, updateSnapshot } from "@/lib/server/services/snapshot-service";
+
 type Context = { params: Promise<{ snapshotId: string }> };
 
-export async function GET(_request: Request, context: Context) {
+export const GET = withApiHandler({ route: "/api/v1/snapshots/[snapshotId]" }, async (_request, _ctx, context: Context) => {
   const authResult = await requireAuthenticatedUser();
   if (!authResult.ok) return authResult.response;
   const { snapshotId } = await context.params;
-  if (!isUuid(snapshotId)) return apiError("Invalid snapshot ID.", 400);
-  try {
-    const snapshot = await prisma.contractSnapshot.findFirst({ where: { id: snapshotId, workspace: { userId: authResult.userId } }, include: { samples: true } });
-    if (!snapshot) return apiError("Snapshot not found.", 404);
-    return NextResponse.json({ snapshot });
-  } catch {
-    return apiError("Unable to load the snapshot.", 500);
-  }
-}
+  if (!isUuid(snapshotId)) throw new BadRequestError("Invalid snapshot ID.");
 
-export async function DELETE(_request: Request, context: Context) {
-  const authResult = await requireAuthenticatedUser();
-  if (!authResult.ok) return authResult.response;
-  const { snapshotId } = await context.params;
-  if (!isUuid(snapshotId)) return apiError("Invalid snapshot ID.", 400);
   try {
-    const result = await prisma.$transaction(async (tx) => {
-      const snapshot = await tx.contractSnapshot.findFirst({ where: { id: snapshotId, workspace: { userId: authResult.userId } }, select: { id: true, workspaceId: true } });
-      if (!snapshot) return null;
-      const workspace = await tx.workspace.findFirst({ where: { id: snapshot.workspaceId, userId: authResult.userId }, select: { id: true, baselineSnapshotId: true, candidateSnapshotId: true } });
-      if (!workspace) return null;
-      await tx.workspace.update({ where: { id: workspace.id }, data: {
-        ...(workspace.baselineSnapshotId === snapshot.id ? { baselineSnapshot: { disconnect: true } } : {}),
-        ...(workspace.candidateSnapshotId === snapshot.id ? { candidateSnapshot: { disconnect: true } } : {}),
-      } });
-      await tx.contractSnapshot.delete({ where: { id: snapshot.id } });
-      return { id: snapshot.id };
-    });
-    if (!result) return apiError("Snapshot not found.", 404);
-    return new NextResponse(null, { status: 204 });
-  } catch {
-    return apiError("Unable to delete the snapshot.", 500);
-  }
-}
-
-export async function PATCH(request: Request, context: Context) {
-  const authResult = await requireAuthenticatedUser();
-  if (!authResult.ok) return authResult.response;
-  const { snapshotId } = await context.params;
-  if (!isUuid(snapshotId)) return apiError("Invalid snapshot ID.", 400);
-  try {
-    const parsed = snapshotUpdateSchema.safeParse(await readJsonBody(request));
-    if (!parsed.success) return apiError("Invalid snapshot request.", 400);
-    const result = await prisma.contractSnapshot.updateMany({ where: { id: snapshotId, workspace: { userId: authResult.userId } }, data: parsed.data });
-    if (result.count !== 1) return apiError("Snapshot not found.", 404);
-    const snapshot = await prisma.contractSnapshot.findFirst({ where: { id: snapshotId, workspace: { userId: authResult.userId } }, include: { samples: true } });
+    const snapshot = await getSnapshotDetail(authResult.userId, snapshotId);
     return NextResponse.json({ snapshot });
   } catch (error) {
-    return apiError(error instanceof RangeError ? error.message : "Unable to rename the snapshot.", error instanceof RangeError ? 413 : 500);
+    if (isAppError(error)) throw error;
+    throw new AppError("Unable to load the snapshot.", 500, "snapshot_read_failed");
   }
-}
+});
+
+export const DELETE = withApiHandler(
+  { route: "/api/v1/snapshots/[snapshotId]", enforceSameOrigin: true },
+  async (_request, ctx, context: Context) => {
+    const authResult = await requireAuthenticatedUser();
+    if (!authResult.ok) return authResult.response;
+    const { snapshotId } = await context.params;
+    if (!isUuid(snapshotId)) throw new BadRequestError("Invalid snapshot ID.");
+
+    try {
+      await deleteSnapshot(authResult.userId, snapshotId, ctx.ipAddress);
+      return new NextResponse(null, { status: 204 });
+    } catch (error) {
+      if (isAppError(error)) throw error;
+      throw new AppError("Unable to delete the snapshot.", 500, "snapshot_delete_failed");
+    }
+  },
+);
+
+export const PATCH = withApiHandler(
+  { route: "/api/v1/snapshots/[snapshotId]", enforceSameOrigin: true },
+  async (request, _ctx, context: Context) => {
+    const authResult = await requireAuthenticatedUser();
+    if (!authResult.ok) return authResult.response;
+    const { snapshotId } = await context.params;
+    if (!isUuid(snapshotId)) throw new BadRequestError("Invalid snapshot ID.");
+
+    const parsed = snapshotUpdateSchema.safeParse(await readJsonBody(request));
+    if (!parsed.success) throw new BadRequestError("Invalid snapshot request.");
+
+    try {
+      const snapshot = await updateSnapshot(authResult.userId, snapshotId, parsed.data);
+      return NextResponse.json({ snapshot });
+    } catch (error) {
+      if (isAppError(error)) throw error;
+      throw new AppError("Unable to rename the snapshot.", 500, "snapshot_update_failed");
+    }
+  },
+);

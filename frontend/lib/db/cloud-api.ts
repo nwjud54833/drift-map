@@ -13,11 +13,90 @@ function sourceFromDb(source: string): ContractSnapshot["samples"][number]["sour
   return source === "workspace_import" ? "workspace-import" : source as ContractSnapshot["samples"][number]["source"];
 }
 
+export interface OrganizationSummary {
+  id: string;
+  slug: string;
+  name: string;
+  plan: "free" | "pro" | "team" | "enterprise";
+  isPersonal: boolean;
+  memberships?: Array<{ role: "owner" | "admin" | "maintainer" | "viewer" }>;
+  _count?: { workspaces: number; memberships: number };
+}
+
+export interface ApiTokenSummary {
+  id: string;
+  name: string;
+  prefix: string;
+  scopes: Array<"read" | "promote" | "badge" | "review" | "ci">;
+  expiresAt: string;
+  revokedAt: string | null;
+  lastUsedAt: string | null;
+  createdAt: string;
+}
+
+export interface CiCheckRunSummary {
+  id: string;
+  workspaceId: string;
+  provider: "github_actions" | "cli" | "api";
+  branch: string | null;
+  prNumber: number | null;
+  commitSha: string | null;
+  actor: string | null;
+  direction: ContractDirection;
+  verdict: "pass" | "warn" | "fail" | "error";
+  breakingCount: number;
+  warningCount: number;
+  safeCount: number;
+  infoCount: number;
+  durationMs: number | null;
+  reportUrl: string | null;
+  createdAt: string;
+}
+
+export interface WebhookEndpointSummary {
+  id: string;
+  url: string;
+  description: string;
+  events: string[];
+  enabled: boolean;
+  signingSecret?: string;
+  createdAt: string;
+}
+
+export async function listCloudWorkspacesPage(cursor?: string | null): Promise<{ workspaces: Workspace[]; nextCursor: string | null }> {
+  const url = cursor ? `/api/v1/workspaces?cursor=${encodeURIComponent(cursor)}` : "/api/v1/workspaces";
+  const response = await fetch(url, { cache: "no-store" });
+  if (!response.ok) throw new Error(response.status === 401 ? "Sign in to use Cloud mode." : await responseError(response, "Unable to load cloud workspaces."));
+  const body = await response.json() as { workspaces: Array<Record<string, unknown>>; nextCursor?: string | null };
+  return {
+    workspaces: body.workspaces.map((item) => ({
+      id: String(item.id),
+      name: String(item.name),
+      direction: item.direction as Workspace["direction"],
+      baselineSnapshotId: (item.baselineSnapshotId as string | null) ?? null,
+      candidateSnapshotId: (item.candidateSnapshotId as string | null) ?? null,
+      createdAt: String(item.createdAt),
+      updatedAt: String(item.updatedAt),
+    })),
+    nextCursor: body.nextCursor ?? null,
+  };
+}
+
 export async function loadCloudWorkbench(): Promise<{ workspaces: Workspace[]; snapshots: ContractSnapshot[] }> {
   const response = await fetch("/api/v1/workspaces", { cache: "no-store" });
   if (!response.ok) throw new Error(response.status === 401 ? "Sign in to use Cloud mode." : await responseError(response, "Unable to load cloud workspaces."));
-  const list = await response.json() as { workspaces: Array<Record<string, unknown>> };
-  const details = await Promise.all(list.workspaces.map(async (item) => {
+  const firstPage = await response.json() as { workspaces: Array<Record<string, unknown>>; nextCursor?: string | null };
+  const allSummaries = [...firstPage.workspaces];
+  let cursor = firstPage.nextCursor ?? null;
+  while (cursor) {
+    const nextResponse = await fetch(`/api/v1/workspaces?cursor=${encodeURIComponent(cursor)}`, { cache: "no-store" });
+    if (!nextResponse.ok) break;
+    const nextPage = await nextResponse.json() as { workspaces: Array<Record<string, unknown>>; nextCursor?: string | null };
+    allSummaries.push(...nextPage.workspaces);
+    cursor = nextPage.nextCursor ?? null;
+  }
+
+  const details = await Promise.all(allSummaries.map(async (item) => {
     const detailResponse = await fetch(`/api/v1/workspaces/${String(item.id)}`, { cache: "no-store" });
     if (!detailResponse.ok) throw new Error(await responseError(detailResponse, detailResponse.status === 404 ? "A workspace was removed while it was loading. Refresh to continue." : "Unable to load a cloud workspace."));
     return (await detailResponse.json() as { workspace: Record<string, unknown> }).workspace;
@@ -45,9 +124,13 @@ export async function loadCloudWorkbench(): Promise<{ workspaces: Workspace[]; s
   return { workspaces, snapshots };
 }
 
-export async function createCloudWorkspace(name: string, direction: Workspace["direction"]): Promise<Workspace> {
-  const response = await fetch("/api/v1/workspaces", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name, direction }) });
-  if (!response.ok) throw new Error(response.status === 401 ? "Sign in to create cloud workspaces." : "Unable to create the cloud workspace.");
+export async function createCloudWorkspace(name: string, direction: Workspace["direction"], organizationId?: string): Promise<Workspace> {
+  const response = await fetch("/api/v1/workspaces", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ name, direction, ...(organizationId ? { organizationId } : {}) }),
+  });
+  if (!response.ok) throw new Error(response.status === 401 ? "Sign in to create cloud workspaces." : await responseError(response, "Unable to create the cloud workspace."));
   return (await response.json() as { workspace: Workspace }).workspace;
 }
 
@@ -121,3 +204,85 @@ export async function loadOrCreateCloudDiff(workspaceId: string, baselineSnapsho
   };
 }
 
+export async function listCloudOrganizations(): Promise<OrganizationSummary[]> {
+  const response = await fetch("/api/v1/orgs", { cache: "no-store" });
+  if (!response.ok) throw new Error(await responseError(response, "Unable to load organizations."));
+  return ((await response.json()) as { organizations: OrganizationSummary[] }).organizations;
+}
+
+export async function createCloudOrganization(name: string, slug?: string): Promise<OrganizationSummary> {
+  const response = await fetch("/api/v1/orgs", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ name, ...(slug ? { slug } : {}) }),
+  });
+  if (!response.ok) throw new Error(await responseError(response, "Unable to create organization."));
+  return ((await response.json()) as { organization: OrganizationSummary }).organization;
+}
+
+export async function listCloudWorkspaceTokens(workspaceId: string): Promise<ApiTokenSummary[]> {
+  const response = await fetch(`/api/v1/workspaces/${encodeURIComponent(workspaceId)}/tokens`, { cache: "no-store" });
+  if (!response.ok) throw new Error(await responseError(response, "Unable to load API tokens."));
+  return ((await response.json()) as { tokens: ApiTokenSummary[] }).tokens;
+}
+
+export async function revokeCloudWorkspaceToken(workspaceId: string, tokenId: string): Promise<void> {
+  const response = await fetch(`/api/v1/workspaces/${encodeURIComponent(workspaceId)}/tokens/${encodeURIComponent(tokenId)}`, {
+    method: "DELETE",
+  });
+  if (!response.ok) throw new Error(await responseError(response, "Unable to revoke the API token."));
+}
+
+export async function listCloudCiRuns(workspaceId: string): Promise<{ runs: CiCheckRunSummary[]; nextCursor: string | null }> {
+  const response = await fetch(`/api/v1/workspaces/${encodeURIComponent(workspaceId)}/ci-runs`, { cache: "no-store" });
+  if (!response.ok) throw new Error(await responseError(response, "Unable to load CI check runs."));
+  return await response.json() as { runs: CiCheckRunSummary[]; nextCursor: string | null };
+}
+
+export async function getCloudRulePolicy(workspaceId: string): Promise<{ failOn: "breaking" | "warning" | "off"; rules: Record<string, string> }> {
+  const response = await fetch(`/api/v1/workspaces/${encodeURIComponent(workspaceId)}/policy`, { cache: "no-store" });
+  if (!response.ok) throw new Error(await responseError(response, "Unable to load rule policy."));
+  return ((await response.json()) as { policy: { failOn: "breaking" | "warning" | "off"; rules: Record<string, string> } }).policy;
+}
+
+export async function updateCloudRulePolicy(workspaceId: string, failOn: "breaking" | "warning" | "off", rules: Record<string, string>) {
+  const response = await fetch(`/api/v1/workspaces/${encodeURIComponent(workspaceId)}/policy`, {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ failOn, rules }),
+  });
+  if (!response.ok) throw new Error(await responseError(response, "Unable to update rule policy."));
+  return ((await response.json()) as { policy: { failOn: "breaking" | "warning" | "off"; rules: Record<string, string> } }).policy;
+}
+
+export async function listCloudWebhooks(workspaceId: string): Promise<WebhookEndpointSummary[]> {
+  const response = await fetch(`/api/v1/workspaces/${encodeURIComponent(workspaceId)}/webhooks`, { cache: "no-store" });
+  if (!response.ok) throw new Error(await responseError(response, "Unable to load webhooks."));
+  return ((await response.json()) as { webhooks: WebhookEndpointSummary[] }).webhooks;
+}
+
+export async function createCloudWebhook(workspaceId: string, payload: { url: string; description?: string; events?: string[] }): Promise<WebhookEndpointSummary> {
+  const response = await fetch(`/api/v1/workspaces/${encodeURIComponent(workspaceId)}/webhooks`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) throw new Error(await responseError(response, "Unable to create webhook endpoint."));
+  return ((await response.json()) as { webhook: WebhookEndpointSummary }).webhook;
+}
+
+export async function deleteCloudWebhook(workspaceId: string, webhookId: string): Promise<void> {
+  const response = await fetch(`/api/v1/workspaces/${encodeURIComponent(workspaceId)}/webhooks/${encodeURIComponent(webhookId)}`, {
+    method: "DELETE",
+  });
+  if (!response.ok) throw new Error(await responseError(response, "Unable to delete webhook endpoint."));
+}
+
+export async function deleteCloudAccount(): Promise<void> {
+  const response = await fetch("/api/v1/user", {
+    method: "DELETE",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ confirm: "DELETE" }),
+  });
+  if (!response.ok) throw new Error(await responseError(response, "Unable to delete account."));
+}

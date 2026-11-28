@@ -252,10 +252,11 @@ export function WorkbenchPage() {
         promoteResponse.json() as Promise<TokenResponse>,
         badgeResponse.json() as Promise<TokenResponse>,
       ]);
-      const endpointUrl = `https://driftmap.in/api/v1/workspaces/${encodeURIComponent(active.id)}/baseline`;
+      const appOrigin = typeof window !== "undefined" ? window.location.origin : "https://driftmap.in";
+      const endpointUrl = `${appOrigin}/api/v1/workspaces/${encodeURIComponent(active.id)}/baseline`;
       const url = new URL(endpointUrl);
       url.searchParams.set("token", readToken.token);
-      const badgeUrl = new URL(`https://driftmap.in/api/v1/workspaces/${encodeURIComponent(active.id)}/badge`);
+      const badgeUrl = new URL(`${appOrigin}/api/v1/workspaces/${encodeURIComponent(active.id)}/badge`);
       badgeUrl.searchParams.set("token", badgeToken.token);
       setCiExport({
         baselineUrl: url.toString(),
