@@ -1,60 +1,69 @@
 import { NextResponse } from "next/server";
-import { createBaselineToken, type BaselineTokenScope } from "@/lib/server/baseline-token";
-import { apiError, isUuid, readJsonBody, requireAuthenticatedUser } from "@/lib/server/api";
-import { prisma } from "@/lib/db/prisma";
-import { contractPathCount, decodeBaselinePromotionNotes } from "@/lib/server/baseline-audit";
 import { z } from "zod";
+import { isUuid, readJsonBody, requireAuthenticatedUser } from "@/lib/server/api";
+import { tokenScopeSchema } from "@/lib/server/contracts";
+import { AppError, BadRequestError, ConflictError, isAppError, NotFoundError } from "@/lib/server/errors";
+import { withApiHandler } from "@/lib/server/http";
+import { enforceRateLimit } from "@/lib/server/rate-limit";
+import { issueWorkspaceToken } from "@/lib/server/services/token-service";
 
 type Context = { params: Promise<{ workspaceId: string }> };
 
-export async function POST(request: Request, context: Context) {
-  const authResult = await requireAuthenticatedUser();
-  if (!authResult.ok) return authResult.response;
+export const POST = withApiHandler(
+  {
+    route: "/api/v1/workspaces/[workspaceId]/baseline/token",
+    enforceSameOrigin: true,
+    defaultCacheControl: "private, no-store",
+  },
+  async (request, ctx, context: Context) => {
+    const authResult = await requireAuthenticatedUser();
+    if (!authResult.ok) return authResult.response;
 
-  const { workspaceId } = await context.params;
-  if (!isUuid(workspaceId)) return apiError("Invalid workspace ID.", 400);
+    const { workspaceId } = await context.params;
+    if (!isUuid(workspaceId)) throw new BadRequestError("Invalid workspace ID.");
 
-  let scope: BaselineTokenScope = "read";
-  if (request.headers.get("content-length") || request.body) {
-    let body: unknown;
-    try { body = await readJsonBody(request); }
-    catch { return apiError("Token request body must be valid JSON.", 400); }
-    const parsed = z.object({ scope: z.enum(["read", "promote", "badge", "review"]).default("read") }).strict().safeParse(body);
-    if (!parsed.success) return apiError("Token scope must be read, promote, badge, or review.", 400);
-    scope = parsed.data.scope;
-  }
+    await enforceRateLimit({ key: `tokens:issue:${authResult.userId}`, limit: 60, windowSeconds: 60 });
 
-  try {
-    const workspace = await prisma.workspace.findFirst({
-      where: { id: workspaceId, userId: authResult.userId },
-      select: {
-        id: true,
-        baselineSnapshot: { select: { id: true, versionLabel: true, notes: true, createdAt: true, contract: true } },
-        candidateSnapshot: { select: { id: true } },
-      },
-    });
-    if (!workspace) return apiError("Workspace not found.", 404);
-    if (!workspace.baselineSnapshot) return apiError("Set a baseline snapshot before creating a CI token.", 409);
-    if (scope === "review" && !workspace.candidateSnapshot) return apiError("Set a candidate snapshot before creating a review link.", 409);
+    let scope: "read" | "promote" | "badge" | "review" | "ci" = "read";
+    let name: string | undefined;
+    let expiresInDays: number | undefined;
+    if (request.headers.get("content-length") || request.body) {
+      let body: unknown;
+      try {
+        body = await readJsonBody(request);
+      } catch {
+        throw new BadRequestError("Token request body must be valid JSON.");
+      }
+      const parsed = z.object({
+        scope: tokenScopeSchema.default("read"),
+        name: z.string().trim().min(1).max(120).optional(),
+        expiresInDays: z.number().int().min(1).max(365).optional(),
+      }).strict().safeParse(body);
+      if (!parsed.success) throw new BadRequestError("Token scope must be read, promote, badge, review, or ci.");
+      scope = parsed.data.scope;
+      name = parsed.data.name;
+      expiresInDays = parsed.data.expiresInDays;
+    }
 
-    const issued = createBaselineToken(authResult.userId, workspace.id, scope, Date.now(), process.env.AUTH_SECRET,
-      scope === "review" && workspace.candidateSnapshot ? {
-        baselineSnapshotId: workspace.baselineSnapshot.id,
-        candidateSnapshotId: workspace.candidateSnapshot.id,
-      } : undefined);
-    if (!issued) return apiError("Baseline token signing is unavailable.", 503);
-    const audit = decodeBaselinePromotionNotes(workspace.baselineSnapshot.notes);
-    return NextResponse.json({
-      ...issued,
-      baseline: {
-        revision: workspace.baselineSnapshot.versionLabel,
-        pathCount: audit?.pathCount ?? contractPathCount(workspace.baselineSnapshot.contract),
-        lastPromotedAt: audit?.promotedAt ?? null,
-        commitSha: audit?.commitSha ?? null,
-        actor: audit?.actor ?? null,
-      },
-    }, { headers: { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer", Vary: "Cookie" } });
-  } catch {
-    return apiError("Unable to create a workspace baseline token.", 500);
-  }
-}
+    try {
+      const issued = await issueWorkspaceToken({
+        userId: authResult.userId,
+        workspaceId,
+        scope,
+        name,
+        expiresInDays,
+        ipAddress: ctx.ipAddress,
+      });
+      if (issued.kind === "not_found") throw new NotFoundError("Workspace not found.");
+      if (issued.kind === "no_baseline") throw new ConflictError("Set a baseline snapshot before creating a CI token.");
+      if (issued.kind === "no_candidate") throw new ConflictError("Set a candidate snapshot before creating a review link.");
+
+      return NextResponse.json(issued.data, {
+        headers: { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer", Vary: "Cookie" },
+      });
+    } catch (error) {
+      if (isAppError(error)) throw error;
+      throw new AppError("Unable to create a workspace baseline token.", 500, "token_issue_failed");
+    }
+  },
+);

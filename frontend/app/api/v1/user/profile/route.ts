@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { prisma } from "@/lib/db/prisma";
-import { apiError, readJsonBody, requireAuthenticatedUser } from "@/lib/server/api";
+import { readJsonBody, requireAuthenticatedUser } from "@/lib/server/api";
+import { BadRequestError, isAppError, ServiceUnavailableError } from "@/lib/server/errors";
+import { withApiHandler } from "@/lib/server/http";
+import { saveUserOnboardingProfile } from "@/lib/server/services/user-service";
 
 export const dynamic = "force-dynamic";
 
@@ -12,47 +14,31 @@ const profileSchema = z.object({
   cicdTool: z.enum(["github-actions", "gitlab-ci", "circleci", "jenkins", "azure-devops", "other"]),
 }).strict();
 
-export async function POST(request: Request) {
-  const origin = request.headers.get("origin");
-  if (origin) {
+export const POST = withApiHandler(
+  { route: "/api/v1/user/profile", enforceSameOrigin: true, requireJson: true },
+  async (request) => {
+    const authenticated = await requireAuthenticatedUser();
+    if (!authenticated.ok) return authenticated.response;
+
+    let body: unknown;
     try {
-      if (new URL(origin).origin !== new URL(request.url).origin) return apiError("Cross-origin requests are not accepted.", 403);
-    } catch {
-      return apiError("Invalid request origin.", 403);
+      body = await readJsonBody(request, MAX_PROFILE_BODY_BYTES);
+    } catch (error) {
+      if (error instanceof RangeError) {
+        return NextResponse.json({ error: "Survey response is too large." }, { status: 413 });
+      }
+      throw new BadRequestError("Request must contain valid JSON.");
     }
-  }
-  if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
-    return apiError("Content-Type must be application/json.", 415);
-  }
 
-  const authenticated = await requireAuthenticatedUser();
-  if (!authenticated.ok) return authenticated.response;
+    const parsed = profileSchema.safeParse(body);
+    if (!parsed.success) throw new BadRequestError("Choose a company size, API type, and CI/CD tool.");
 
-  let body: unknown;
-  try {
-    body = await readJsonBody(request, MAX_PROFILE_BODY_BYTES);
-  } catch (error) {
-    return apiError(error instanceof RangeError ? "Survey response is too large." : "Request must contain valid JSON.", error instanceof RangeError ? 413 : 400);
-  }
-  const parsed = profileSchema.safeParse(body);
-  if (!parsed.success) return apiError("Choose a company size, API type, and CI/CD tool.", 400);
-
-  try {
-    await prisma.$transaction([
-      prisma.userProfile.upsert({
-        where: { userId: authenticated.userId },
-        create: { userId: authenticated.userId, ...parsed.data },
-        update: parsed.data,
-        select: { userId: true },
-      }),
-      prisma.user.update({
-        where: { id: authenticated.userId },
-        data: { surveyCompleted: true },
-        select: { id: true },
-      }),
-    ]);
-    return NextResponse.json({ status: "saved" }, { headers: { "Cache-Control": "no-store" } });
-  } catch {
-    return NextResponse.json({ error: "Your survey could not be saved. Please try again." }, { status: 503, headers: { "Cache-Control": "no-store" } });
-  }
-}
+    try {
+      await saveUserOnboardingProfile(authenticated.userId, parsed.data);
+      return NextResponse.json({ status: "saved" });
+    } catch (error) {
+      if (isAppError(error)) throw error;
+      throw new ServiceUnavailableError("Your survey could not be saved. Please try again.");
+    }
+  },
+);

@@ -2,6 +2,7 @@ import NextAuth from "next-auth";
 import Google from "next-auth/providers/google";
 import { PrismaAdapter } from "@auth/prisma-adapter";
 import { prisma } from "@/lib/db/prisma";
+import { ensurePersonalOrganization } from "@/lib/server/services/organization-service";
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   adapter: PrismaAdapter(prisma),
@@ -12,6 +13,16 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     session({ session, user }) {
       if (session.user) session.user.id = user.id;
       return session;
+    },
+  },
+  events: {
+    async createUser({ user }) {
+      if (!user.id) return;
+      try {
+        await ensurePersonalOrganization(user.id, user.name, user.email);
+      } catch {
+        // Provisioning falls back lazily on the first workspace write if unavailable during sign-up.
+      }
     },
   },
   providers: [

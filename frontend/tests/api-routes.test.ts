@@ -20,6 +20,7 @@ vi.mock("@/lib/db/prisma", () => ({
 import { GET as getWorkspaces, POST as postWorkspace } from "@/app/api/v1/workspaces/route";
 import { GET as getWorkspace } from "@/app/api/v1/workspaces/[workspaceId]/route";
 import { GET as getSnapshot, PATCH as patchSnapshot } from "@/app/api/v1/snapshots/[snapshotId]/route";
+import { workspaceAccessWhere } from "@/lib/server/authz";
 
 beforeEach(() => { vi.clearAllMocks(); });
 
@@ -57,7 +58,9 @@ describe("authenticated resource boundaries", () => {
     const workspaceId = "6f9619ff-8b86-4d3a-a5a5-6d2a7e5b6c10";
     const response = await getWorkspace(new Request("http://localhost"), { params: Promise.resolve({ workspaceId }) });
     expect(response.status).toBe(404);
-    expect(findFirstMock).toHaveBeenCalledWith(expect.objectContaining({ where: { id: workspaceId, userId: "user-a" } }));
+    expect(findFirstMock).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: workspaceId, ...workspaceAccessWhere("user-a", "viewer") },
+    }));
   });
 
   it("rejects malformed resource IDs before querying Prisma", async () => {
@@ -82,7 +85,9 @@ describe("authenticated resource boundaries", () => {
     const snapshotId = "f47ac10b-58cc-4372-a567-0e02b2c3d479";
     const response = await patchSnapshot(new Request(`http://localhost/api/v1/snapshots/${snapshotId}`, { method: "PATCH", body: JSON.stringify({ versionLabel: "renamed" }), headers: { "content-type": "application/json" } }), { params: Promise.resolve({ snapshotId }) });
     expect(response.status).toBe(404);
-    expect(updateManyMock).toHaveBeenCalledWith(expect.objectContaining({ where: { id: snapshotId, workspace: { userId: "user-a" } } }));
+    expect(updateManyMock).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: snapshotId, workspace: workspaceAccessWhere("user-a", "maintainer") },
+    }));
   });
 
   it("validates snapshot rename payloads", async () => {
@@ -127,7 +132,7 @@ describe("diff endpoint boundaries", () => {
     const response = await getDiffs(new Request("http://localhost/api/v1/diffs"));
     expect(response.status).toBe(200);
     expect(diffFindManyMock).toHaveBeenCalledWith(expect.objectContaining({
-      where: { workspace: { userId: "user-a" } },
+      where: { workspace: workspaceAccessWhere("user-a", "viewer") },
     }));
   });
 
@@ -140,7 +145,7 @@ describe("diff endpoint boundaries", () => {
     const response = await getDiffs(new Request(`http://localhost/api/v1/diffs?workspaceId=${workspaceId}&baselineSnapshotId=${baselineId}&candidateSnapshotId=${candidateId}&direction=request`));
     expect(response.status).toBe(404);
     expect(diffFindFirstMock).toHaveBeenCalledWith(expect.objectContaining({
-      where: expect.objectContaining({ workspace: { userId: "user-a" }, direction: "request" }),
+      where: expect.objectContaining({ workspace: workspaceAccessWhere("user-a", "viewer"), direction: "request" }),
     }));
   });
 

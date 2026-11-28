@@ -1,34 +1,54 @@
 import { NextResponse } from "next/server";
-import { apiError, readJsonBody, requireAuthenticatedUser } from "@/lib/server/api";
-import { prisma } from "@/lib/db/prisma";
+import { isUuid, readJsonBody, requireAuthenticatedUser } from "@/lib/server/api";
+import { AppError, BadRequestError, isAppError } from "@/lib/server/errors";
+import { parsePagination, withApiHandler } from "@/lib/server/http";
 import { workspaceCreateSchema } from "@/lib/server/contracts";
+import { enforceRateLimit } from "@/lib/server/rate-limit";
+import { createWorkspace, listWorkspaces } from "@/lib/server/services/workspace-service";
 
-export async function GET() {
+export const GET = withApiHandler({ route: "/api/v1/workspaces" }, async (request) => {
   const authResult = await requireAuthenticatedUser();
   if (!authResult.ok) return authResult.response;
-  try {
-    const workspaces = await prisma.workspace.findMany({ where: { userId: authResult.userId }, orderBy: { updatedAt: "desc" }, select: { id: true, name: true, direction: true, baselineSnapshotId: true, candidateSnapshotId: true, createdAt: true, updatedAt: true } });
-    return NextResponse.json({ workspaces });
-  } catch {
-    return apiError("Unable to load workspaces.", 500);
+
+  const { cursor, limit } = parsePagination(request);
+  const url = new URL(request.url);
+  const organizationId = url.searchParams.get("organizationId")?.trim() || null;
+  if (organizationId && !isUuid(organizationId)) {
+    throw new BadRequestError("Invalid organization ID.");
   }
-}
+  const includeArchived = url.searchParams.get("archived") === "true";
 
-export async function POST(request: Request) {
-  const authResult = await requireAuthenticatedUser();
-  if (!authResult.ok) return authResult.response;
-  let data: ReturnType<typeof workspaceCreateSchema.parse>;
   try {
-    const parsed = workspaceCreateSchema.safeParse(await readJsonBody(request));
-    if (!parsed.success) return apiError("Invalid workspace request.", 400);
-    data = parsed.data;
+    const { items, nextCursor } = await listWorkspaces(authResult.userId, {
+      cursor,
+      limit,
+      organizationId,
+      includeArchived,
+    });
+    return NextResponse.json({ workspaces: items, nextCursor });
   } catch (error) {
-    return apiError(error instanceof RangeError ? error.message : "Request body must be valid JSON.", error instanceof RangeError ? 413 : 400);
+    if (isAppError(error)) throw error;
+    throw new AppError("Unable to load workspaces.", 500, "workspace_list_failed");
   }
-  try {
-    const workspace = await prisma.workspace.create({ data: { ...data, userId: authResult.userId }, select: { id: true, name: true, direction: true, baselineSnapshotId: true, candidateSnapshotId: true, createdAt: true, updatedAt: true } });
-    return NextResponse.json({ workspace }, { status: 201 });
-  } catch {
-    return apiError("Unable to create the workspace.", 500);
-  }
-}
+});
+
+export const POST = withApiHandler(
+  { route: "/api/v1/workspaces", enforceSameOrigin: true },
+  async (request, ctx) => {
+    const authResult = await requireAuthenticatedUser();
+    if (!authResult.ok) return authResult.response;
+
+    await enforceRateLimit({ key: `workspaces:create:${authResult.userId}`, limit: 60, windowSeconds: 60 });
+
+    const parsed = workspaceCreateSchema.safeParse(await readJsonBody(request));
+    if (!parsed.success) throw new BadRequestError("Invalid workspace request.");
+
+    try {
+      const workspace = await createWorkspace(authResult.userId, parsed.data, ctx.ipAddress);
+      return NextResponse.json({ workspace }, { status: 201 });
+    } catch (error) {
+      if (isAppError(error)) throw error;
+      throw new AppError("Unable to create the workspace.", 500, "workspace_create_failed");
+    }
+  },
+);

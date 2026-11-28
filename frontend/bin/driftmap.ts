@@ -12,6 +12,7 @@
  * Nothing here may import Prisma, Auth.js, Dexie, or a Next.js runtime.
  */
 
+import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -363,11 +364,22 @@ function isStoredContract(value: unknown): value is StoredContract {
     && typeof contract.fingerprint === "string";
 }
 
+export function allowedBaselineHosts(): Set<string> {
+  const hosts = new Set<string>(["driftmap.in"]);
+  const extra = process.env.DRIFTMAP_ALLOWED_HOSTS ?? "";
+  for (const entry of extra.split(",")) {
+    const normalized = entry.trim().toLowerCase();
+    if (normalized) hosts.add(normalized);
+  }
+  return hosts;
+}
+
 export function validateHostedBaselineUrl(input: string): URL | null {
   try {
     const url = new URL(input);
+    const hosts = allowedBaselineHosts();
     if (url.protocol !== "https:"
-      || url.hostname !== "driftmap.in"
+      || !hosts.has(url.hostname.toLowerCase())
       || url.port !== ""
       || url.username !== ""
       || url.password !== ""
@@ -724,7 +736,8 @@ function workbenchReviewUrl(direction: ContractDirection, baseline: LoadedInput,
     if (Buffer.byteLength(payload, "utf8") > 4 * 1024 * 1024) return null;
     const encoded = `z.${gzipSync(Buffer.from(payload, "utf8"), { level: 9 }).toString("base64url")}`;
     if (encoded.length > 7_000) return null;
-    const url = new URL("https://driftmap.in/workbench");
+    const baseWebUrl = process.env.DRIFTMAP_WEB_URL?.trim() || "https://driftmap.in";
+    const url = new URL("/workbench", baseWebUrl);
     url.searchParams.set("review", encoded);
     return url.toString().length <= 8_000 ? url.toString() : null;
   } catch {
@@ -892,11 +905,21 @@ export async function promoteCandidate(
   const commitSha = process.env.GITHUB_SHA?.trim();
   const actor = process.env.GITHUB_ACTOR?.trim();
 
+  const idempotencyKey = `promote-${createHash("sha256")
+    .update(`${url.pathname}:${commitSha ?? ""}:${raw}`)
+    .digest("hex")
+    .slice(0, 32)}`;
+
   let response: Response;
   try {
     response = await fetchImpl(url, {
       method: "POST",
-      headers: { accept: "application/json", "content-type": "application/json", authorization: `Bearer ${token}` },
+      headers: {
+        accept: "application/json",
+        "content-type": "application/json",
+        authorization: `Bearer ${token}`,
+        "idempotency-key": idempotencyKey,
+      },
       body: JSON.stringify({
         document: raw,
         versionLabel: `main ${new Date().toISOString().slice(0, 10)}`,
@@ -964,6 +987,38 @@ async function main(): Promise<number> {
       candidate: basename(parsed.options.candidatePath),
       link: process.env.DRIFTMAP_CONTEXT_URL ?? null,
     });
+  }
+  if (process.env.DRIFTMAP_REPORT_RUN === "true" && outcome.summary && /^https:\/\//i.test(parsed.options.baselinePath)) {
+    const baselineUrl = validateHostedBaselineUrl(parsed.options.baselinePath);
+    const token = process.env.DRIFTMAP_BASELINE_TOKEN?.trim() || baselineUrl?.searchParams.get("token")?.trim();
+    if (baselineUrl && token) {
+      const ciRunsUrl = new URL(baselineUrl.pathname.replace(/\/baseline$/, "/ci-runs"), baselineUrl.origin);
+      const verdict = outcome.exitCode === 1 ? "fail" : outcome.summary.warning > 0 ? "warn" : "pass";
+      const commitSha = process.env.GITHUB_SHA?.trim();
+      const actor = process.env.GITHUB_ACTOR?.trim();
+      await fetch(ciRunsUrl, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${token}`,
+          "idempotency-key": `cirun-${createHash("sha256").update(`${ciRunsUrl.pathname}:${commitSha ?? ""}:${verdict}`).digest("hex").slice(0, 32)}`,
+        },
+        body: JSON.stringify({
+          provider: process.env.GITHUB_ACTIONS === "true" ? "github_actions" : "cli",
+          ...(process.env.GITHUB_REF_NAME ? { branch: process.env.GITHUB_REF_NAME.slice(0, 255) } : {}),
+          ...(commitSha && /^[0-9a-f]{7,64}$/i.test(commitSha) ? { commitSha } : {}),
+          ...(actor && /^[A-Za-z0-9_.\-[\]]{1,100}$/.test(actor) ? { actor } : {}),
+          direction: parsed.options.direction,
+          verdict,
+          breakingCount: outcome.summary.breaking,
+          warningCount: outcome.summary.warning,
+          safeCount: outcome.summary.safe,
+          infoCount: outcome.summary.info,
+          ...(process.env.DRIFTMAP_CONTEXT_URL ? { reportUrl: process.env.DRIFTMAP_CONTEXT_URL } : {}),
+        }),
+        signal: AbortSignal.timeout(5_000),
+      }).catch(() => undefined);
+    }
   }
   return outcome.exitCode;
 }

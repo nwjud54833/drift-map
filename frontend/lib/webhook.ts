@@ -21,7 +21,7 @@ export interface WebhookPayload {
 
 type Address = { address: string; family: number };
 type Resolver = (hostname: string) => Promise<Address[]>;
-type Sender = (url: URL, body: string, address: Address) => Promise<void>;
+type Sender = (url: URL, body: string, address: Address, extraHeaders?: Record<string, string>) => Promise<number>;
 
 function cleanLabel(value: string, max = 200): string {
   let safeValue = value;
@@ -126,12 +126,23 @@ async function resolveAddresses(hostname: string): Promise<Address[]> {
   return dnsLookup(bareHost, { all: true, verbatim: true });
 }
 
-function sendToPinnedAddress(url: URL, body: string, address: Address): Promise<void> {
+function sendToPinnedAddress(
+  url: URL,
+  body: string,
+  address: Address,
+  extraHeaders: Record<string, string> = {},
+): Promise<number> {
   return new Promise((resolve, reject) => {
     const hostname = url.hostname.replace(/^\[|\]$/g, "");
     const request = httpsRequest(url, {
       method: "POST",
-      headers: { "content-type": "application/json", "content-length": String(Buffer.byteLength(body)), "user-agent": "DriftMap-Webhook/1.0", host: url.host },
+      headers: {
+        "content-type": "application/json",
+        "content-length": String(Buffer.byteLength(body)),
+        "user-agent": "DriftMap-Webhook/1.0",
+        host: url.host,
+        ...extraHeaders,
+      },
       servername: hostname,
       timeout: 5_000,
       lookup: ((_name: string, options: { all?: boolean }, callback: (...args: unknown[]) => void) => {
@@ -140,8 +151,9 @@ function sendToPinnedAddress(url: URL, body: string, address: Address): Promise<
       }) as never,
     }, (response) => {
       response.resume();
-      if (response.statusCode && response.statusCode >= 200 && response.statusCode < 300) resolve();
-      else reject(new Error("Webhook endpoint returned a non-success status."));
+      const status = response.statusCode ?? 0;
+      if (status >= 200 && status < 300) resolve(status);
+      else reject(Object.assign(new Error(`Webhook endpoint returned HTTP ${status || "error"}.`), { statusCode: status }));
     });
     request.on("timeout", () => request.destroy(new Error("Webhook request timed out.")));
     request.on("error", reject);
@@ -149,15 +161,15 @@ function sendToPinnedAddress(url: URL, body: string, address: Address): Promise<
   });
 }
 
-export async function dispatchDriftWebhook(
-  input: string | undefined,
-  payload: DriftWebhookPayloadInput,
+export async function dispatchPinnedWebhookJson(
+  input: string,
+  body: string,
+  extraHeaders: Record<string, string> = {},
   dependencies: { resolve?: Resolver; send?: Sender } = {},
-): Promise<boolean> {
-  if (!input?.trim()) return false;
+): Promise<{ ok: true; statusCode: number } | { ok: false; statusCode?: number; error: string }> {
   try {
     const url = validateWebhookUrlSyntax(input.trim());
-    if (!url) return false;
+    if (!url) return { ok: false, error: "Webhook URL is invalid or points to a blocked destination." };
     const hostname = url.hostname.replace(/^\[|\]$/g, "");
     const resolver = dependencies.resolve ?? resolveAddresses;
     let timeoutId: ReturnType<typeof setTimeout> | undefined;
@@ -165,12 +177,41 @@ export async function dispatchDriftWebhook(
       resolver(hostname),
       new Promise<Address[]>((_, reject) => { timeoutId = setTimeout(() => reject(new Error("Webhook DNS lookup timed out.")), 3_000); }),
     ]).finally(() => { if (timeoutId) clearTimeout(timeoutId); });
-    if (!addresses.length || addresses.some((item) => !isPublicIpAddress(item.address))) return false;
-    const body = payloadForEndpoint(url, payload);
-    await (dependencies.send ?? sendToPinnedAddress)(url, body, addresses[0]);
-    return true;
-  } catch {
-    // Notifications are intentionally best-effort and never change the CI gate.
-    return false;
+    if (!addresses.length || addresses.some((item) => !isPublicIpAddress(item.address))) {
+      return { ok: false, error: "Webhook destination resolved to a non-public IP address." };
+    }
+    const statusCode = await (dependencies.send ?? sendToPinnedAddress)(url, body, addresses[0], extraHeaders);
+    return { ok: true, statusCode: typeof statusCode === "number" ? statusCode : 200 };
+  } catch (error) {
+    const statusCode = typeof (error as { statusCode?: unknown })?.statusCode === "number"
+      ? (error as { statusCode: number }).statusCode
+      : undefined;
+    return { ok: false, statusCode, error: error instanceof Error ? error.message.slice(0, 400) : "Webhook delivery failed." };
   }
+}
+
+export async function dispatchDriftWebhook(
+  input: string | undefined,
+  payload: DriftWebhookPayloadInput,
+  dependencies: { resolve?: Resolver; send?: (url: URL, body: string, address: Address) => Promise<unknown> } = {},
+): Promise<boolean> {
+  if (!input?.trim()) return false;
+  const url = validateWebhookUrlSyntax(input.trim());
+  if (!url) return false;
+  const body = payloadForEndpoint(url, payload);
+  const result = await dispatchPinnedWebhookJson(
+    input,
+    body,
+    {},
+    {
+      resolve: dependencies.resolve,
+      send: dependencies.send
+        ? async (targetUrl, payloadBody, address) => {
+            await dependencies.send!(targetUrl, payloadBody, address);
+            return 200;
+          }
+        : undefined,
+    },
+  );
+  return result.ok;
 }

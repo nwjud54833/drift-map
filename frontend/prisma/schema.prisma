@@ -53,6 +53,53 @@ enum ChangeSeverity {
   info
 }
 
+enum OrgRole {
+  owner
+  admin
+  maintainer
+  viewer
+}
+
+enum OrgPlan {
+  free
+  pro
+  team
+  enterprise
+}
+
+enum ApiTokenScope {
+  read
+  promote
+  badge
+  review
+  ci
+}
+
+enum CiProvider {
+  github_actions
+  cli
+  api
+}
+
+enum CiVerdict {
+  pass
+  warn
+  fail
+  error
+}
+
+enum WebhookDeliveryStatus {
+  pending
+  delivered
+  failed
+  dead
+}
+
+enum SnapshotStorageProvider {
+  postgres
+  s3
+}
+
 model User {
   id              String          @id @default(cuid())
   name            String?
@@ -64,6 +111,10 @@ model User {
   accounts        Account[]
   sessions        Session[]
   workspaces      Workspace[]
+  memberships     Membership[]
+  createdTokens   ApiToken[]      @relation("CreatedApiTokens")
+  webhooks        WebhookEndpoint[] @relation("CreatedWebhooks")
+  auditLogs       AuditLog[]      @relation("AuditActorUser")
 }
 
 model UserProfile {
@@ -113,11 +164,50 @@ model VerificationToken {
   @@unique([identifier, token])
 }
 
+model Organization {
+  id                   String            @id @default(uuid()) @db.Uuid
+  slug                 String            @unique @db.VarChar(80)
+  name                 String            @db.VarChar(120)
+  plan                 OrgPlan           @default(free)
+  isPersonal           Boolean           @default(false)
+  stripeCustomerId     String?           @unique @db.VarChar(128)
+  stripeSubscriptionId String?           @unique @db.VarChar(128)
+  createdAt            DateTime          @default(now())
+  updatedAt            DateTime          @updatedAt
+
+  memberships          Membership[]
+  workspaces           Workspace[]
+  apiTokens            ApiToken[]
+  ciRuns               CiCheckRun[]
+  webhooks             WebhookEndpoint[]
+  auditLogs            AuditLog[]
+
+  @@index([createdAt])
+}
+
+model Membership {
+  organizationId String       @db.Uuid
+  userId         String
+  role           OrgRole      @default(viewer)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([organizationId, userId])
+  @@index([userId])
+}
+
 model Workspace {
   id                   String             @id @default(uuid()) @db.Uuid
   userId               String
+  organizationId       String?            @db.Uuid
   name                 String
   direction            ContractDirection
+  defaultBranch        String             @default("main") @db.VarChar(120)
+  retentionDays        Int                @default(90)
+  archivedAt           DateTime?
   baselineSnapshotId   String?            @db.Uuid
   candidateSnapshotId  String?            @db.Uuid
   createdAt            DateTime           @default(now())
@@ -130,19 +220,30 @@ model Workspace {
   candidateSnapshotWorkspace ContractSnapshot? @relation("WorkspaceCandidateIntegrity", fields: [id, candidateSnapshotId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
   diffs                ContractDiff[]
   user                 User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization         Organization?      @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  rulePolicy           RulePolicy?
+  apiTokens            ApiToken[]
+  ciRuns               CiCheckRun[]
+  webhooks             WebhookEndpoint[]
+  auditLogs            AuditLog[]
 
   @@index([userId, updatedAt])
+  @@index([organizationId, updatedAt])
   @@index([createdAt])
 }
 
 model ContractSnapshot {
-  id                 String             @id @default(uuid()) @db.Uuid
-  workspaceId        String             @db.Uuid
+  id                 String                  @id @default(uuid()) @db.Uuid
+  workspaceId        String                  @db.Uuid
   versionLabel       String
-  notes              String             @default("")
+  notes              String                  @default("")
   sourceFileName     String?
   contract           Json
-  createdAt          DateTime           @default(now())
+  contentSha256      String?                 @db.VarChar(64)
+  byteSize           Int?
+  storageProvider    SnapshotStorageProvider @default(postgres)
+  storageKey         String?
+  createdAt          DateTime                @default(now())
 
   workspace           Workspace          @relation("WorkspaceSnapshots", fields: [workspaceId], references: [id], onDelete: Cascade)
   baselineFor         Workspace[]        @relation("WorkspaceBaseline")
@@ -152,9 +253,12 @@ model ContractSnapshot {
   samples             PayloadSample[]
   baselineDiffs       ContractDiff[]     @relation("DiffBaseline")
   candidateDiffs      ContractDiff[]     @relation("DiffCandidate")
+  baselineCiRuns      CiCheckRun[]       @relation("CiRunBaseline")
+  candidateCiRuns     CiCheckRun[]       @relation("CiRunCandidate")
 
   @@unique([workspaceId, id])
   @@index([workspaceId, createdAt])
+  @@index([workspaceId, contentSha256])
   @@index([versionLabel])
 }
 
@@ -184,6 +288,7 @@ model ContractDiff {
   baselineSnapshot      ContractSnapshot   @relation("DiffBaseline", fields: [workspaceId, baselineSnapshotId], references: [workspaceId, id], onDelete: Cascade)
   candidateSnapshot     ContractSnapshot   @relation("DiffCandidate", fields: [workspaceId, candidateSnapshotId], references: [workspaceId, id], onDelete: Cascade)
   changes               ContractChange[]
+  ciRuns                CiCheckRun[]
 
   @@unique([baselineSnapshotId, candidateSnapshotId, direction])
   @@index([workspaceId, generatedAt])
@@ -204,6 +309,164 @@ model ContractChange {
 
   @@index([diffId, severity])
   @@index([pointer])
+}
+
+model ApiToken {
+  id              String          @id @default(uuid()) @db.Uuid
+  organizationId  String?         @db.Uuid
+  workspaceId     String?         @db.Uuid
+  createdByUserId String
+  name            String          @db.VarChar(120)
+  prefix          String          @db.VarChar(24)
+  tokenHash       String          @unique @db.VarChar(128)
+  scopes          ApiTokenScope[]
+  expiresAt       DateTime
+  revokedAt       DateTime?
+  lastUsedAt      DateTime?
+  lastUsedIp      String?         @db.VarChar(64)
+  createdAt       DateTime        @default(now())
+
+  organization    Organization?   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  workspace       Workspace?      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdBy       User            @relation("CreatedApiTokens", fields: [createdByUserId], references: [id], onDelete: Cascade)
+  auditLogs       AuditLog[]      @relation("AuditActorToken")
+
+  @@index([workspaceId, revokedAt])
+  @@index([organizationId, revokedAt])
+  @@index([createdByUserId])
+  @@index([expiresAt])
+}
+
+model RulePolicy {
+  id              String    @id @default(uuid()) @db.Uuid
+  workspaceId     String    @unique @db.Uuid
+  failOn          String    @default("breaking") @db.VarChar(16)
+  rules           Json
+  updatedByUserId String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  workspace       Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
+model CiCheckRun {
+  id                  String            @id @default(uuid()) @db.Uuid
+  workspaceId         String            @db.Uuid
+  organizationId      String?           @db.Uuid
+  baselineSnapshotId  String?           @db.Uuid
+  candidateSnapshotId String?           @db.Uuid
+  diffId              String?           @db.Uuid
+  provider            CiProvider        @default(cli)
+  branch              String?           @db.VarChar(255)
+  prNumber            Int?
+  commitSha           String?           @db.VarChar(64)
+  actor               String?           @db.VarChar(100)
+  direction           ContractDirection @default(response)
+  verdict             CiVerdict
+  breakingCount       Int               @default(0)
+  warningCount        Int               @default(0)
+  safeCount           Int               @default(0)
+  infoCount           Int               @default(0)
+  durationMs          Int?
+  reportUrl           String?
+  metadata            Json?
+  createdAt           DateTime          @default(now())
+
+  workspace           Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  organization        Organization?     @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  baselineSnapshot    ContractSnapshot? @relation("CiRunBaseline", fields: [baselineSnapshotId], references: [id], onDelete: SetNull)
+  candidateSnapshot   ContractSnapshot? @relation("CiRunCandidate", fields: [candidateSnapshotId], references: [id], onDelete: SetNull)
+  diff                ContractDiff?     @relation(fields: [diffId], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, createdAt])
+  @@index([organizationId, createdAt])
+  @@index([commitSha])
+}
+
+model WebhookEndpoint {
+  id              String            @id @default(uuid()) @db.Uuid
+  organizationId  String?           @db.Uuid
+  workspaceId     String?           @db.Uuid
+  createdByUserId String
+  url             String
+  description     String            @default("") @db.VarChar(200)
+  signingSecret   String            @db.VarChar(128)
+  events          String[]
+  enabled         Boolean           @default(true)
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  organization    Organization?     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  workspace       Workspace?        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdBy       User              @relation("CreatedWebhooks", fields: [createdByUserId], references: [id], onDelete: Cascade)
+  deliveries      WebhookDelivery[]
+
+  @@index([workspaceId, enabled])
+  @@index([organizationId, enabled])
+}
+
+model WebhookDelivery {
+  id            String                @id @default(uuid()) @db.Uuid
+  endpointId    String                @db.Uuid
+  event         String                @db.VarChar(64)
+  payload       Json
+  status        WebhookDeliveryStatus @default(pending)
+  attempts      Int                   @default(0)
+  httpStatus    Int?
+  lastError     String?               @db.VarChar(500)
+  nextAttemptAt DateTime              @default(now())
+  deliveredAt   DateTime?
+  createdAt     DateTime              @default(now())
+
+  endpoint      WebhookEndpoint       @relation(fields: [endpointId], references: [id], onDelete: Cascade)
+
+  @@index([status, nextAttemptAt])
+  @@index([endpointId, createdAt])
+}
+
+model AuditLog {
+  id             String        @id @default(uuid()) @db.Uuid
+  organizationId String?       @db.Uuid
+  workspaceId    String?       @db.Uuid
+  actorUserId    String?
+  actorTokenId   String?       @db.Uuid
+  action         String        @db.VarChar(80)
+  targetType     String        @db.VarChar(48)
+  targetId       String?       @db.VarChar(128)
+  metadata       Json?
+  ipAddress      String?       @db.VarChar(64)
+  createdAt      DateTime      @default(now())
+
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  workspace      Workspace?    @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+  actorUser      User?         @relation("AuditActorUser", fields: [actorUserId], references: [id], onDelete: SetNull)
+  actorToken     ApiToken?     @relation("AuditActorToken", fields: [actorTokenId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, createdAt])
+  @@index([workspaceId, createdAt])
+  @@index([actorUserId, createdAt])
+}
+
+model RateLimitBucket {
+  key     String   @id @db.VarChar(128)
+  count   Int
+  resetAt DateTime
+
+  @@index([resetAt])
+}
+
+model IdempotencyRecord {
+  id             String   @id @default(uuid()) @db.Uuid
+  scope          String   @db.VarChar(128)
+  idempotencyKey String   @db.VarChar(128)
+  requestHash    String   @db.VarChar(64)
+  statusCode     Int
+  responseBody   Json
+  expiresAt      DateTime
+  createdAt      DateTime @default(now())
+
+  @@unique([scope, idempotencyKey])
+  @@index([expiresAt])
 }
 
 model EarlyAccessRequest {

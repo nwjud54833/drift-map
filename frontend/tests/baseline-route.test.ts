@@ -18,6 +18,7 @@ import { GET as getBadge } from "@/app/api/v1/workspaces/[workspaceId]/badge/rou
 import { createBaselineReadToken, createBaselineToken } from "@/lib/server/baseline-token";
 import { decodeBaselinePromotionNotes, encodeBaselinePromotionNotes } from "@/lib/server/baseline-audit";
 import { GET as getWorkspaceReview } from "@/app/api/v1/workspaces/[workspaceId]/review/route";
+import { workspaceAccessWhere } from "@/lib/server/authz";
 
 const workspaceId = "6f9619ff-8b86-4d3a-a5a5-6d2a7e5b6c10";
 const context = { params: Promise.resolve({ workspaceId }) };
@@ -66,7 +67,9 @@ describe("GET workspace baseline", () => {
         samples: [{ id: "order-1" }],
       },
     });
-    expect(workspaceFindFirstMock).toHaveBeenCalledWith(expect.objectContaining({ where: { id: workspaceId, userId: "user-a" } }));
+    expect(workspaceFindFirstMock).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: workspaceId, ...workspaceAccessWhere("user-a", "viewer") },
+    }));
   });
 
   it("accepts an unexpired token scoped to the requested workspace", async () => {
