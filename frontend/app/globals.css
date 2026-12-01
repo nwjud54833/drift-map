@@ -1000,8 +1000,11 @@ input[type="range"].timeline-slider::-moz-range-thumb {
   .auth-page { padding: 20px 14px; }
   .auth-header { max-width: none; }
 }
+@media (max-width: 639px) {
+  .auth-panel { padding: 24px; }
+  .auth-panel h1 { font-size: 23px; }
+}
 @media (max-width: 480px) {
-  .auth-panel { width: min(400px, calc(100vw - 28px)); min-width: 0; padding: 20px; }
-  .auth-panel h1 { font-size: 21px; }
+  .auth-panel { width: min(400px, calc(100vw - 28px)); min-width: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .auth-spinner { animation: none; } }
