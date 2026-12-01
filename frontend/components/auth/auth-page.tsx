@@ -32,14 +32,13 @@ export function AuthPage({ mode }: { mode: "signin" | "signup" }) {
       {/* Grid background */}
       <div className="auth-page-grid" aria-hidden="true" />
 
-      {/* Ambient radial glows */}
-      <div aria-hidden="true" className="pointer-events-none absolute -top-[14%] left-1/2 h-[320px] w-[500px] -translate-x-1/2 rounded-full bg-indigo-500/[0.065] blur-[110px]" />
-      <div aria-hidden="true" className="pointer-events-none absolute bottom-[4%] left-[12%] h-[220px] w-[300px] rounded-full bg-emerald-500/[0.04] blur-[100px]" />
+      {/* Soft radial glow behind card */}
+      <div className="auth-page-glow" aria-hidden="true" />
 
       {/* Top header */}
       <header className="auth-header">
         <Link href="/" className="auth-back-link">
-          <ArrowLeft size={14} className="text-zinc-500 transition-colors group-hover:text-zinc-200" aria-hidden="true" />
+          <ArrowLeft size={14} className="auth-back-icon" aria-hidden="true" />
           <span>Back to DriftMap</span>
         </Link>
       </header>
@@ -47,9 +46,9 @@ export function AuthPage({ mode }: { mode: "signin" | "signup" }) {
       {/* Centered auth card */}
       <section className="auth-panel" aria-labelledby="auth-page-title">
         {/* Brand mark */}
-        <div className="mb-6 flex items-center gap-2.5">
+        <div className="auth-brand-row">
           <div className="auth-brand-icon">
-            <Image src="/logo-icon-180.png" alt="" width={18} height={18} className="object-contain" />
+            <Image src="/logo-icon-180.png" alt="" width={18} height={18} className="auth-brand-logo" />
           </div>
           <span className="auth-brand-wordmark">DRIFTMAP</span>
         </div>
@@ -75,14 +74,14 @@ export function AuthPage({ mode }: { mode: "signin" | "signup" }) {
         <Link
           href="/workbench"
           onClick={() => writeWorkbenchMode(browserPreferenceStorage(), "local")}
-          className="auth-local-card group"
+          className="auth-local-card"
         >
-          <div className="flex items-center gap-3 min-w-0">
+          <div className="auth-local-main">
             <div className="auth-local-icon">
-              <TerminalIcon className="w-4 h-4 text-zinc-400 transition-colors group-hover:text-emerald-400" />
+              <TerminalIcon className="auth-local-terminal" />
             </div>
-            <div className="min-w-0">
-              <div className="text-[13.5px] font-semibold text-zinc-100 group-hover:text-white">
+            <div className="auth-local-copy">
+              <div className="auth-local-title">
                 Continue locally
               </div>
               <p className="auth-local-subtitle">
@@ -90,13 +89,13 @@ export function AuthPage({ mode }: { mode: "signin" | "signup" }) {
               </p>
             </div>
           </div>
-          <span className="text-zinc-500 group-hover:text-emerald-400 group-hover:translate-x-0.5 transition-all text-sm font-medium shrink-0" aria-hidden="true">→</span>
+          <span className="auth-local-arrow" aria-hidden="true">→</span>
         </Link>
 
         {/* Trust note + get started */}
         <div className="auth-footer-section">
           <div className="auth-trust-note">
-            <ShieldCheck size={16} className="text-emerald-400/85 shrink-0 mt-0.5" aria-hidden="true" />
+            <ShieldCheck size={16} className="auth-trust-icon" aria-hidden="true" />
             <span>Sign-in associates your cloud workspace with your account.</span>
           </div>
           <p className="auth-switch">
@@ -112,9 +111,9 @@ export function AuthPage({ mode }: { mode: "signin" | "signup" }) {
       {/* Legal footer */}
       <footer className="auth-legal-footer">
         <span>© 2026 DriftMap Inc.</span>
-        <div className="flex items-center gap-4">
-          <Link href="/privacy" className="transition-colors hover:text-zinc-300">Privacy</Link>
-          <Link href="/terms" className="transition-colors hover:text-zinc-300">Terms</Link>
+        <div className="auth-legal-links">
+          <Link href="/privacy">Privacy</Link>
+          <Link href="/terms">Terms</Link>
         </div>
       </footer>
     </main>
