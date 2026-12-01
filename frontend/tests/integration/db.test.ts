@@ -20,6 +20,7 @@ import { inferContract } from "@/lib/contract/infer";
 import { compareContracts, buildDiff } from "@/lib/contract/compare";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { resolveTestDatabaseUrl } from "./safe-test-target.mjs";
 
 // The route resolves its session from the real auth module; stub only the
 // session accessor so the handler, Prisma layer, and database stay real.
@@ -31,11 +32,9 @@ vi.mock("@/auth", () => ({
 if (!process.env.RUN_DB_TESTS) {
   describe.skip("database integration", () => { it("skipped without RUN_DB_TESTS=1", () => {}); });
 } else {
-  if (!process.env.TEST_DATABASE_URL) {
-    throw new Error("RUN_DB_TESTS=1 requires TEST_DATABASE_URL (see tests/integration/setup-db.mjs).");
-  }
+  const testDatabaseUrl = resolveTestDatabaseUrl();
 
-  const prisma = new PrismaClient({ adapter: new PrismaNeon({ connectionString: process.env.TEST_DATABASE_URL! }) });
+  const prisma = new PrismaClient({ adapter: new PrismaNeon({ connectionString: testDatabaseUrl }) });
   let getWorkspaces: typeof import("@/app/api/v1/workspaces/route").GET;
   let postWorkspace: typeof import("@/app/api/v1/workspaces/route").POST;
   let getWorkspace: typeof import("@/app/api/v1/workspaces/[workspaceId]/route").GET;
@@ -48,15 +47,19 @@ if (!process.env.RUN_DB_TESTS) {
   let deleteSnapshot: typeof import("@/app/api/v1/snapshots/[snapshotId]/route").DELETE;
   let getDiffs: typeof import("@/app/api/v1/diffs/route").GET;
   let postDiff: typeof import("@/app/api/v1/diffs/route").POST;
+  let consumeRateLimit: typeof import("@/lib/server/rate-limit").consumeRateLimit;
+  let executeWithIdempotency: typeof import("@/lib/server/idempotency").executeWithIdempotency;
 
   beforeAll(async () => {
-    process.env.DATABASE_URL = process.env.TEST_DATABASE_URL!;
-    const [workspaces, workspace, snapshots, snapshot, diffs] = await Promise.all([
+    process.env.DATABASE_URL = testDatabaseUrl;
+    const [workspaces, workspace, snapshots, snapshot, diffs, rateLimit, idempotency] = await Promise.all([
       import("@/app/api/v1/workspaces/route"),
       import("@/app/api/v1/workspaces/[workspaceId]/route"),
       import("@/app/api/v1/workspaces/[workspaceId]/snapshots/route"),
       import("@/app/api/v1/snapshots/[snapshotId]/route"),
       import("@/app/api/v1/diffs/route"),
+      import("@/lib/server/rate-limit"),
+      import("@/lib/server/idempotency"),
     ]);
     getWorkspaces = workspaces.GET;
     postWorkspace = workspaces.POST;
@@ -70,6 +73,8 @@ if (!process.env.RUN_DB_TESTS) {
     deleteSnapshot = snapshot.DELETE;
     getDiffs = diffs.GET;
     postDiff = diffs.POST;
+    consumeRateLimit = rateLimit.consumeRateLimit;
+    executeWithIdempotency = idempotency.executeWithIdempotency;
   });
 
   const jsonRequest = (url: string, method: string, body: unknown) => new Request(url, {
@@ -143,11 +148,21 @@ if (!process.env.RUN_DB_TESTS) {
 
   beforeEach(async () => {
     await prisma.$transaction([
+      prisma.auditLog.deleteMany(),
+      prisma.webhookDelivery.deleteMany(),
+      prisma.webhookEndpoint.deleteMany(),
+      prisma.ciCheckRun.deleteMany(),
+      prisma.rulePolicy.deleteMany(),
+      prisma.apiToken.deleteMany(),
       prisma.contractChange.deleteMany(),
       prisma.contractDiff.deleteMany(),
       prisma.payloadSample.deleteMany(),
       prisma.contractSnapshot.deleteMany(),
       prisma.workspace.deleteMany(),
+      prisma.membership.deleteMany(),
+      prisma.organization.deleteMany(),
+      prisma.rateLimitBucket.deleteMany(),
+      prisma.idempotencyRecord.deleteMany(),
       prisma.user.deleteMany(),
     ]);
   });
@@ -553,6 +568,329 @@ if (!process.env.RUN_DB_TESTS) {
         `http://localhost/api/v1/diffs?workspaceId=not-a-uuid&baselineSnapshotId=${baseline.id}&candidateSnapshotId=${candidate.id}`,
       ));
       expect(malformed.status).toBe(400);
+    });
+  });
+
+  describe("high-level backend tables (20261129000000_high_level_backend)", () => {
+    dbTest("Organization: creates, reads back, and deletes a row", async () => {
+      const created = await prisma.organization.create({
+        data: {
+          name: "Acme API Team",
+          slug: "acme-api-team",
+          plan: "team",
+          isPersonal: false,
+        },
+      });
+      const reloaded = await prisma.organization.findUniqueOrThrow({ where: { id: created.id } });
+      expect(reloaded.name).toBe("Acme API Team");
+      expect(reloaded.slug).toBe("acme-api-team");
+      expect(reloaded.plan).toBe("team");
+      expect(reloaded.isPersonal).toBe(false);
+
+      await prisma.organization.delete({ where: { id: created.id } });
+      expect(await prisma.organization.findUnique({ where: { id: created.id } })).toBeNull();
+    });
+
+    dbTest("Membership: creates, reads back, and deletes a row", async () => {
+      const user = await testUser("membership-db@example.com");
+      const org = await prisma.organization.create({ data: { name: "Membership Org", slug: "membership-org" } });
+      const created = await prisma.membership.create({
+        data: { organizationId: org.id, userId: user.id, role: "maintainer" },
+      });
+      const reloaded = await prisma.membership.findUniqueOrThrow({
+        where: { organizationId_userId: { organizationId: org.id, userId: user.id } },
+      });
+      expect(reloaded.role).toBe("maintainer");
+      expect(reloaded.userId).toBe(created.userId);
+
+      await prisma.membership.delete({
+        where: { organizationId_userId: { organizationId: org.id, userId: user.id } },
+      });
+      expect(await prisma.membership.findUnique({
+        where: { organizationId_userId: { organizationId: org.id, userId: user.id } },
+      })).toBeNull();
+    });
+
+    dbTest("ApiToken: creates, reads back, and deletes a row", async () => {
+      const user = await testUser("token-db@example.com");
+      const org = await prisma.organization.create({ data: { name: "Token Org", slug: "token-org" } });
+      const workspace = await prisma.workspace.create({
+        data: { userId: user.id, organizationId: org.id, name: "Token WS", direction: "response" },
+      });
+      const expiresAt = new Date(Date.now() + 86_400_000);
+      const created = await prisma.apiToken.create({
+        data: {
+          organizationId: org.id,
+          workspaceId: workspace.id,
+          createdByUserId: user.id,
+          name: "CI Read Token",
+          prefix: "dm_read_abcd1234",
+          tokenHash: createHash("sha256").update("token-db-test").digest("hex"),
+          scopes: ["read", "ci"],
+          expiresAt,
+        },
+      });
+      const reloaded = await prisma.apiToken.findUniqueOrThrow({ where: { id: created.id } });
+      expect(reloaded.prefix).toBe("dm_read_abcd1234");
+      expect(reloaded.scopes).toEqual(["read", "ci"]);
+      expect(reloaded.revokedAt).toBeNull();
+
+      await prisma.apiToken.delete({ where: { id: created.id } });
+      expect(await prisma.apiToken.findUnique({ where: { id: created.id } })).toBeNull();
+    });
+
+    dbTest("RulePolicy: creates, reads back, and deletes a row", async () => {
+      const user = await testUser("policy-db@example.com");
+      const workspace = await prisma.workspace.create({
+        data: { userId: user.id, name: "Policy WS", direction: "response" },
+      });
+      const created = await prisma.rulePolicy.create({
+        data: {
+          workspaceId: workspace.id,
+          failOn: "warning",
+          rules: { RULE_OPTIONAL_FIELD_ADDED: "warning" },
+          updatedByUserId: user.id,
+        },
+      });
+      const reloaded = await prisma.rulePolicy.findUniqueOrThrow({ where: { workspaceId: workspace.id } });
+      expect(reloaded.id).toBe(created.id);
+      expect(reloaded.failOn).toBe("warning");
+      expect(reloaded.rules).toEqual({ RULE_OPTIONAL_FIELD_ADDED: "warning" });
+
+      await prisma.rulePolicy.delete({ where: { id: created.id } });
+      expect(await prisma.rulePolicy.findUnique({ where: { id: created.id } })).toBeNull();
+    });
+
+    dbTest("CiCheckRun: creates, reads back, and deletes a row", async () => {
+      const user = await testUser("cirun-db@example.com");
+      const org = await prisma.organization.create({ data: { name: "CI Run Org", slug: "ci-run-org" } });
+      const workspace = await prisma.workspace.create({
+        data: { userId: user.id, organizationId: org.id, name: "CI Run WS", direction: "response" },
+      });
+      const created = await prisma.ciCheckRun.create({
+        data: {
+          workspaceId: workspace.id,
+          organizationId: org.id,
+          provider: "github_actions",
+          branch: "feat/v2",
+          prNumber: 42,
+          commitSha: "abcdef1234567",
+          actor: "ci-bot",
+          direction: "response",
+          verdict: "fail",
+          breakingCount: 1,
+          warningCount: 2,
+          safeCount: 3,
+          infoCount: 0,
+          durationMs: 350,
+        },
+      });
+      const reloaded = await prisma.ciCheckRun.findUniqueOrThrow({ where: { id: created.id } });
+      expect(reloaded.verdict).toBe("fail");
+      expect(reloaded.breakingCount).toBe(1);
+      expect(reloaded.prNumber).toBe(42);
+      expect(reloaded.commitSha).toBe("abcdef1234567");
+
+      await prisma.ciCheckRun.delete({ where: { id: created.id } });
+      expect(await prisma.ciCheckRun.findUnique({ where: { id: created.id } })).toBeNull();
+    });
+
+    dbTest("WebhookEndpoint: creates, reads back, and deletes a row", async () => {
+      const user = await testUser("webhook-db@example.com");
+      const org = await prisma.organization.create({ data: { name: "Webhook Org", slug: "webhook-org" } });
+      const workspace = await prisma.workspace.create({
+        data: { userId: user.id, organizationId: org.id, name: "Webhook WS", direction: "response" },
+      });
+      const created = await prisma.webhookEndpoint.create({
+        data: {
+          organizationId: org.id,
+          workspaceId: workspace.id,
+          createdByUserId: user.id,
+          url: "https://hooks.example.test/drift",
+          description: "Breaking drift alerts",
+          signingSecret: "whsec_integration_test",
+          events: ["breaking-drift", "baseline-promoted"],
+          enabled: true,
+        },
+      });
+      const reloaded = await prisma.webhookEndpoint.findUniqueOrThrow({ where: { id: created.id } });
+      expect(reloaded.url).toBe("https://hooks.example.test/drift");
+      expect(reloaded.events).toEqual(["breaking-drift", "baseline-promoted"]);
+      expect(reloaded.enabled).toBe(true);
+
+      await prisma.webhookEndpoint.delete({ where: { id: created.id } });
+      expect(await prisma.webhookEndpoint.findUnique({ where: { id: created.id } })).toBeNull();
+    });
+
+    dbTest("WebhookDelivery: creates, reads back, and deletes a row", async () => {
+      const user = await testUser("delivery-db@example.com");
+      const workspace = await prisma.workspace.create({
+        data: { userId: user.id, name: "Delivery WS", direction: "response" },
+      });
+      const endpoint = await prisma.webhookEndpoint.create({
+        data: {
+          workspaceId: workspace.id,
+          createdByUserId: user.id,
+          url: "https://hooks.example.test/delivery",
+          signingSecret: "whsec_delivery_test",
+          events: ["breaking-drift"],
+        },
+      });
+      const created = await prisma.webhookDelivery.create({
+        data: {
+          endpointId: endpoint.id,
+          event: "breaking-drift",
+          payload: { breaking: 2, workspaceId: workspace.id },
+          status: "pending",
+          attempts: 0,
+        },
+      });
+      const reloaded = await prisma.webhookDelivery.findUniqueOrThrow({ where: { id: created.id } });
+      expect(reloaded.event).toBe("breaking-drift");
+      expect(reloaded.status).toBe("pending");
+      expect(reloaded.payload).toEqual({ breaking: 2, workspaceId: workspace.id });
+
+      await prisma.webhookDelivery.delete({ where: { id: created.id } });
+      expect(await prisma.webhookDelivery.findUnique({ where: { id: created.id } })).toBeNull();
+    });
+
+    dbTest("AuditLog: creates, reads back, and deletes a row", async () => {
+      const user = await testUser("audit-db@example.com");
+      const org = await prisma.organization.create({ data: { name: "Audit Org", slug: "audit-org" } });
+      const workspace = await prisma.workspace.create({
+        data: { userId: user.id, organizationId: org.id, name: "Audit WS", direction: "response" },
+      });
+      const created = await prisma.auditLog.create({
+        data: {
+          organizationId: org.id,
+          workspaceId: workspace.id,
+          actorUserId: user.id,
+          action: "workspace.created",
+          targetType: "workspace",
+          targetId: workspace.id,
+          metadata: { source: "db-test" },
+          ipAddress: "203.0.113.10",
+        },
+      });
+      const reloaded = await prisma.auditLog.findUniqueOrThrow({ where: { id: created.id } });
+      expect(reloaded.action).toBe("workspace.created");
+      expect(reloaded.targetId).toBe(workspace.id);
+      expect(reloaded.metadata).toEqual({ source: "db-test" });
+
+      await prisma.auditLog.delete({ where: { id: created.id } });
+      expect(await prisma.auditLog.findUnique({ where: { id: created.id } })).toBeNull();
+    });
+
+    dbTest("RateLimitBucket: creates, reads back, and deletes a row", async () => {
+      const key = "rl-roundtrip-key";
+      const resetAt = new Date(Date.now() + 60_000);
+      await prisma.rateLimitBucket.create({
+        data: { key, count: 3, resetAt },
+      });
+      const reloaded = await prisma.rateLimitBucket.findUniqueOrThrow({ where: { key } });
+      expect(reloaded.count).toBe(3);
+
+      await prisma.rateLimitBucket.delete({ where: { key } });
+      expect(await prisma.rateLimitBucket.findUnique({ where: { key } })).toBeNull();
+    });
+
+    dbTest("IdempotencyRecord: creates, reads back, and deletes a row", async () => {
+      const created = await prisma.idempotencyRecord.create({
+        data: {
+          scope: "db-test:scope",
+          idempotencyKey: "idem-roundtrip-key",
+          requestHash: "a".repeat(64),
+          statusCode: 201,
+          responseBody: { ok: true, id: "snap-1" },
+          expiresAt: new Date(Date.now() + 60_000),
+        },
+      });
+      const reloaded = await prisma.idempotencyRecord.findUniqueOrThrow({
+        where: { scope_idempotencyKey: { scope: "db-test:scope", idempotencyKey: "idem-roundtrip-key" } },
+      });
+      expect(reloaded.id).toBe(created.id);
+      expect(reloaded.statusCode).toBe(201);
+      expect(reloaded.responseBody).toEqual({ ok: true, id: "snap-1" });
+
+      await prisma.idempotencyRecord.delete({ where: { id: created.id } });
+      expect(await prisma.idempotencyRecord.findUnique({ where: { id: created.id } })).toBeNull();
+    });
+
+    dbTest("executes real RateLimitBucket upsert and IdempotencyRecord replay semantics against PostgreSQL", async () => {
+      const rlKey = `integration-rl-${Date.now()}`;
+      const scope = `integration-idem-${Date.now()}`;
+      const idempotencyKey = "idem-service-replay-1";
+      const t0 = Date.now();
+
+      vi.stubEnv("UPSTASH_REDIS_REST_URL", "");
+      vi.stubEnv("UPSTASH_REDIS_REST_TOKEN", "");
+      try {
+        const first = await consumeRateLimit({ key: rlKey, limit: 2, windowSeconds: 60, now: t0 });
+        expect(first.allowed).toBe(true);
+        expect((await prisma.rateLimitBucket.findUniqueOrThrow({ where: { key: rlKey } })).count).toBe(1);
+
+        const second = await consumeRateLimit({ key: rlKey, limit: 2, windowSeconds: 60, now: t0 + 1000 });
+        expect(second.allowed).toBe(true);
+        expect((await prisma.rateLimitBucket.findUniqueOrThrow({ where: { key: rlKey } })).count).toBe(2);
+
+        const blocked = await consumeRateLimit({ key: rlKey, limit: 2, windowSeconds: 60, now: t0 + 2000 });
+        expect(blocked.allowed).toBe(false);
+        expect(blocked.retryAfter).toBeGreaterThan(0);
+
+        const rolledOver = await consumeRateLimit({ key: rlKey, limit: 2, windowSeconds: 60, now: t0 + 61_000 });
+        expect(rolledOver.allowed).toBe(true);
+        expect((await prisma.rateLimitBucket.findUniqueOrThrow({ where: { key: rlKey } })).count).toBe(1);
+      } finally {
+        vi.unstubAllEnvs();
+        await prisma.rateLimitBucket.deleteMany({ where: { key: rlKey } });
+      }
+
+      let executions = 0;
+      const payload = { name: "Orders", direction: "response" };
+      const makeReq = () => new Request("http://localhost/api/v1/workspaces", {
+        method: "POST",
+        headers: { "content-type": "application/json", "idempotency-key": idempotencyKey },
+      });
+
+      const initial = await executeWithIdempotency({
+        request: makeReq(),
+        scope,
+        payload,
+        execute: async () => {
+          executions += 1;
+          return { status: 201, body: { created: true, attempt: executions } };
+        },
+      });
+      expect(initial.status).toBe(201);
+      expect(await initial.json()).toEqual({ created: true, attempt: 1 });
+      expect(initial.headers.get("Idempotency-Replayed")).toBeNull();
+
+      const replayed = await executeWithIdempotency({
+        request: makeReq(),
+        scope,
+        payload,
+        execute: async () => {
+          executions += 1;
+          return { status: 201, body: { created: true, attempt: executions } };
+        },
+      });
+      expect(replayed.status).toBe(201);
+      expect(replayed.headers.get("Idempotency-Replayed")).toBe("true");
+      expect(await replayed.json()).toEqual({ created: true, attempt: 1 });
+      expect(executions).toBe(1);
+
+      await expect(executeWithIdempotency({
+        request: makeReq(),
+        scope,
+        payload: { name: "Different", direction: "response" },
+        execute: async () => {
+          executions += 1;
+          return { status: 201, body: { created: true, attempt: executions } };
+        },
+      })).rejects.toMatchObject({ status: 409, code: "idempotency_mismatch" });
+      expect(executions).toBe(1);
+
+      await prisma.idempotencyRecord.deleteMany({ where: { scope } });
     });
   });
 }
