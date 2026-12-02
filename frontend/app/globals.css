@@ -153,6 +153,8 @@ html, body {
 html { scrollbar-gutter: stable; }
 
 body {
+  /* Map --font-geist expected by landing-v4.css to GeistSans's local --font-geist-sans variable. */
+  --font-geist: var(--font-geist-sans);
   font-family: var(--font-ui);
   font-size: var(--text-14);
   line-height: var(--leading-14);
