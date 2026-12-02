@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect, useState } from "react";
+import { Check, FileText, ShieldAlert, ShieldCheck } from "lucide-react";
 import type { Workspace } from "@/lib/contract/types";
 import { getProCheckoutUrl } from "@/lib/client/pro-checkout";
 import type { ExampleDiffPresetId } from "@/lib/workbench/example-presets";
@@ -10,7 +12,7 @@ import type { ExampleDiffPresetId } from "@/lib/workbench/example-presets";
  * Ported from the reference build's workbench toolbar: workspace selection,
  * preset loading, `{ } Format JSON`, `Infer & Compare`, `⚡ Simulate Live
  * Traffic`, the local IndexedDB / cloud sync status, the payload size badge with
- * the 2 MB cap, `Copy Markdown` and `Export JSON`.
+ * the 2 MB cap, `Copy PR Summary`, `Copy Markdown`, `Block in CI` and `Export JSON`.
  *
  * Every control is wired to the existing workbench state and export functions —
  * nothing here invents data.
@@ -29,6 +31,10 @@ export interface WorkbenchToolbarProps {
   onToggleStreaming: () => void;
   payloadBytes: number;
   onCopyMarkdown: () => void;
+  hasDiffResults?: boolean;
+  breakingCount?: number;
+  onCopyPrSummary?: () => Promise<boolean> | boolean | void;
+  onOpenCISetup?: () => void;
   onExportCI: () => void;
   onExportJSON: () => void;
   onShareReview: () => void;
@@ -60,6 +66,10 @@ export function WorkbenchToolbar({
   onToggleStreaming,
   payloadBytes,
   onCopyMarkdown,
+  hasDiffResults = false,
+  breakingCount = 0,
+  onCopyPrSummary,
+  onOpenCISetup,
   onExportCI,
   onExportJSON,
   onShareReview,
@@ -71,6 +81,18 @@ export function WorkbenchToolbar({
 }: WorkbenchToolbarProps) {
   const overCap = payloadBytes > MAX_IMPORT_BYTES;
   const checkoutUrl = getProCheckoutUrl();
+  const [copiedSummary, setCopiedSummary] = useState(false);
+
+  useEffect(() => {
+    if (!copiedSummary) return;
+    const timer = window.setTimeout(() => setCopiedSummary(false), 2000);
+    return () => window.clearTimeout(timer);
+  }, [copiedSummary]);
+
+  async function handleCopySummary() {
+    const result = await onCopyPrSummary?.();
+    if (result !== false) setCopiedSummary(true);
+  }
 
   return (
     <div className="bg-[#0A0A0D] border-b border-white/[0.08] px-4 sm:px-6 py-2.5">
@@ -206,6 +228,23 @@ export function WorkbenchToolbar({
             {formatBytes(payloadBytes)} / 2.0 MB cap
           </span>
 
+          {hasDiffResults && (
+            <button
+              type="button"
+              onClick={() => void handleCopySummary()}
+              className={`btn-geist-secondary px-3 py-1.5 rounded-lg text-xs font-mono inline-flex items-center gap-1.5 transition-colors ${
+                copiedSummary ? "border-emerald-400/40 bg-emerald-500/10 text-emerald-200" : ""
+              }`}
+            >
+              {copiedSummary ? (
+                <Check className="w-3.5 h-3.5 text-emerald-300" aria-hidden="true" />
+              ) : (
+                <FileText className="w-3.5 h-3.5 text-sky-400" aria-hidden="true" />
+              )}
+              <span>{copiedSummary ? "Copied!" : "Copy PR Summary"}</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={onCopyMarkdown}
@@ -216,6 +255,29 @@ export function WorkbenchToolbar({
               <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
             </svg>
             <span>Copy Markdown</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onOpenCISetup?.()}
+            aria-label={breakingCount > 0 ? `Block ${breakingCount} breaking changes in GitHub CI` : "Block this in GitHub CI"}
+            className={`px-3 py-1.5 rounded-lg text-xs font-mono inline-flex items-center gap-1.5 border transition-all ${
+              breakingCount > 0
+                ? "border-rose-400/55 bg-rose-500/15 text-rose-100 hover:bg-rose-500/25 shadow-[0_0_24px_rgba(244,63,94,0.22)] font-semibold"
+                : "btn-geist-secondary border-white/[0.14] text-white hover:border-white/30"
+            }`}
+          >
+            {breakingCount > 0 ? (
+              <ShieldAlert className="w-3.5 h-3.5 text-rose-300 shrink-0" aria-hidden="true" />
+            ) : (
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-300 shrink-0" aria-hidden="true" />
+            )}
+            <span>Block in CI</span>
+            {breakingCount > 0 && (
+              <span className="rounded-full bg-rose-500/30 px-1.5 py-0.5 text-[10px] leading-none text-rose-100">
+                {breakingCount}
+              </span>
+            )}
           </button>
 
           {mode === "cloud" && cloudStatus && active?.baselineSnapshotId && (

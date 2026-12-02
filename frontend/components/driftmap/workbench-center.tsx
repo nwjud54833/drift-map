@@ -30,6 +30,7 @@ export interface WorkbenchCenterHandle {
   zoomGraph: (delta: number) => void;
   resetGraph: () => void;
   toggleGraphOrbit: () => void;
+  focusRow: (index: number) => void;
 }
 
 export const WorkbenchCenter = forwardRef<WorkbenchCenterHandle, {
@@ -46,6 +47,7 @@ export const WorkbenchCenter = forwardRef<WorkbenchCenterHandle, {
   onQueryChange: (query: string) => void;
   selectedIndex: number;
   onSelectIndex: (index: number) => void;
+  focusedPointer?: string | null;
   flashIndex: number;
   recomputing: boolean;
 }>(function WorkbenchCenter({
@@ -62,6 +64,7 @@ export const WorkbenchCenter = forwardRef<WorkbenchCenterHandle, {
   onQueryChange,
   selectedIndex,
   onSelectIndex,
+  focusedPointer,
   flashIndex,
   recomputing,
 }, ref) {
@@ -94,6 +97,13 @@ export const WorkbenchCenter = forwardRef<WorkbenchCenterHandle, {
 
   const activeRevision = revisions[activeRevisionIndex] ?? revisions[0] ?? null;
 
+  const { selectedIndex: rowIndex, select, stageRef, highlightRef, rowId } = useFloatingRowHighlight({
+    count: filtered.length,
+    enabled: mode === "table",
+    hidden: filtered.length === 0,
+    onSelect: onSelectIndex,
+  });
+
   useImperativeHandle(ref, () => ({
     zoomGraph: (delta) => graphRef.current?.zoom(delta),
     resetGraph: () => graphRef.current?.resetCamera(),
@@ -101,14 +111,14 @@ export const WorkbenchCenter = forwardRef<WorkbenchCenterHandle, {
       graphRef.current?.toggleAutoOrbit();
       setAutoOrbit(graphRef.current?.autoOrbit() ?? true);
     },
-  }), []);
-
-  const { selectedIndex: rowIndex, select, stageRef, highlightRef, rowId } = useFloatingRowHighlight({
-    count: filtered.length,
-    enabled: mode === "table",
-    hidden: filtered.length === 0,
-    onSelect: onSelectIndex,
-  });
+    focusRow: (index) => {
+      select(index);
+      const row = stageRef.current?.querySelector<HTMLElement>(`#${CSS.escape(rowId(index))}`);
+      if (row && typeof row.scrollIntoView === "function") {
+        row.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      }
+    },
+  }), [select, stageRef, rowId]);
 
   // Keep the parent's selection authority: an external change (3D graph click,
   // palette command) moves the floating highlight too.
@@ -258,9 +268,13 @@ export const WorkbenchCenter = forwardRef<WorkbenchCenterHandle, {
                   id={rowId(index)}
                   role="option"
                   aria-selected={index === rowIndex}
+                  data-pointer={finding.pointer}
+                  data-permalink-focused={focusedPointer === finding.pointer ? "true" : undefined}
                   tabIndex={-1}
                   onClick={() => select(index)}
-                  className={`grid grid-cols-12 items-center px-4 py-3 font-mono text-xs cursor-pointer transition-colors ${index === flashIndex ? `flash-${finding.severity}` : ""}`}
+                  className={`grid grid-cols-12 items-center px-4 py-3 font-mono text-xs cursor-pointer transition-colors ${
+                    focusedPointer === finding.pointer ? "bg-sky-500/[0.06] ring-1 ring-inset ring-sky-400/35" : ""
+                  } ${index === flashIndex ? `flash-${finding.severity}` : ""}`}
                 >
                   <div className="col-span-5 pr-2 flex items-center justify-between gap-2 min-w-0">
                     <span className="text-white font-medium truncate">{finding.pointer}</span>

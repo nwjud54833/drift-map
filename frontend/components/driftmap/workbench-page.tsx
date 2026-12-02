@@ -46,8 +46,11 @@ import { WorkbenchToolbar } from "./workbench-toolbar";
 import { WorkbenchDrawer } from "./workbench-drawer";
 import { WorkbenchEmptyState } from "./workbench-empty-state";
 import { CIExportModal, type CIExportCredentials } from "./ci-export-modal";
+import { CISetupModal } from "./ci-setup-modal";
 import { ReviewLinkModal } from "./review-link-modal";
 import { buildReviewPayload, decodeReviewState, encodeReviewState, parseReviewPayload, type ReviewPreview } from "@/lib/workbench/review-link";
+import { buildPrImpactSummary } from "@/lib/workbench/pr-summary";
+import { buildFocusPermalink, findFindingIndexByFocusPath, FOCUS_PATH_PARAM, parseFocusPathParam } from "@/lib/workbench/focus-permalink";
 import { getExampleDiffPreset, type ExampleDiffPresetId } from "@/lib/workbench/example-presets";
 
 type WorkbenchMode = "local" | "cloud";
@@ -67,6 +70,7 @@ const LIVE_TRAFFIC_INTERVAL_MS = 1350;
 export function WorkbenchPage() {
   const searchParams = useSearchParams();
   const reviewParam = searchParams.get("review");
+  const focusPathParam = useMemo(() => parseFocusPathParam(searchParams.get(FOCUS_PATH_PARAM)), [searchParams]);
   const { data: session, status: sessionStatus } = useSession();
 
   const centerMode = useSpatialUIStore((state) => state.centerMode);
@@ -104,6 +108,9 @@ export function WorkbenchPage() {
   const [savedDiffStatus, setSavedDiffStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const [ciExport, setCiExport] = useState<CIExportCredentials | null>(null);
   const [ciExportLoading, setCiExportLoading] = useState(false);
+  const [ciSetupOpen, setCiSetupOpen] = useState(false);
+  const [focusedPermalinkPath, setFocusedPermalinkPath] = useState<string | null>(null);
+  const [copiedReviewSummary, setCopiedReviewSummary] = useState(false);
   const [reviewPreview, setReviewPreview] = useState<ReviewPreview | null>(null);
   const [reviewStatus, setReviewStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const [reviewShareUrl, setReviewShareUrl] = useState<string | null>(null);
@@ -112,9 +119,21 @@ export function WorkbenchPage() {
 
   const inputRef = useRef<WorkbenchInputHandle>(null);
   const centerRef = useRef<WorkbenchCenterHandle>(null);
+  const inspectorRef = useRef<HTMLDivElement>(null);
+  const pendingFocusPathRef = useRef<string | null>(focusPathParam);
   const restoredMode = useRef(false);
   const loadedMode = useRef<WorkbenchMode | null>(null);
   const trafficTick = useRef(0);
+
+  useEffect(() => {
+    pendingFocusPathRef.current = focusPathParam;
+  }, [focusPathParam]);
+
+  useEffect(() => {
+    if (!copiedReviewSummary) return;
+    const timer = window.setTimeout(() => setCopiedReviewSummary(false), 2000);
+    return () => window.clearTimeout(timer);
+  }, [copiedReviewSummary]);
 
   /* ---------- Mode preference + data load ---------------------------------- */
 
@@ -411,9 +430,47 @@ export function WorkbenchPage() {
     });
   }, [findings, severity, query]);
 
+  const comparisonReady = !loading
+    && reviewStatus !== "loading"
+    && hasComparison
+    && (mode !== "cloud" || reviewPreview !== null || savedDiffMatches);
+
   useEffect(() => {
+    if (pendingFocusPathRef.current) return;
     setSelectedIndex(0);
   }, [activeId, revisionIndex, severity, query]);
+
+  useEffect(() => {
+    const targetPath = pendingFocusPathRef.current;
+    if (!targetPath || !comparisonReady) return;
+    if (findings.length === 0) {
+      pendingFocusPathRef.current = null;
+      return;
+    }
+    const matchIndex = findFindingIndexByFocusPath(visibleFindings, targetPath);
+    if (matchIndex < 0) {
+      const unfilteredIndex = findFindingIndexByFocusPath(findings, targetPath);
+      if (unfilteredIndex >= 0 && (severity !== "all" || query !== "")) {
+        setSeverity("all");
+        setQuery("");
+        return;
+      }
+      pendingFocusPathRef.current = null;
+      setSelectedIndex(0);
+      return;
+    }
+    const matchedFinding = visibleFindings[matchIndex];
+    pendingFocusPathRef.current = null;
+    setSelectedIndex(matchIndex);
+    setFocusedPermalinkPath(matchedFinding?.pointer ?? targetPath);
+    const frame = window.requestAnimationFrame(() => {
+      centerRef.current?.focusRow(matchIndex);
+      if (inspectorRef.current && typeof inspectorRef.current.scrollIntoView === "function") {
+        inspectorRef.current.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      }
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [comparisonReady, findings, visibleFindings, severity, query]);
 
   const selected = visibleFindings[selectedIndex] ?? visibleFindings[0] ?? null;
 
@@ -427,6 +484,7 @@ export function WorkbenchPage() {
     () => (hasComparison ? buildDiff(baseline!.id, candidate!.id, direction, changes) : null),
     [hasComparison, baseline, candidate, direction, changes],
   );
+  const hasDiffResults = Boolean(comparisonReady && diff);
 
   /* ---------- Live traffic simulation -------------------------------------- */
 
@@ -603,6 +661,7 @@ export function WorkbenchPage() {
       setActiveId(updated.id);
       setSeverity("all");
       setQuery("");
+      setFocusedPermalinkPath(null);
       setCenterMode("table");
       toast.success(`${preset.name} loaded. Review the findings or create a read-only share link.`);
     } catch (reason) {
@@ -758,10 +817,12 @@ export function WorkbenchPage() {
       return;
     }
     writeWorkbenchMode(browserPreferenceStorage(), next);
+    setFocusedPermalinkPath(null);
     setMode(next);
   }, [mode, sessionStatus]);
 
   const selectWorkspace = useCallback((id: string) => {
+    setFocusedPermalinkPath(null);
     setActiveId(id);
     writeActiveWorkspaceId(browserPreferenceStorage(), mode, id);
   }, [mode]);
@@ -771,6 +832,19 @@ export function WorkbenchPage() {
   const markdownReport = useMemo(
     () => (active && baseline && candidate && diff ? buildMarkdownReport(active, baseline, candidate, diff) : null),
     [active, baseline, candidate, diff],
+  );
+
+  const prSummary = useMemo(
+    () => (active && baseline && candidate && diff && hasDiffResults
+      ? buildPrImpactSummary({
+          workspaceName: active.name,
+          baselineLabel: baseline.versionLabel,
+          candidateLabel: candidate.versionLabel,
+          direction,
+          diff,
+        })
+      : null),
+    [active, baseline, candidate, diff, direction, hasDiffResults],
   );
 
   const copyMarkdown = useCallback(async () => {
@@ -785,6 +859,22 @@ export function WorkbenchPage() {
       toast.error("Clipboard permission is unavailable in this browser. Select the text and copy it manually.");
     }
   }, [markdownReport]);
+
+  const copyPrSummary = useCallback(async () => {
+    if (!prSummary) {
+      toast.error("Load a baseline and candidate diff before copying a PR summary.");
+      return false;
+    }
+    try {
+      await navigator.clipboard.writeText(prSummary);
+      setCopiedReviewSummary(true);
+      toast.success("PR Impact Summary copied");
+      return true;
+    } catch {
+      toast.error("Clipboard permission is unavailable in this browser. Select the text and copy it manually.");
+      return false;
+    }
+  }, [prSummary]);
 
   const exportWorkspaceJSON = useCallback(() => {
     if (!active) {
@@ -812,6 +902,19 @@ export function WorkbenchPage() {
       toast.success("Path copied");
     } catch {
       toast.error("Clipboard permission is unavailable in this browser.");
+    }
+  }, []);
+
+  const copyPermalink = useCallback(async (pointer: string) => {
+    try {
+      const shareUrl = buildFocusPermalink(window.location.href, pointer);
+      await navigator.clipboard.writeText(shareUrl);
+      setFocusedPermalinkPath(pointer);
+      toast.success(`Change link copied for ${pointer}`);
+      return true;
+    } catch {
+      toast.error("Clipboard permission is unavailable in this browser.");
+      return false;
     }
   }, []);
 
@@ -857,7 +960,9 @@ export function WorkbenchPage() {
       { id: "wb-infer", title: "Infer and compare the current editors", category: "Workbench", keywords: ["infer", "compare", "run", "analyse"], run: runInferAndCompare },
       { id: "wb-sample", title: "Load the sample payload pair", category: "Presets", keywords: ["sample", "demo", "fixture", "preset"], run: () => void loadSamplePair() },
       { id: "wb-swap", title: "Swap baseline and candidate", category: "Workbench", keywords: ["swap", "reverse", "sides"], run: () => void swapSides() },
+      { id: "wb-copy-pr-summary", title: "Copy PR Impact Summary", category: "Export", keywords: ["pr", "summary", "markdown", "copy"], run: () => void copyPrSummary() },
       { id: "wb-copy-md", title: "Copy the PR Markdown contract report", category: "Export", shortcut: "⌘ C", keywords: ["markdown", "report", "copy", "pr"], run: () => void copyMarkdown() },
+      { id: "wb-block-ci", title: "Open Block This in GitHub CI setup", category: "CI", keywords: ["ci", "github", "action", "workflow", "yaml"], run: () => setCiSetupOpen(true) },
       { id: "wb-export", title: "Export the workspace as JSON", category: "Export", shortcut: "⌘ S", keywords: ["export", "json", "backup", "download"], run: exportWorkspaceJSON },
       { id: "wb-drawer", title: "Toggle the workspace and snapshot browser", category: "View", keywords: ["workspace", "snapshot", "sidebar", "drawer"], run: () => setDrawerOpen(!drawerOpen) },
       { id: "wb-filters-reset", title: "Clear the severity and path filters", category: "Filter", keywords: ["filter", "clear", "reset", "all"], run: () => { setSeverity("all"); setQuery(""); } },
@@ -876,10 +981,13 @@ export function WorkbenchPage() {
   useRegisteredCommands(
     "workbench",
     workbenchCommands,
-    [isReadOnlyReview, counts, drawerOpen, setCenterMode, formatEditors, runInferAndCompare, loadSamplePair, swapSides, copyMarkdown, exportWorkspaceJSON, setDrawerOpen, openModal],
+    [isReadOnlyReview, counts, drawerOpen, setCenterMode, formatEditors, runInferAndCompare, loadSamplePair, swapSides, copyPrSummary, copyMarkdown, exportWorkspaceJSON, setDrawerOpen, openModal],
   );
 
   const payloadBytesReported = useCallback((bytes: number) => setPayloadBytes(bytes), []);
+  const candidatePathHint = candidate && "kind" in candidate.contract && candidate.contract.kind === "openapi"
+    ? "openapi.yaml"
+    : "samples/candidate.json";
 
   /* ---------- Render ------------------------------------------------------- */
 
@@ -899,6 +1007,10 @@ export function WorkbenchPage() {
         onToggleStreaming={() => setStreaming((current) => !current)}
         payloadBytes={payloadBytes}
         onCopyMarkdown={() => void copyMarkdown()}
+        hasDiffResults={hasDiffResults}
+        breakingCount={counts.breaking}
+        onCopyPrSummary={copyPrSummary}
+        onOpenCISetup={() => setCiSetupOpen(true)}
         onExportCI={() => void openCIExport()}
         onExportJSON={exportWorkspaceJSON}
         onShareReview={() => void shareReview()}
@@ -911,8 +1023,32 @@ export function WorkbenchPage() {
 
       {isReadOnlyReview && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-sky-400/20 bg-sky-400/[0.04] px-4 py-3 text-xs text-sky-100 sm:px-6" role="status">
-          <span>{reviewStatus === "loading" ? "Loading shared contract review…" : reviewStatus === "error" ? "Shared review unavailable" : `Read-only review · ${active?.name ?? "Contract workspace"} · payloads are not editable`}</span>
-          {reviewPreview && <span className="font-mono text-[10px] text-sky-200/70">{baseline?.versionLabel} → {candidate?.versionLabel}</span>}
+          <div className="flex flex-wrap items-center gap-3 min-w-0">
+            <span>{reviewStatus === "loading" ? "Loading shared contract review…" : reviewStatus === "error" ? "Shared review unavailable" : `Read-only review · ${active?.name ?? "Contract workspace"} · payloads are not editable`}</span>
+            {reviewPreview && <span className="font-mono text-[10px] text-sky-200/70">{baseline?.versionLabel} → {candidate?.versionLabel}</span>}
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {hasDiffResults && (
+              <button
+                type="button"
+                onClick={() => void copyPrSummary()}
+                className="btn-geist-secondary rounded-lg px-2.5 py-1 font-mono text-[11px] text-sky-100"
+              >
+                {copiedReviewSummary ? "Copied!" : "Copy PR Summary"}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setCiSetupOpen(true)}
+              className={`rounded-lg border px-2.5 py-1 font-mono text-[11px] transition-colors ${
+                counts.breaking > 0
+                  ? "border-rose-400/50 bg-rose-500/15 text-rose-100 hover:bg-rose-500/25"
+                  : "btn-geist-secondary border-white/[0.14] text-white"
+              }`}
+            >
+              Block in CI
+            </button>
+          </div>
         </div>
       )}
 
@@ -977,6 +1113,7 @@ export function WorkbenchPage() {
           onQueryChange={setQuery}
           selectedIndex={selectedIndex}
           onSelectIndex={setSelectedIndex}
+          focusedPointer={focusedPermalinkPath}
           flashIndex={flashIndex}
           recomputing={mode === "cloud" && savedDiffStatus === "loading"}
         />
@@ -988,6 +1125,9 @@ export function WorkbenchPage() {
           total={visibleFindings.length}
           onCopyReport={() => void copyMarkdown()}
           onCopyPath={(pointer) => void copyPath(pointer)}
+          onCopyPermalink={copyPermalink}
+          isPermalinkFocused={Boolean(selected && focusedPermalinkPath && selected.pointer === focusedPermalinkPath)}
+          inspectorRef={inspectorRef}
         />
       </div>
 
@@ -1025,6 +1165,20 @@ export function WorkbenchPage() {
       </footer>
 
       <ToastRegion />
+      {ciSetupOpen && (
+        <CISetupModal
+          workspaceId={active?.id ?? null}
+          workspaceName={active?.name ?? null}
+          isCloudSignedIn={mode === "cloud" && sessionStatus === "authenticated"}
+          hasBaseline={Boolean(active?.baselineSnapshotId)}
+          direction={direction}
+          candidatePath={candidatePathHint}
+          breakingCount={counts.breaking}
+          onClose={() => setCiSetupOpen(false)}
+          onOpenTokenExport={() => void openCIExport()}
+          onSignIn={() => { window.location.href = "/signin"; }}
+        />
+      )}
       {ciExport && <CIExportModal credentials={ciExport} onClose={() => setCiExport(null)} />}
       {reviewShareUrl && <ReviewLinkModal url={reviewShareUrl} expiresAt={reviewShareExpiry} onClose={() => setReviewShareUrl(null)} />}
     </main>
