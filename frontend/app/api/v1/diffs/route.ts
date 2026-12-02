@@ -7,7 +7,7 @@ import { inferContract } from "@/lib/contract/infer";
 import { parsePayloadText } from "@/lib/contract/parse";
 import type { ChangeKind, ContractDirection, SnapshotSource, StoredContract } from "@/lib/contract/types";
 import { prisma } from "@/lib/db/prisma";
-import { apiError, isUuid, readJsonBody, requireAuthenticatedUser } from "@/lib/server/api";
+import { apiError, isUuid, readJsonBody, requireAuthenticatedMutation, requireAuthenticatedUser } from "@/lib/server/api";
 
 const directions = ["response", "request", "event"] as const;
 const sideSchema = z.object({
@@ -90,7 +90,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const authResult = await requireAuthenticatedUser();
+  const authResult = await requireAuthenticatedMutation(request, { expectJsonBody: true });
   if (!authResult.ok) return authResult.response;
   const userId = authResult.userId;
 

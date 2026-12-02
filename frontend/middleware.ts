@@ -7,7 +7,7 @@ export function middleware(request: NextRequest) {
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'`,
     "style-src 'self' 'unsafe-inline'",
     "style-src-attr 'unsafe-inline'",
-    "img-src 'self' data: blob: https://*.googleusercontent.com",
+    "img-src 'self' data: blob: https://*.googleusercontent.com https://avatars.githubusercontent.com",
     "font-src 'self' data:",
     "connect-src 'self'",
     "media-src 'self' blob:",
@@ -15,6 +15,7 @@ export function middleware(request: NextRequest) {
     "base-uri 'self'",
     "form-action 'self'",
     "frame-ancestors 'none'",
+    "upgrade-insecure-requests",
   ].join("; ");
 
   const requestHeaders = new Headers(request.headers);
@@ -27,7 +28,5 @@ export function middleware(request: NextRequest) {
 }
 
 export const config = {
-  // The SPATIAL landing page is a standalone static artifact that loads Tailwind
-  // and Google Fonts from its own CDNs, so it opts out of the app's nonce CSP.
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|driftmap-v3-spatial\\.html).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
 };

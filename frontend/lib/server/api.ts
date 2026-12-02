@@ -25,7 +25,55 @@ export async function requireAuthenticatedUser(): Promise<{ ok: true; userId: st
 }
 
 export function apiError(message: string, status: number) {
-  return NextResponse.json({ error: message }, { status });
+  return NextResponse.json({ error: message }, { status, headers: { "Cache-Control": "no-store" } });
+}
+
+export function hasRequestBody(request: Request): boolean {
+  const rawLength = request.headers.get("content-length");
+  return (rawLength !== null && rawLength !== "0") || request.body !== null;
+}
+
+export function requireSameOrigin(request: Request): NextResponse | null {
+  const secFetchSite = request.headers.get("sec-fetch-site")?.trim().toLowerCase();
+  if (secFetchSite && secFetchSite !== "same-origin" && secFetchSite !== "none") {
+    return apiError("Cross-origin requests are not accepted.", 403);
+  }
+  const origin = request.headers.get("origin");
+  if (origin) {
+    try {
+      if (new URL(origin).origin !== new URL(request.url).origin) {
+        return apiError("Cross-origin requests are not accepted.", 403);
+      }
+    } catch {
+      return apiError("Invalid request origin.", 403);
+    }
+  }
+  return null;
+}
+
+export function requireJsonContentType(request: Request): NextResponse | null {
+  if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
+    return apiError("Content-Type must be application/json.", 415);
+  }
+  return null;
+}
+
+export async function requireAuthenticatedMutation(
+  request: Request,
+  options: { expectJsonBody?: boolean } = {},
+): Promise<{ ok: true; userId: string } | { ok: false; response: NextResponse }> {
+  const originError = requireSameOrigin(request);
+  if (originError) return { ok: false, response: originError };
+
+  const authResult = await requireAuthenticatedUser();
+  if (!authResult.ok) return authResult;
+
+  if (options.expectJsonBody) {
+    const contentTypeError = requireJsonContentType(request);
+    if (contentTypeError) return { ok: false, response: contentTypeError };
+  }
+
+  return authResult;
 }
 
 export async function readJsonBody(request: Request, maxBytes = MAX_API_BODY_BYTES): Promise<unknown> {

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { apiError, readJsonBody, requireAuthenticatedUser } from "@/lib/server/api";
+import { apiError, readJsonBody, requireAuthenticatedMutation, requireAuthenticatedUser } from "@/lib/server/api";
 import { prisma } from "@/lib/db/prisma";
 import { workspaceCreateSchema } from "@/lib/server/contracts";
 
@@ -15,7 +15,7 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const authResult = await requireAuthenticatedUser();
+  const authResult = await requireAuthenticatedMutation(request, { expectJsonBody: true });
   if (!authResult.ok) return authResult.response;
   let data: ReturnType<typeof workspaceCreateSchema.parse>;
   try {

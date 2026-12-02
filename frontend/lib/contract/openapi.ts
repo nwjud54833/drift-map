@@ -62,7 +62,10 @@ function resolveReferences(root: unknown): unknown {
       let fragment: string;
       try { fragment = decodeURIComponent(ref.slice(2)); }
       catch { throw new OpenApiParseError("The document contains a malformed local $ref URI."); }
-      const target = fragment.split("/").map(decodePointerPart).reduce<unknown>((current, part) => isRecord(current) ? current[part] : undefined, root);
+      const target = fragment.split("/").map(decodePointerPart).reduce<unknown>(
+        (current, part) => (isRecord(current) && Object.hasOwn(current, part) ? current[part] : undefined),
+        root,
+      );
       if (target === undefined) throw new OpenApiParseError(`Unresolved local reference: ${ref}`);
       const nextStack = new Set(stack);
       nextStack.add(ref);
