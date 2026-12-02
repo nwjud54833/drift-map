@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useState, type RefObject } from "react";
+import { Check, Link2 } from "lucide-react";
 import { astDiffInputFor, buildSplitAstDiffHTML } from "@/lib/driftmap/ast-diff";
 import { presencePercent, type Finding } from "@/lib/driftmap/presentation";
 import { severityPillClass } from "@/lib/driftmap/rules";
@@ -21,6 +22,9 @@ export function WorkbenchInspector({
   total,
   onCopyReport,
   onCopyPath,
+  onCopyPermalink,
+  isPermalinkFocused = false,
+  inspectorRef,
 }: {
   finding: Finding | null;
   candidateVersion: string;
@@ -28,15 +32,34 @@ export function WorkbenchInspector({
   total: number;
   onCopyReport: () => void;
   onCopyPath: (pointer: string) => void;
+  onCopyPermalink?: (pointer: string) => Promise<boolean> | boolean | void;
+  isPermalinkFocused?: boolean;
+  inspectorRef?: RefObject<HTMLDivElement | null>;
 }) {
+  const [copiedPermalink, setCopiedPermalink] = useState(false);
   const astHtml = useMemo(
     () => (finding ? buildSplitAstDiffHTML(astDiffInputFor(finding.change, candidateVersion)) : ""),
     [finding, candidateVersion],
   );
 
+  useEffect(() => {
+    setCopiedPermalink(false);
+  }, [finding?.pointer]);
+
+  useEffect(() => {
+    if (!copiedPermalink) return;
+    const timer = window.setTimeout(() => setCopiedPermalink(false), 2000);
+    return () => window.clearTimeout(timer);
+  }, [copiedPermalink]);
+
+  async function handleCopyPermalink(pointer: string) {
+    const result = await onCopyPermalink?.(pointer);
+    if (result !== false) setCopiedPermalink(true);
+  }
+
   if (!finding) {
     return (
-      <div id="workbench-inspector" className="lg:col-span-3 bg-[#0A0A0D] p-5 flex flex-col justify-between min-w-0">
+      <div id="workbench-inspector" ref={inspectorRef} className="lg:col-span-3 bg-[#0A0A0D] p-5 flex flex-col justify-between min-w-0">
         <div>
           <span className="text-[10px] font-mono uppercase tracking-wider text-[#5E606E]">FINDING INSPECTOR</span>
           <p className="mt-2 text-xs font-mono text-[#5E606E] leading-relaxed">
@@ -50,23 +73,57 @@ export function WorkbenchInspector({
   const percent = presencePercent(finding);
 
   return (
-    <div id="workbench-inspector" className="lg:col-span-3 bg-[#0A0A0D] p-5 flex flex-col justify-between min-w-0">
+    <div
+      id="workbench-inspector"
+      ref={inspectorRef}
+      data-permalink-focused={isPermalinkFocused ? "true" : undefined}
+      className={`lg:col-span-3 bg-[#0A0A0D] p-5 flex flex-col justify-between min-w-0 transition-shadow ${
+        isPermalinkFocused ? "ring-1 ring-inset ring-sky-400/45 shadow-[inset_0_0_28px_rgba(56,189,248,0.08)]" : ""
+      }`}
+    >
       <div className="space-y-3.5">
         <div className="pb-3 border-b border-white/[0.08]">
           <div className="flex items-center justify-between gap-2 mb-1">
-            <span className="text-[10px] font-mono uppercase tracking-wider text-[#5E606E]">FINDING INSPECTOR</span>
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="text-[10px] font-mono uppercase tracking-wider text-[#5E606E]">FINDING INSPECTOR</span>
+              {isPermalinkFocused && (
+                <span className="rounded-full border border-sky-400/35 bg-sky-500/15 px-1.5 py-0.5 font-mono text-[9px] text-sky-200">
+                  Linked path
+                </span>
+              )}
+            </div>
             <span className={`${severityPillClass(finding.severity)} px-2 py-0.5 rounded-full text-[10px] font-mono shrink-0`}>
               {finding.severity.toUpperCase()}
             </span>
           </div>
           <div className="font-mono text-base font-semibold text-white break-all">{finding.pointer}</div>
-          <button
-            type="button"
-            onClick={() => onCopyPath(finding.pointer)}
-            className="mt-1 text-[10px] font-mono text-[#9496A1] hover:text-white transition-colors"
-          >
-            Copy path
-          </button>
+          <div className="mt-1.5 flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => onCopyPath(finding.pointer)}
+              className="text-[10px] font-mono text-[#9496A1] hover:text-white transition-colors"
+            >
+              Copy path
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleCopyPermalink(finding.pointer)}
+              aria-label="Copy link to this change"
+              title="Copy link to this change"
+              className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[10px] transition-colors ${
+                copiedPermalink
+                  ? "border-emerald-400/40 bg-emerald-500/10 text-emerald-200"
+                  : "border-white/[0.1] bg-white/[0.03] text-[#9496A1] hover:border-white/25 hover:text-white"
+              }`}
+            >
+              {copiedPermalink ? (
+                <Check className="w-3 h-3 text-emerald-300" aria-hidden="true" />
+              ) : (
+                <Link2 className="w-3 h-3" aria-hidden="true" />
+              )}
+              <span>{copiedPermalink ? "Copied!" : "Copy link"}</span>
+            </button>
+          </div>
         </div>
 
         <div className="p-2.5 rounded-xl bg-[#050507] border border-white/[0.07] font-mono text-xs">
