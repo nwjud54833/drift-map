@@ -1,8 +1,17 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/auth", () => ({ auth: vi.fn() }));
+const authMock = vi.hoisted(() => vi.fn());
+vi.mock("@/auth", () => ({ auth: authMock }));
 
-import { MAX_API_BODY_BYTES, readJsonBody } from "@/lib/server/api";
+import {
+  MAX_API_BODY_BYTES,
+  readJsonBody,
+  requireAuthenticatedMutation,
+  requireJsonContentType,
+  requireSameOrigin,
+} from "@/lib/server/api";
+
+beforeEach(() => { vi.clearAllMocks(); });
 
 describe("API JSON body limits", () => {
   it("parses a bounded JSON body", async () => {
@@ -30,5 +39,67 @@ describe("API JSON body limits", () => {
     await expect(readJsonBody(request)).rejects.toThrow("Request body is too large.");
     expect(pulls).toBe(2);
     expect(cancelled).toBe(true);
+  });
+});
+
+describe("mutation CSRF and Content-Type guards", () => {
+  it("rejects mismatched Origin, malformed null Origin, and cross-site Sec-Fetch-Site", () => {
+    expect(requireSameOrigin(new Request("https://driftmap.in/api/v1/workspaces", {
+      method: "POST",
+      headers: { origin: "https://evil.example" },
+    }))?.status).toBe(403);
+
+    expect(requireSameOrigin(new Request("https://driftmap.in/api/v1/workspaces", {
+      method: "POST",
+      headers: { origin: "null" },
+    }))?.status).toBe(403);
+
+    expect(requireSameOrigin(new Request("https://driftmap.in/api/v1/workspaces", {
+      method: "POST",
+      headers: { "sec-fetch-site": "cross-site" },
+    }))?.status).toBe(403);
+
+    expect(requireSameOrigin(new Request("https://driftmap.in/api/v1/workspaces", {
+      method: "POST",
+      headers: { "sec-fetch-site": "same-site" },
+    }))?.status).toBe(403);
+  });
+
+  it("allows matching same-origin and non-browser requests without Sec-Fetch-Site/Origin", () => {
+    expect(requireSameOrigin(new Request("https://driftmap.in/api/v1/workspaces", {
+      method: "POST",
+      headers: { origin: "https://driftmap.in", "sec-fetch-site": "same-origin" },
+    }))).toBeNull();
+
+    expect(requireSameOrigin(new Request("https://driftmap.in/api/v1/workspaces", {
+      method: "POST",
+    }))).toBeNull();
+  });
+
+  it("enforces application/json when a JSON body is expected", async () => {
+    authMock.mockResolvedValue({ user: { id: "user-1" } });
+
+    expect(requireJsonContentType(new Request("https://driftmap.in/api/v1/workspaces", {
+      method: "POST",
+      headers: { "content-type": "text/plain" },
+    }))?.status).toBe(415);
+
+    const missingContentType = await requireAuthenticatedMutation(
+      new Request("https://driftmap.in/api/v1/workspaces", {
+        method: "POST",
+        body: "{}",
+      }),
+      { expectJsonBody: true },
+    );
+    expect(missingContentType.ok).toBe(false);
+    if (!missingContentType.ok) expect(missingContentType.response.status).toBe(415);
+
+    const deleteWithoutBody = await requireAuthenticatedMutation(
+      new Request("https://driftmap.in/api/v1/workspaces/id", {
+        method: "DELETE",
+        headers: { origin: "https://driftmap.in" },
+      }),
+    );
+    expect(deleteWithoutBody).toEqual({ ok: true, userId: "user-1" });
   });
 });

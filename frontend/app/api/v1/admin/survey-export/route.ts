@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { auth } from "@/auth";
 import { prisma } from "@/lib/db/prisma";
+import { requireVerifiedAdmin } from "@/lib/server/admin-auth";
 
 export const dynamic = "force-dynamic";
 
@@ -10,15 +10,8 @@ function counts(rows: { [key: string]: unknown; _count: { _all: number } }[], ke
 
 export async function GET() {
   try {
-    const session = await auth();
-    const email = session?.user?.email?.trim().toLowerCase();
-    const allowlist = (process.env.DRIFTMAP_ADMIN_EMAILS ?? "")
-      .split(",")
-      .map((entry) => entry.trim().toLowerCase())
-      .filter(Boolean);
-    if (!email || !allowlist.includes(email)) {
-      return NextResponse.json({ error: "Admin access is required." }, { status: 403, headers: { "Cache-Control": "no-store" } });
-    }
+    const admin = await requireVerifiedAdmin();
+    if (!admin.ok) return admin.response;
 
     const [totalResponses, companySizes, apiTypes, cicdTools] = await Promise.all([
       prisma.userProfile.count(),

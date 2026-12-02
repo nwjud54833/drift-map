@@ -2,6 +2,7 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  poweredByHeader: false,
   async headers() {
     const headers = [
       { key: "X-Content-Type-Options", value: "nosniff" },
@@ -13,7 +14,7 @@ const nextConfig: NextConfig = {
       { key: "X-Permitted-Cross-Domain-Policies", value: "none" },
     ];
     if (process.env.NODE_ENV === "production") {
-      headers.push({ key: "Strict-Transport-Security", value: "max-age=63072000" });
+      headers.push({ key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" });
     }
     return [{ source: "/:path*", headers }];
   },

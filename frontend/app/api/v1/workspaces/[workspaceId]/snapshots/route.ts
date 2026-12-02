@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { apiError, isUuid, readJsonBody, requireAuthenticatedUser } from "@/lib/server/api";
+import { apiError, isUuid, readJsonBody, requireAuthenticatedMutation, requireAuthenticatedUser } from "@/lib/server/api";
 import { prisma } from "@/lib/db/prisma";
 import { parsePayloadText } from "@/lib/contract/parse";
 import { parseOpenApiText } from "@/lib/contract/openapi";
@@ -24,7 +24,7 @@ export async function GET(_request: Request, context: Context) {
 }
 
 export async function POST(request: Request, context: Context) {
-  const authResult = await requireAuthenticatedUser();
+  const authResult = await requireAuthenticatedMutation(request, { expectJsonBody: true });
   if (!authResult.ok) return authResult.response;
   const { workspaceId } = await context.params;
   if (!isUuid(workspaceId)) return apiError("Invalid workspace ID.", 400);

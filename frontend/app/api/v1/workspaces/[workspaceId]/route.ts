@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { apiError, isUuid, readJsonBody, requireAuthenticatedUser } from "@/lib/server/api";
+import { apiError, isUuid, readJsonBody, requireAuthenticatedMutation, requireAuthenticatedUser } from "@/lib/server/api";
 import { prisma } from "@/lib/db/prisma";
 import { workspaceUpdateSchema } from "@/lib/server/contracts";
 type Context = { params: Promise<{ workspaceId: string }> };
@@ -19,7 +19,7 @@ export async function GET(_request: Request, context: Context) {
 }
 
 export async function PATCH(request: Request, context: Context) {
-  const authResult = await requireAuthenticatedUser();
+  const authResult = await requireAuthenticatedMutation(request, { expectJsonBody: true });
   if (!authResult.ok) return authResult.response;
   const { workspaceId } = await context.params;
   if (!isUuid(workspaceId)) return apiError("Invalid workspace ID.", 400);
@@ -65,8 +65,8 @@ export async function PATCH(request: Request, context: Context) {
   }
 }
 
-export async function DELETE(_request: Request, context: Context) {
-  const authResult = await requireAuthenticatedUser();
+export async function DELETE(request: Request, context: Context) {
+  const authResult = await requireAuthenticatedMutation(request);
   if (!authResult.ok) return authResult.response;
   const { workspaceId } = await context.params;
   if (!isUuid(workspaceId)) return apiError("Invalid workspace ID.", 400);

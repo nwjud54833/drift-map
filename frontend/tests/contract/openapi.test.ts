@@ -52,6 +52,16 @@ describe("OpenAPI 3.0 import", () => {
     expect(() => parseOpenApiText(spec("#/components/schemas/Missing"))).toThrow(/Unresolved local reference/);
   });
 
+  it("blocks prototype property lookups when resolving local $ref pointers", () => {
+    const spec = (ref: string) => JSON.stringify({
+      ...documentWith({ "/x": simpleOperation({ "200": { description: "ok", content: { "application/json": { schema: { $ref: ref } } } } }) }),
+      components: { schemas: {} },
+    });
+    expect(() => parseOpenApiText(spec("#/__proto__"))).toThrow(/Unresolved local reference/);
+    expect(() => parseOpenApiText(spec("#/components/schemas/toString"))).toThrow(/Unresolved local reference/);
+    expect(() => parseOpenApiText(spec("#/constructor/prototype"))).toThrow(/Unresolved local reference/);
+  });
+
   it("validates operation parameters, response objects, and schema types", () => {
     const invalidParameter = documentWith({ "/x": { get: { parameters: [{ name: "q", in: "body", schema: { type: "string" } }], responses: { "200": { description: "ok" } } } } });
     const invalidResponse = documentWith({ "/x": simpleOperation({ "200": { content: {} } }) });

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createBaselineToken, type BaselineTokenScope } from "@/lib/server/baseline-token";
-import { apiError, isUuid, readJsonBody, requireAuthenticatedUser } from "@/lib/server/api";
+import { apiError, hasRequestBody, isUuid, readJsonBody, requireAuthenticatedMutation } from "@/lib/server/api";
 import { prisma } from "@/lib/db/prisma";
 import { contractPathCount, decodeBaselinePromotionNotes } from "@/lib/server/baseline-audit";
 import { z } from "zod";
@@ -8,14 +8,15 @@ import { z } from "zod";
 type Context = { params: Promise<{ workspaceId: string }> };
 
 export async function POST(request: Request, context: Context) {
-  const authResult = await requireAuthenticatedUser();
+  const hasBody = hasRequestBody(request);
+  const authResult = await requireAuthenticatedMutation(request, { expectJsonBody: hasBody });
   if (!authResult.ok) return authResult.response;
 
   const { workspaceId } = await context.params;
   if (!isUuid(workspaceId)) return apiError("Invalid workspace ID.", 400);
 
   let scope: BaselineTokenScope = "read";
-  if (request.headers.get("content-length") || request.body) {
+  if (hasBody) {
     let body: unknown;
     try { body = await readJsonBody(request); }
     catch { return apiError("Token request body must be valid JSON.", 400); }

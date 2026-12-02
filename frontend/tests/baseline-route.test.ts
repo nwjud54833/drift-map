@@ -172,16 +172,37 @@ describe("POST workspace baseline token", () => {
     expect(body.baseline).toEqual({ revision: "v1", pathCount: 12, lastPromotedAt: "2026-11-09T05:30:00.000Z", commitSha: "abcdef1234567", actor: "ci-bot" });
     expect(body.token).toEqual(expect.any(String));
   });
+
+  it("rejects cross-origin and non-JSON token requests before querying Prisma", async () => {
+    authMock.mockResolvedValue({ user: { id: "user-a" } });
+    const crossOrigin = await createToken(
+      new Request("https://driftmap.in/api/token", { method: "POST", headers: { origin: "https://evil.example" } }),
+      context,
+    );
+    const crossSite = await createToken(
+      new Request("https://driftmap.in/api/token", { method: "POST", headers: { "sec-fetch-site": "cross-site" } }),
+      context,
+    );
+    const nonJsonBody = await createToken(
+      new Request("https://driftmap.in/api/token", { method: "POST", body: "scope=promote" }),
+      context,
+    );
+    expect(crossOrigin.status).toBe(403);
+    expect(crossSite.status).toBe(403);
+    expect(nonJsonBody.status).toBe(415);
+    expect(workspaceFindFirstMock).not.toHaveBeenCalled();
+  });
 });
 
 describe("GET workspace contract badge", () => {
-  it("serves only a static SVG to a workspace badge token", async () => {
+  it("serves only a private uncached SVG to a workspace badge token", async () => {
     const issued = createBaselineToken("user-a", workspaceId, "badge")!;
     workspaceFindFirstMock.mockResolvedValue({ id: workspaceId, baselineSnapshot: { id: workspaceResult.baselineSnapshot.id, contract: workspaceResult.baselineSnapshot.contract } });
     const response = await getBadge(new Request(`https://driftmap.in/api/v1/workspaces/${workspaceId}/badge?token=${issued.token}`), context);
     expect(response.status).toBe(200);
     expect(response.headers.get("Content-Type")).toContain("image/svg+xml");
-    expect(response.headers.get("Cache-Control")).toContain("s-maxage=300");
+    expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(response.headers.get("Vary")).toBe("Authorization");
     expect(await response.text()).toContain("DriftMap | 0 contract paths");
     expect(workspaceFindFirstMock).toHaveBeenCalledWith(expect.objectContaining({ where: { id: workspaceId, userId: "user-a" } }));
 
@@ -189,6 +210,8 @@ describe("GET workspace contract badge", () => {
     const readToken = createBaselineReadToken("user-a", workspaceId)!;
     const readAuthorized = await getBadge(new Request(`https://driftmap.in/api/v1/workspaces/${workspaceId}/badge`, { headers: { authorization: `Bearer ${readToken.token}` } }), context);
     expect(readAuthorized.status).toBe(200);
+    expect(readAuthorized.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(readAuthorized.headers.get("Vary")).toBe("Authorization");
   });
 
   it("rejects promotion tokens and never exposes a contract through badge scope", async () => {
