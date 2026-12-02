@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
-import { Geist, Geist_Mono, Inter, Instrument_Serif, JetBrains_Mono } from "next/font/google";
+import { Inter, Instrument_Serif, JetBrains_Mono } from "next/font/google";
+import { GeistSans } from "geist/font/sans";
+import { GeistMono } from "geist/font/mono";
 import "./tokens.css";
 import "./globals.css";
 import "./primitives.css";
@@ -26,21 +28,9 @@ const jetbrainsMono = JetBrains_Mono({
   display: "swap",
 });
 
-// The landing design is set in Geist, Geist Mono and Instrument Serif. They are
-// self-hosted here for the same reason, so landing-v4.css can reference them
-// through these variables instead of a Google Fonts <link>.
-const geist = Geist({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  variable: "--font-geist",
-  display: "swap",
-});
-const geistMono = Geist_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500"],
-  variable: "--font-geist-mono",
-  display: "swap",
-});
+// Landing typography uses local bundled GeistSans (`--font-geist-sans`) and
+// GeistMono (`--font-geist-mono`) via the `geist` package (avoiding Google Fonts
+// variable-font fetch flakes), plus Instrument Serif from next/font/google.
 const instrumentSerif = Instrument_Serif({
   subsets: ["latin"],
   weight: ["400"],
@@ -103,7 +93,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
       <head>
         <script nonce={nonce} dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
-      <body className={`${inter.variable} ${jetbrainsMono.variable} ${geist.variable} ${geistMono.variable} ${instrumentSerif.variable} obsidian-surface min-h-screen flex flex-col selection:bg-white/20 selection:text-white`}>
+      <body className={`${inter.variable} ${jetbrainsMono.variable} ${GeistSans.variable} ${GeistMono.variable} ${instrumentSerif.variable} obsidian-surface min-h-screen flex flex-col selection:bg-white/20 selection:text-white`}>
         <ThemeProvider>
           <Providers>
             <ObsidianShell>{children}</ObsidianShell>
