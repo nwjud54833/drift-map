@@ -3,9 +3,9 @@ import robots from "@/app/robots";
 import sitemap from "@/app/sitemap";
 
 describe("search indexing routes", () => {
-  it("allows public pages and disallows API routes", () => {
+  it("allows public pages and disallows API and admin routes", () => {
     expect(robots()).toEqual({
-      rules: { userAgent: "*", allow: ["/", "/workbench", "/privacy", "/terms"], disallow: "/api/" },
+      rules: { userAgent: "*", allow: ["/", "/workbench", "/privacy", "/terms"], disallow: ["/api/", "/admin"] },
       sitemap: "https://driftmap.in/sitemap.xml",
       host: "https://driftmap.in",
     });
