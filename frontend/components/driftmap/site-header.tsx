@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { useSession } from "next-auth/react";
+import { signOut, useSession } from "next-auth/react";
 import { DriftAudioSynth } from "@/lib/driftmap/audio-synth";
 import { useSpatialUIStore } from "@/stores/spatial-ui-store";
 
@@ -89,10 +89,12 @@ const NAV_LINKS = [
  */
 export function SiteHeader() {
   const pathname = usePathname();
-  const { status } = useSession();
+  const { data: session, status } = useSession();
+  const [signingOut, setSigningOut] = useState(false);
   const openCommandPalette = useSpatialUIStore((state) => state.openCommandPalette);
   const openModal = useSpatialUIStore((state) => state.openModal);
   const isWorkbench = pathname?.startsWith("/workbench") ?? false;
+  const accountEmail = session?.user?.email ?? session?.user?.name ?? null;
 
   if (pathname === "/signin") return null;
 
@@ -216,16 +218,31 @@ export function SiteHeader() {
           </button>
 
           {status === "authenticated" ? (
-            <Link
-              href="/workbench"
-              className="hidden xl:inline-flex items-center h-8 px-2 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 text-emerald-400 hover:text-white transition-colors"
-            >
-              Cloud ready
-            </Link>
+            <>
+              {accountEmail && (
+                <span
+                  title={accountEmail}
+                  className="inline-flex items-center h-8 px-2.5 rounded-lg text-xs font-mono text-emerald-300 bg-emerald-500/10 border border-emerald-500/25 max-w-[7.5rem] sm:max-w-[13rem] shrink-0"
+                >
+                  <span className="truncate">{accountEmail}</span>
+                </span>
+              )}
+              <button
+                type="button"
+                disabled={signingOut}
+                onClick={() => {
+                  setSigningOut(true);
+                  void signOut({ redirectTo: "/workbench" });
+                }}
+                className="h-8 px-2.5 rounded-lg text-xs font-mono whitespace-nowrap shrink-0 inline-flex items-center text-[#9496A1] hover:text-white bg-white/[0.03] hover:bg-white/[0.07] border border-white/[0.08] transition-all disabled:opacity-50"
+              >
+                {signingOut ? "Signing out…" : "Sign out"}
+              </button>
+            </>
           ) : (
             <Link
               href="/signin"
-              className="hidden xl:inline-flex items-center h-8 px-2 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 text-zinc-400 hover:text-white transition-colors"
+              className="inline-flex items-center h-8 px-2.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 text-zinc-200 hover:text-white bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.12] transition-all"
             >
               Sign in
             </Link>
