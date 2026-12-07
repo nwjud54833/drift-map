@@ -3,22 +3,17 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { useSession } from "next-auth/react";
+import { signOut, useSession } from "next-auth/react";
 import { DriftAudioSynth } from "@/lib/driftmap/audio-synth";
+import { DriftMapLogo } from "@/components/brand/driftmap-logo";
 import { useSpatialUIStore } from "@/stores/spatial-ui-store";
 
 /* --------------------------------------------------------------------------
- * DriftMap mark — the reference build's inline SVG, unchanged.
+ * DriftMap mark — transparent isometric Cartographic Shift emblem
  * ------------------------------------------------------------------------ */
 
-export function DriftMapMark({ className = "w-3.5 h-3.5 text-white" }: { className?: string }) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden="true">
-      <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h6l4 12h6M4 18h5m7-12h4" />
-      <circle cx="10" cy="6" r="2" fill="#FB7185" stroke="none" />
-      <circle cx="14" cy="18" r="2" fill="#34D399" stroke="none" />
-    </svg>
-  );
+export function DriftMapMark({ className = "shrink-0" }: { className?: string }) {
+  return <DriftMapLogo size={24} className={className} />;
 }
 
 /* --------------------------------------------------------------------------
@@ -89,10 +84,12 @@ const NAV_LINKS = [
  */
 export function SiteHeader() {
   const pathname = usePathname();
-  const { status } = useSession();
+  const { data: session, status } = useSession();
+  const [signingOut, setSigningOut] = useState(false);
   const openCommandPalette = useSpatialUIStore((state) => state.openCommandPalette);
   const openModal = useSpatialUIStore((state) => state.openModal);
   const isWorkbench = pathname?.startsWith("/workbench") ?? false;
+  const accountEmail = session?.user?.email ?? session?.user?.name ?? null;
 
   if (pathname === "/signin") return null;
 
@@ -102,10 +99,7 @@ export function SiteHeader() {
         {/* Left: brand identity + single-line section anchors */}
         <div className="flex items-center gap-3 min-w-0 shrink-0">
           <Link href="/" className="group flex items-center gap-2.5 text-left focus:outline-none shrink-0">
-            <span className="w-7 h-7 rounded-lg bg-[#111116] border border-white/15 flex items-center justify-center relative overflow-hidden group-hover:border-white/30 transition-colors shrink-0">
-              <span className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/40 to-transparent" />
-              <DriftMapMark />
-            </span>
+            <DriftMapLogo size={28} className="shrink-0 transition-transform duration-150 group-hover:scale-[1.04]" />
             <span className="font-semibold tracking-tight text-white text-sm whitespace-nowrap shrink-0">DriftMap</span>
             <span className="hidden sm:inline-flex items-center h-5 px-2 rounded text-[10px] font-mono font-medium bg-white/[0.05] text-[#9496A1] border border-white/[0.08] whitespace-nowrap shrink-0">
               SECURE TEAM CI
@@ -216,16 +210,31 @@ export function SiteHeader() {
           </button>
 
           {status === "authenticated" ? (
-            <Link
-              href="/workbench"
-              className="hidden xl:inline-flex items-center h-8 px-2 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 text-emerald-400 hover:text-white transition-colors"
-            >
-              Cloud ready
-            </Link>
+            <>
+              {accountEmail && (
+                <span
+                  title={accountEmail}
+                  className="inline-flex items-center h-8 px-2.5 rounded-lg text-xs font-mono text-emerald-300 bg-emerald-500/10 border border-emerald-500/25 max-w-[7.5rem] sm:max-w-[13rem] shrink-0"
+                >
+                  <span className="truncate">{accountEmail}</span>
+                </span>
+              )}
+              <button
+                type="button"
+                disabled={signingOut}
+                onClick={() => {
+                  setSigningOut(true);
+                  void signOut({ redirectTo: "/workbench" });
+                }}
+                className="h-8 px-2.5 rounded-lg text-xs font-mono whitespace-nowrap shrink-0 inline-flex items-center text-[#9496A1] hover:text-white bg-white/[0.03] hover:bg-white/[0.07] border border-white/[0.08] transition-all disabled:opacity-50"
+              >
+                {signingOut ? "Signing out…" : "Sign out"}
+              </button>
+            </>
           ) : (
             <Link
               href="/signin"
-              className="hidden xl:inline-flex items-center h-8 px-2 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 text-zinc-400 hover:text-white transition-colors"
+              className="inline-flex items-center h-8 px-2.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 text-zinc-200 hover:text-white bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.12] transition-all"
             >
               Sign in
             </Link>

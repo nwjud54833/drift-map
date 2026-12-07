@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Check, FileText, ShieldAlert, ShieldCheck } from "lucide-react";
 import type { Workspace } from "@/lib/contract/types";
@@ -77,9 +78,9 @@ export function WorkbenchToolbar({
   pending,
   onLoadExampleDiff,
   cloudStatus,
-  onSignIn,
 }: WorkbenchToolbarProps) {
   const overCap = payloadBytes > MAX_IMPORT_BYTES;
+  const canUseCloud = Boolean(cloudStatus);
   const checkoutUrl = getProCheckoutUrl();
   const [copiedSummary, setCopiedSummary] = useState(false);
 
@@ -195,11 +196,22 @@ export function WorkbenchToolbar({
               type="button"
               onClick={() => onChangeMode("cloud")}
               aria-pressed={mode === "cloud"}
-              className={`px-2.5 py-1 rounded-md transition-all ${mode === "cloud" ? "bg-white text-[#030304] font-semibold" : "text-[#9496A1] hover:text-white"}`}
+              disabled={!canUseCloud}
+              title={canUseCloud ? "Store workspaces in your synced cloud account" : "Sign in to use cloud"}
+              className={`px-2.5 py-1 rounded-md transition-all disabled:opacity-45 disabled:cursor-not-allowed ${mode === "cloud" ? "bg-white text-[#030304] font-semibold" : "text-[#9496A1] hover:text-white disabled:hover:text-[#9496A1]"}`}
             >
               Cloud
             </button>
           </div>
+
+          {!canUseCloud && (
+            <Link
+              href="/signin"
+              className="inline-flex items-center px-2.5 py-1 rounded-md text-[11px] font-mono border border-sky-500/25 bg-sky-500/10 text-sky-300 hover:text-white hover:border-sky-400/50 transition-colors"
+            >
+              Sign in to use cloud
+            </Link>
+          )}
 
           {mode === "cloud" ? (
             <span className="hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-mono bg-sky-500/10 text-sky-300 border border-sky-500/25 max-w-[16rem] truncate">
@@ -211,12 +223,6 @@ export function WorkbenchToolbar({
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
               <span>IndexedDB local</span>
             </span>
-          )}
-
-          {mode === "cloud" && !cloudStatus && (
-            <button type="button" onClick={onSignIn} className="text-[11px] font-mono text-sky-300 hover:text-white transition-colors">
-              Sign in
-            </button>
           )}
 
           <span
