@@ -3,8 +3,9 @@
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowLeft, ShieldCheck } from "lucide-react";
-import { useSession } from "next-auth/react";
+import { signOut, useSession } from "next-auth/react";
 import { AuthProviderButtons } from "./google-auth-button";
+import { getAuthErrorMessage } from "@/lib/auth/email";
 import { browserPreferenceStorage, writeWorkbenchMode } from "@/lib/workbench/preferences";
 
 /* ── Inline SVG icons matching the design file ────────────────────────── */
@@ -19,13 +20,15 @@ function TerminalIcon({ className }: { className?: string }) {
   );
 }
 
-export function AuthPage({ mode }: { mode: "signin" | "signup" }) {
-  const { status } = useSession();
+export function AuthPage({ mode, errorCode }: { mode: "signin" | "signup"; errorCode?: string | null }) {
+  const { data: session, status } = useSession();
   const isSignUp = mode === "signup";
   const title = isSignUp ? "Create your DriftMap account" : "Sign in to DriftMap";
   const description = isSignUp
     ? "Start saving workspaces and contract analysis in the cloud."
     : "Continue with Google or GitHub to access cloud workspaces.";
+  const errorMessage = getAuthErrorMessage(errorCode);
+  const signedInEmail = session?.user?.email;
 
   return (
     <main className="auth-page">
@@ -60,9 +63,28 @@ export function AuthPage({ mode }: { mode: "signin" | "signup" }) {
           <p>{description}</p>
         </div>
 
+        {errorMessage && (
+          <p className="auth-inline-error" role="alert">
+            {errorMessage}
+          </p>
+        )}
+
         {/* Provider buttons */}
         {status === "loading" ? (
           <div className="auth-loading" role="status" aria-live="polite">Checking session…</div>
+        ) : status === "authenticated" ? (
+          <div className="auth-provider-list">
+            <div className="auth-loading" role="status">
+              Signed in as {signedInEmail ?? "your account"}. Sign out first to switch accounts.
+            </div>
+            <button
+              type="button"
+              className="auth-provider-button auth-btn-github"
+              onClick={() => void signOut({ redirectTo: "/signin" })}
+            >
+              <span>Sign out</span>
+            </button>
+          </div>
         ) : (
           <AuthProviderButtons beforeSignIn={() => writeWorkbenchMode(browserPreferenceStorage(), "cloud")} />
         )}

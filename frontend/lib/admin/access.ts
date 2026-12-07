@@ -1,6 +1,9 @@
 import { notFound } from "next/navigation";
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
+import { normalizeEmail } from "@/lib/auth/email";
+
+export { normalizeEmail };
 
 export interface AdminPrincipal {
   email: string;
@@ -18,8 +21,8 @@ export type AdminApiAuthResult =
 export function getAdminEmails(): string[] {
   return (process.env.DRIFTMAP_ADMIN_EMAILS ?? "")
     .split(",")
-    .map((entry) => entry.trim().toLowerCase())
-    .filter(Boolean);
+    .map((entry) => normalizeEmail(entry))
+    .filter((entry): entry is string => entry !== null);
 }
 
 /**
@@ -27,8 +30,7 @@ export function getAdminEmails(): string[] {
  * Returns false for null, undefined, or empty inputs.
  */
 export function isAdminEmail(email: string | null | undefined): boolean {
-  if (typeof email !== "string") return false;
-  const normalized = email.trim().toLowerCase();
+  const normalized = normalizeEmail(email);
   if (!normalized) return false;
   return getAdminEmails().includes(normalized);
 }
@@ -44,9 +46,9 @@ export async function requireAdmin(
   options?: { api?: boolean },
 ): Promise<AdminPrincipal | AdminApiAuthResult> {
   const session = await auth();
-  const rawEmail = session?.user?.email;
+  const email = normalizeEmail(session?.user?.email);
 
-  if (!session?.user || !isAdminEmail(rawEmail)) {
+  if (!session?.user || !email || !isAdminEmail(email)) {
     if (options?.api) {
       return {
         ok: false,
@@ -59,7 +61,6 @@ export async function requireAdmin(
     notFound();
   }
 
-  const email = rawEmail!.trim().toLowerCase();
   const userId = session.user.id ?? null;
 
   if (options?.api) {
