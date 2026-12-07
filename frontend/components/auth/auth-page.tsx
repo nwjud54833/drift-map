@@ -1,9 +1,9 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { ArrowLeft, ShieldCheck } from "lucide-react";
 import { signOut, useSession } from "next-auth/react";
+import { DriftMapLogo } from "@/components/brand/driftmap-logo";
 import { AuthProviderButtons } from "./google-auth-button";
 import { getAuthErrorMessage } from "@/lib/auth/email";
 import { browserPreferenceStorage, writeWorkbenchMode } from "@/lib/workbench/preferences";
@@ -50,9 +50,7 @@ export function AuthPage({ mode, errorCode }: { mode: "signin" | "signup"; error
       <section className="auth-panel" aria-labelledby="auth-page-title">
         {/* Brand mark */}
         <div className="auth-brand-row">
-          <div className="auth-brand-icon">
-            <Image src="/logo-icon-180.png" alt="" width={18} height={18} className="auth-brand-logo" />
-          </div>
+          <DriftMapLogo size={28} className="auth-brand-logo shrink-0" />
           <span className="auth-brand-wordmark">DRIFTMAP</span>
         </div>
 

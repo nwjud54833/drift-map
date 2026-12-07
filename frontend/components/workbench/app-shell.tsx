@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
@@ -15,6 +14,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { DriftMapLogo } from "@/components/brand/driftmap-logo";
 import type { ContractDirection, ContractSnapshot, Workspace } from "@/lib/contract/types";
 import { AccountMenu, AccountMenuSkeleton } from "./account-menu";
 import { IconButton } from "@/components/ui/icon-button";
@@ -104,7 +104,7 @@ function SidebarContent({
     return (
       <nav className="dm-nav" aria-label="Workbench">
         <Link href="/" className="dm-brand" aria-label="DriftMap home">
-          <Image src="/logos/driftmap-icon.svg" alt="" width={28} height={28} />
+          <DriftMapLogo size={28} className="shrink-0" />
         </Link>
         <IconButton label="New workspace" bordered disabled={pending} onClick={run(onNewWorkspace)}>
           <Plus size={15} aria-hidden="true" />
@@ -130,7 +130,7 @@ function SidebarContent({
   return (
     <nav className="dm-nav" aria-label="Workbench">
       <Link href="/" className="dm-brand" aria-label="DriftMap home">
-        <Image src="/logos/driftmap-icon.svg" alt="" width={28} height={28} />
+        <DriftMapLogo size={28} className="shrink-0" />
         <span className="dm-brand-name">DriftMap</span>
       </Link>
 
@@ -315,7 +315,7 @@ export function WorkbenchShell(props: WorkbenchShellProps) {
           </IconButton>
 
           <Link href="/" className="dm-brand" aria-label="DriftMap home">
-            <Image src="/logos/driftmap-icon.svg" alt="" width={26} height={26} priority />
+            <DriftMapLogo size={26} className="shrink-0" />
             <span className="dm-brand-name">DriftMap</span>
           </Link>
 
