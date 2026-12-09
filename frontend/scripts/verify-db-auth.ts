@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { config as loadEnv } from "dotenv";
 import { PrismaAdapter } from "@auth/prisma-adapter";
-import { PrismaNeon } from "@prisma/adapter-neon";
+import { createPostgresAdapter } from "../lib/db/postgres-adapter";
 import { PrismaClient } from "../generated/prisma/client";
 import { resolveTestDatabaseUrl } from "../tests/integration/safe-test-target.mjs";
 
@@ -14,7 +14,7 @@ async function main() {
   }
 
   const testUrl = resolveTestDatabaseUrl();
-  const prisma = new PrismaClient({ adapter: new PrismaNeon({ connectionString: testUrl }) });
+  const prisma = new PrismaClient({ adapter: createPostgresAdapter(testUrl) });
   const adapter = PrismaAdapter(prisma);
   const id = randomUUID();
   const userId = `verify-${id}`;
