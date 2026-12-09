@@ -20,6 +20,7 @@ export interface JsonInputEditorProps {
   /** Stable id prefix so the label and error message can be associated. */
   id: string;
   label: string;
+  externalLabel?: boolean;
   /** Describes the expected document, e.g. "JSON objects or an OpenAPI 3.0 document". */
   hint?: string;
   placeholder?: string;
@@ -45,83 +46,23 @@ const MAX_ROWS_FOR_GUTTER = 40000;
  */
 function tokenize(source: string) {
   const tokens: Array<{ text: string; kind: string }> = [];
-  let buffer = "";
-  let kind = "plain";
-  const flush = () => {
-    if (buffer) tokens.push({ text: buffer, kind });
-    buffer = "";
-  };
-  const push = () => {
-    flush();
-    if (source[index]) tokens.push({ text: source[index], kind: "punctuation" });
-  };
-  let index = 0;
-
-  while (index < source.length) {
-    const char = source[index];
-
-    if (char === '"') {
-      flush();
-      kind = "string";
-      let value = char;
-      index += 1;
-      while (index < source.length) {
-        const current = source[index];
-        value += current;
-        if (current === "\\") {
-          index += 1;
-          if (index < source.length) value += source[index];
-        } else if (current === '"') {
-          break;
-        }
-        index += 1;
-      }
-      index += 1;
-      let lookahead = index;
-      while (lookahead < source.length && /\s/.test(source[lookahead])) lookahead += 1;
-      tokens.push({ text: value, kind: source[lookahead] === ":" ? "key" : "string" });
-      continue;
+  // Preserve every character so the overlay stays aligned with the caret.
+  // Unclassified text may be valid YAML. Only the parser diagnoses errors.
+  const pattern = /("(?:\\[\s\S]|[^"\\])*"?)(\s*:)?|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)|\b(true|false|null)\b|([{}\[\],:])/g;
+  let end = 0;
+  for (const match of source.matchAll(pattern)) {
+    if (match.index > end) tokens.push({ text: source.slice(end, match.index), kind: "plain" });
+    const [, string, separator, number, literal] = match;
+    if (string !== undefined) {
+      tokens.push({ text: string, kind: separator ? "key" : "string" });
+      if (separator) tokens.push({ text: separator, kind: "punctuation" });
+    } else {
+      const kind = number !== undefined ? "number" : literal === "null" ? "null" : literal ? "boolean" : "punctuation";
+      tokens.push({ text: match[0], kind });
     }
-
-    if (/[\d-]/.test(char)) {
-      flush();
-      let value = "";
-      while (index < source.length && /[0-9eE+\-.]/.test(source[index])) { value += source[index]; index += 1; }
-      tokens.push({ text: value, kind: "number" });
-      continue;
-    }
-
-    if (source.startsWith("true", index) || source.startsWith("false", index)) {
-      flush();
-      const value = source.startsWith("true", index) ? "true" : "false";
-      tokens.push({ text: value, kind: "boolean" });
-      index += value.length;
-      continue;
-    }
-
-    if (source.startsWith("null", index)) {
-      flush();
-      tokens.push({ text: "null", kind: "null" });
-      index += 4;
-      continue;
-    }
-
-    if (char === "{" || char === "}" || char === "[" || char === "]" || char === "," || char === ":") {
-      push();
-      index += 1;
-      continue;
-    }
-
-    flush();
-    let value = "";
-    while (index < source.length && !/["\d{[\]},:\-]/.test(source[index]) && !source.startsWith("true", index) && !source.startsWith("null", index)) {
-      value += source[index];
-      index += 1;
-    }
-    if (value) tokens.push({ text: value, kind: "invalid" });
-    else index += 1;
+    end = match.index + match[0].length;
   }
-  flush();
+  if (end < source.length) tokens.push({ text: source.slice(end), kind: "plain" });
   return tokens;
 }
 
@@ -151,6 +92,7 @@ export default function JsonInputEditor({
   onChange,
   id,
   label,
+  externalLabel = false,
   hint,
   placeholder,
   minRows = 12,
@@ -269,7 +211,7 @@ export default function JsonInputEditor({
   return (
     <div className={["je", className ?? ""].filter(Boolean).join(" ")}>
       {!readOnly && <div className="je-toolbar">
-        <label className="je-label" htmlFor={id}>{label}</label>
+        {!externalLabel && <label className="je-label" htmlFor={id}>{label}</label>}
         <div className="je-actions">
           {sampleAction && (
             <Button size="sm" variant="quiet" onClick={sampleAction.onSelect}>

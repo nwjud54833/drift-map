@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
+import { isJsonRequest } from "./media-type";
 
 export const MAX_API_BODY_BYTES = 4 * 1024 * 1024;
 export const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -52,7 +53,7 @@ export function requireSameOrigin(request: Request): NextResponse | null {
 }
 
 export function requireJsonContentType(request: Request): NextResponse | null {
-  if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
+  if (!isJsonRequest(request)) {
     return apiError("Content-Type must be application/json.", 415);
   }
   return null;

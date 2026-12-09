@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
-import { Inter, Instrument_Serif, JetBrains_Mono } from "next/font/google";
 import { GeistSans } from "geist/font/sans";
 import { GeistMono } from "geist/font/mono";
 import "./tokens.css";
@@ -8,36 +7,10 @@ import "./globals.css";
 import "./primitives.css";
 import "./workbench.css";
 import "./landing-v4.css";
+import "./product.css";
 import { Providers } from "./providers";
 import { ThemeProvider } from "@/components/theme/theme-provider";
 import { ObsidianShell } from "@/components/driftmap/obsidian-shell";
-
-// next/font self-hosts these files at build time: no external request, no
-// font-swap layout shift, and no change to the CSP font-src directive.
-const inter = Inter({
-  subsets: ["latin"],
-  weight: ["300", "400", "500", "600", "700"],
-  variable: "--font-inter",
-  display: "swap",
-});
-const jetbrainsMono = JetBrains_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  style: ["normal", "italic"],
-  variable: "--font-jetbrains-mono",
-  display: "swap",
-});
-
-// Landing typography uses local bundled GeistSans (`--font-geist-sans`) and
-// GeistMono (`--font-geist-mono`) via the `geist` package (avoiding Google Fonts
-// variable-font fetch flakes), plus Instrument Serif from next/font/google.
-const instrumentSerif = Instrument_Serif({
-  subsets: ["latin"],
-  weight: ["400"],
-  style: ["normal", "italic"],
-  variable: "--font-instrument-serif",
-  display: "swap",
-});
 
 /**
  * Pre-paint theme resolution. Runs in the document head before the first paint
@@ -93,7 +66,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
       <head>
         <script nonce={nonce} dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
-      <body className={`${inter.variable} ${jetbrainsMono.variable} ${GeistSans.variable} ${GeistMono.variable} ${instrumentSerif.variable} obsidian-surface min-h-screen flex flex-col selection:bg-white/20 selection:text-white`}>
+      <body className={`${GeistSans.variable} ${GeistMono.variable} obsidian-surface min-h-screen flex flex-col selection:bg-white/20 selection:text-white`}>
         <ThemeProvider>
           <Providers>
             <ObsidianShell>{children}</ObsidianShell>

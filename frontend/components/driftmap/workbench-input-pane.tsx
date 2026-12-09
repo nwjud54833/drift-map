@@ -108,10 +108,9 @@ export const WorkbenchInputPane = forwardRef<WorkbenchInputHandle, WorkbenchInpu
     }), []);
 
     return (
-      <div className="lg:col-span-4 bg-[#060608] flex flex-col divide-y divide-white/[0.08] min-w-0">
+      <div className="lg:col-span-4 bg-obsidian-900 flex flex-col divide-y divide-white/[0.08] min-w-0">
         <EditorBlock
           side="before"
-          dotClass="bg-white/60"
           label="Baseline sample(s) · v1"
           hint={<>Paste a single JSON object, an array of payloads <code className="text-[#9496A1]">[sample1, sample2]</code>, or an OpenAPI 3.0 document.</>}
           value={drafts.before}
@@ -126,7 +125,6 @@ export const WorkbenchInputPane = forwardRef<WorkbenchInputHandle, WorkbenchInpu
 
         <EditorBlock
           side="after"
-          dotClass="bg-sky-400"
           label="Candidate sample(s) · v2"
           hint={<>DriftMap normalizes array paths to <code className="text-[#9496A1]">{"/"}{"*"}</code> and compares inferred types and requiredness.</>}
           value={drafts.after}
@@ -145,7 +143,6 @@ export const WorkbenchInputPane = forwardRef<WorkbenchInputHandle, WorkbenchInpu
 
 function EditorBlock({
   side,
-  dotClass,
   label,
   hint,
   value,
@@ -158,7 +155,6 @@ function EditorBlock({
   readOnly,
 }: {
   side: Side;
-  dotClass: string;
   label: string;
   hint: React.ReactNode;
   value: string;
@@ -179,28 +175,29 @@ function EditorBlock({
       onMouseDownCapture={onFocus}
       className={`p-4 flex-1 flex flex-col transition-colors ${active ? "bg-white/[0.015]" : ""}`}
     >
-      <div className="flex items-center justify-between gap-2 mb-2">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 mb-2">
         <div className="flex items-center gap-2 min-w-0">
-          <span className={`w-2 h-2 rounded-full shrink-0 ${dotClass}`} />
           <label htmlFor={editorId} className="text-xs font-mono uppercase tracking-wider text-white font-medium truncate">
             {label}
           </label>
         </div>
         <span
           aria-live="polite"
-          className={`text-[11px] font-mono shrink-0 ${
-            validation.state === "invalid" ? "text-rose-400" : validation.state === "valid" ? "text-emerald-400" : "text-[#5E606E]"
+          className={`text-[11px] font-mono break-words min-w-0 ${
+            validation.state === "invalid" ? "text-rose-400" : validation.state === "valid" ? "text-emerald-400" : "text-[var(--dm-secondary)]"
           }`}
         >
           {validation.message}
         </span>
       </div>
 
-      <p className="text-[11px] text-[#5E606E] mb-2">{hint}</p>
+      <p className="text-[11px] text-[var(--dm-secondary)] mb-2">{hint}</p>
 
       <JsonInputEditor
         id={editorId}
         label={label}
+        externalLabel
+        minRows={9}
         value={value}
         placeholder={`{\n  "id": "ORD-1001",\n  "status": "shipped"\n}`}
         onChange={onChange}
@@ -218,7 +215,7 @@ function EditorBlock({
           Set as {side === "before" ? "baseline" : "candidate"}
         </button>
         {snapshot && (
-          <span className="text-[10px] font-mono text-[#5E606E] ml-auto truncate">Saved: {snapshot.versionLabel}</span>
+          <span className="text-[10px] font-mono text-[var(--dm-secondary)] ml-auto truncate">Saved: {snapshot.versionLabel}</span>
         )}
       </div>}
     </div>

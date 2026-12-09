@@ -43,6 +43,14 @@ describe("API JSON body limits", () => {
 });
 
 describe("mutation CSRF and Content-Type guards", () => {
+  it("accepts JSON parameters but rejects other media types with a JSON prefix", () => {
+    const check = (type: string) => requireJsonContentType(new Request("https://driftmap.in/api", {
+      headers: { "content-type": type },
+    }));
+    expect(check("Application/JSON; charset=utf-8")).toBeNull();
+    expect(check("application/json-seq")?.status).toBe(415);
+  });
+
   it("rejects mismatched Origin, malformed null Origin, and cross-site Sec-Fetch-Site", () => {
     expect(requireSameOrigin(new Request("https://driftmap.in/api/v1/workspaces", {
       method: "POST",

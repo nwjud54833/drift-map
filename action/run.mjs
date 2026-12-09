@@ -32,6 +32,12 @@ export function shouldPromoteOnPush({ eventName, ref, enabled }) {
   return eventName === "push" && ref === "refs/heads/main" && enabled === true;
 }
 
+function comparisonArgs(baseline, candidate, failOn, configPath) {
+  const args = [CLI_PATH, "diff", "--baseline", baseline, "--candidate", candidate, "--fail-on", failOn];
+  if (configPath?.trim()) args.push("--config", configPath.trim());
+  return args;
+}
+
 /** Move an embedded read token into the child process environment, never argv. */
 export function prepareBaselineForCli(input, environment) {
   try {
@@ -124,10 +130,15 @@ export async function main() {
   const eventName = process.env.GITHUB_EVENT_NAME?.trim() || "pull_request";
   const link = contextLink({ eventName, eventPath: process.env.GITHUB_EVENT_PATH, serverUrl: process.env.GITHUB_SERVER_URL, repository: process.env.GITHUB_REPOSITORY, sha: process.env.GITHUB_SHA });
   if (link) process.env.DRIFTMAP_CONTEXT_URL = link;
+  const args = comparisonArgs(baseline, candidate, failOn, process.env.DRIFTMAP_CONFIG_PATH);
+  const cliEnv = { ...process.env };
+  delete cliEnv.DRIFTMAP_GITHUB_TOKEN;
+  delete cliEnv.DRIFTMAP_PROMOTE_TOKEN;
+  delete cliEnv.DRIFTMAP_BASELINE_PATH;
   if (eventName === "push") {
-    const result = spawnSync(process.execPath, [CLI_PATH, "diff", "--baseline", baseline, "--candidate", candidate, "--fail-on", failOn], {
+    const result = spawnSync(process.execPath, args, {
       cwd: process.env.GITHUB_WORKSPACE || process.cwd(),
-      env: process.env,
+      env: cliEnv,
       encoding: "utf8",
       maxBuffer: 4 * 1024 * 1024,
       windowsHide: true,
@@ -140,7 +151,7 @@ export async function main() {
     if (!shouldPromoteOnPush({ eventName, ref: process.env.GITHUB_REF, enabled: promoteEnabled })) return 0;
     const promote = spawnSync(process.execPath, [CLI_PATH, "promote", baseline, candidate], {
       cwd: process.env.GITHUB_WORKSPACE || process.cwd(),
-      env: process.env,
+      env: { ...cliEnv, DRIFTMAP_PROMOTE_TOKEN: process.env.DRIFTMAP_PROMOTE_TOKEN },
       encoding: "utf8",
       maxBuffer: 4 * 1024 * 1024,
       windowsHide: true,
@@ -157,9 +168,7 @@ export async function main() {
   if (!/^[^/]+\/[^/]+$/.test(repository)) throw new Error("GITHUB_REPOSITORY must use owner/repository format.");
   const issueNumber = pullRequestNumber(required("GITHUB_EVENT_PATH"));
   const apiUrl = process.env.GITHUB_API_URL?.trim() || "https://api.github.com";
-  const args = [CLI_PATH, "diff", "--baseline", baseline, "--candidate", candidate, "--fail-on", failOn, "--format", "markdown"];
-  if (process.env.DRIFTMAP_CONFIG_PATH?.trim()) args.push("--config", process.env.DRIFTMAP_CONFIG_PATH.trim());
-  const { DRIFTMAP_GITHUB_TOKEN: _tokenForCommentApi, ...cliEnv } = process.env;
+  args.push("--format", "markdown");
   const result = spawnSync(process.execPath, args, {
     cwd: process.env.GITHUB_WORKSPACE || process.cwd(),
     env: cliEnv,

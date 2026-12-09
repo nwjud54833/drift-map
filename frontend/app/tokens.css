@@ -22,6 +22,16 @@
  */
 
 :root {
+  --dm-bg: #050505;
+  --dm-panel: #0C0C0C;
+  --dm-raised: #141414;
+  --dm-border: #262626;
+  --dm-silver: #C0C0C0;
+  --dm-text: #F5F5F5;
+  --dm-secondary: #A1A1AA;
+  --dm-muted: #71717A;
+  --dm-metal: linear-gradient(180deg, var(--dm-text), var(--dm-silver));
+
   /*
    * ---- Typography ----
    * --font-inter and --font-jetbrains-mono are injected by next/font in

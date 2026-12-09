@@ -1,12 +1,30 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { load as loadYaml } from "js-yaml";
 import { contextLink, prepareBaselineForCli, pullRequestNumber, shouldPromoteOnPush, upsertStickyComment } from "../../../action/run.mjs";
 
 const marker = "<!-- driftmap-contract-review -->";
+
+test("the push gate applies the configured ruleset before deciding on promotion", (t) => {
+  const cwd = mkdtempSync(resolve(tmpdir(), "driftmap-push-"));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  writeFileSync(resolve(cwd, "old.json"), '{"id":1,"currency":"USD"}');
+  writeFileSync(resolve(cwd, "new.json"), '{"id":1}');
+  writeFileSync(resolve(cwd, "rules.json"), JSON.stringify({ rules: { RULE_REQUIRED_FIELD_REMOVED: "warning" } }));
+  const runner = fileURLToPath(new URL("../../../action/run.mjs", import.meta.url));
+  const result = spawnSync(process.execPath, [runner], { cwd, encoding: "utf8", env: {
+    ...process.env, GITHUB_WORKSPACE: cwd, GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/main",
+    DRIFTMAP_BASELINE_PATH: "old.json", DRIFTMAP_CANDIDATE_PATH: "new.json", DRIFTMAP_CONFIG_PATH: "rules.json",
+    DRIFTMAP_FAIL_ON: "breaking", DRIFTMAP_PROMOTE_ON_PUSH: "false", DRIFTMAP_WEBHOOK_URL: "",
+  } });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /warning/i);
+});
 
 test("updates only DriftMap's own sticky pull request comment", async () => {
   const calls = [];

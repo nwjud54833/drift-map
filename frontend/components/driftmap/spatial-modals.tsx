@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
+import { ProductDialog } from "./product-dialog";
 import { useSpatialUIStore } from "@/stores/spatial-ui-store";
 
 /**
@@ -14,47 +15,8 @@ import { useSpatialUIStore } from "@/stores/spatial-ui-store";
  * variables" yields something a consumer can paste into their own project.
  */
 
-const CSS_TOKENS = `:root {
-  /* Pure Obsidian Surfaces */
-  --bg-canvas: #030304;
-  --bg-elevated: #0A0A0D;
-  --bg-glass: #111116;
-  --border-hairline: rgba(255, 255, 255, 0.08);
-  --border-specular: rgba(255, 255, 255, 0.18);
-
-  /* Typography Hierarchy */
-  --text-primary: #F4F4F6;
-  --text-secondary: #9496A1;
-  --text-muted: #5E606E;
-
-  /* Semantic Drift Severity Tokens */
-  --drift-breaking-fg: #FB7185;
-  --drift-breaking-bg: rgba(244, 63, 94, 0.12);
-  --drift-breaking-border: rgba(244, 63, 94, 0.30);
-
-  --drift-warning-fg: #FBBF24;
-  --drift-warning-bg: rgba(245, 158, 11, 0.12);
-  --drift-warning-border: rgba(245, 158, 11, 0.30);
-
-  --drift-safe-fg: #34D399;
-  --drift-safe-bg: rgba(16, 185, 129, 0.12);
-  --drift-safe-border: rgba(16, 185, 129, 0.30);
-
-  --drift-info-fg: #38BDF8;
-  --drift-info-bg: rgba(56, 189, 248, 0.12);
-  --drift-info-border: rgba(56, 189, 248, 0.30);
-}`;
-
-const SWATCHES = [
-  { name: "canvas", value: "#030304" },
-  { name: "elevated", value: "#0A0A0D" },
-  { name: "glass", value: "#111116" },
-  { name: "breaking", value: "#FB7185" },
-  { name: "warning", value: "#FBBF24" },
-  { name: "safe", value: "#34D399" },
-  { name: "info", value: "#38BDF8" },
-] as const;
-
+const TOKEN_NAMES = ["dm-bg", "dm-panel", "dm-raised", "dm-border", "dm-silver", "dm-text", "dm-secondary", "dm-muted",
+  "drift-breaking-fg", "drift-warning-fg", "drift-safe-fg", "drift-info-fg"];
 const SHORTCUTS: ReadonlyArray<{ keys: string; description: string }> = [
   { keys: "⌘K / Ctrl K", description: "Open or close the command palette" },
   { keys: "↑ ↓", description: "Move the floating row highlight" },
@@ -77,30 +39,7 @@ function ModalFrame({
   children: React.ReactNode;
   maxWidth?: string;
 }) {
-  const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    ref.current?.querySelector<HTMLElement>("button, [tabindex]")?.focus();
-  }, []);
-
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md"
-      onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
-    >
-      <div
-        ref={ref}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={labelledBy}
-        className={`obsidian-card rounded-2xl ${maxWidth} w-full p-6 border border-white/[0.15] shadow-2xl max-h-[85vh] overflow-y-auto`}
-      >
-        {children}
-      </div>
-    </div>
-  );
+  return <ProductDialog titleId={labelledBy} onClose={onClose} className={maxWidth}>{children}</ProductDialog>;
 }
 
 export function SpatialModals() {
@@ -112,9 +51,16 @@ export function SpatialModals() {
     if (!request) setCopied(false);
   }, [request]);
 
+  const [swatches, setSwatches] = useState<{name: string; value: string}[]>([]);
+  useEffect(() => {
+    if (request?.kind !== "tokens") return;
+    const styles = getComputedStyle(document.body);
+    setSwatches(TOKEN_NAMES.map(name => ({ name, value: styles.getPropertyValue("--" + name).trim() })));
+  }, [request]);
+  const cssTokens = ":root {\n" + swatches.map(({name,value}) => `  --${name}: ${value};`).join("\n") + "\n}";
   async function copyTokens() {
     try {
-      await navigator.clipboard.writeText(CSS_TOKENS);
+      await navigator.clipboard.writeText(cssTokens);
       setCopied(true);
     } catch {
       setCopied(false);
@@ -135,12 +81,11 @@ export function SpatialModals() {
         </div>
 
         <p className="text-xs text-[#9496A1] mb-3">
-          These are the variables the app itself renders with — declared in{" "}
-          <code className="text-white font-mono">app/globals.css</code> and consumed by every Obsidian surface class.
+          Current surface, text and severity colors.
         </p>
 
         <div className="flex flex-wrap gap-2 mb-4" aria-hidden="true">
-          {SWATCHES.map((swatch) => (
+          {swatches.map((swatch) => (
             <span key={swatch.name} className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-white/[0.03] border border-white/[0.07] font-mono text-[10px] text-[#9496A1]">
               <span className="w-3 h-3 rounded-sm border border-white/15" style={{ backgroundColor: swatch.value }} />
               {swatch.name}
@@ -153,7 +98,7 @@ export function SpatialModals() {
           id="css-tokens-code"
           className="p-4 rounded-xl bg-[#050507] border border-white/[0.08] font-mono text-xs text-white/90 overflow-x-auto max-h-80 leading-relaxed"
         >
-          {CSS_TOKENS}
+          {cssTokens}
         </pre>
 
         <div className="mt-4 flex justify-end gap-2">
