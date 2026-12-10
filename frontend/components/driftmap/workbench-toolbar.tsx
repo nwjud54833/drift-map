@@ -1,5 +1,6 @@
 "use client";
 
+import { ControlDisclosure } from "./control-disclosure";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Check, FileText, ShieldAlert, ShieldCheck } from "lucide-react";
@@ -96,16 +97,11 @@ export function WorkbenchToolbar({
   }
 
   return (
-    <div className="bg-[#0A0A0D] border-b border-white/[0.08] px-4 sm:px-6 py-2.5">
-      <div className="max-w-[1440px] mx-auto flex flex-wrap items-center gap-2">
-        <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
-          <div className="flex items-center gap-2 shrink-0">
-            <span className={`w-2 h-2 rounded-full ${mode === "cloud" ? "bg-sky-400" : "bg-emerald-400"}`} />
-            <span className="font-mono text-xs text-[#9496A1]">WORKSPACE:</span>
-          </div>
-
+    <div className="dm-toolbar" role="region" aria-label="Workspace tools">
+      <div className="dm-tool-group dm-workspace-tools" role="group" aria-label="Workspace">
           <select
             id="preset-selector"
+            aria-label="Select workspace"
             value={active?.id ?? ""}
             disabled={workspaces.length === 0}
             onChange={(event) => {
@@ -131,6 +127,9 @@ export function WorkbenchToolbar({
             Browse
           </button>
 
+      </div>
+      <div className="dm-tool-group dm-compare-tools" role="group" aria-label="Compare documents">
+        <ControlDisclosure label="Inputs">
           <select
             id="preset-loader"
             value=""
@@ -158,6 +157,16 @@ export function WorkbenchToolbar({
 
           <button
             type="button"
+            onClick={onToggleStreaming}
+            aria-pressed={streaming}
+            className="btn-geist-secondary px-3 py-1.5 rounded-lg text-xs font-mono inline-flex items-center gap-1.5"
+          >
+            <span className={`w-2 h-2 rounded-full ${streaming ? "bg-emerald-400 animate-ping" : "bg-[#5E606E]"}`} />
+            <span>{streaming ? "⚡ Streaming live samples…" : "⚡ Simulate live traffic"}</span>
+          </button>
+        </ControlDisclosure>
+          <button
+            type="button"
             onClick={onInferAndCompare}
             disabled={pending}
             className="btn-geist-primary px-3.5 py-1.5 rounded-lg text-xs inline-flex items-center gap-1.5 disabled:opacity-50"
@@ -168,21 +177,8 @@ export function WorkbenchToolbar({
             <span>Infer &amp; Compare</span>
           </button>
 
-          <button
-            type="button"
-            onClick={onToggleStreaming}
-            aria-pressed={streaming}
-            className="btn-geist-secondary px-3 py-1.5 rounded-lg text-xs font-mono inline-flex items-center gap-1.5"
-          >
-            <span className={`w-2 h-2 rounded-full ${streaming ? "bg-emerald-400 animate-ping" : "bg-[#5E606E]"}`} />
-            <span>{streaming ? "⚡ Streaming live samples…" : "⚡ Simulate live traffic"}</span>
-          </button>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <a href={checkoutUrl ?? "/#team-ci-cloud"} target={checkoutUrl ? "_blank" : undefined} rel={checkoutUrl ? "noopener noreferrer" : undefined} className="btn-geist-secondary rounded-lg px-2.5 py-1.5 text-[11px] font-mono text-sky-200">
-            {checkoutUrl ? "Upgrade to Team CI Cloud" : "Team CI Cloud · Early Access"}
-          </a>
+      </div>
+      <div className="dm-tool-group dm-cloud-tools" role="group" aria-label="Storage and delivery">
           <div className="inline-flex items-center p-0.5 rounded-lg bg-[#050507] border border-white/[0.09] font-mono text-[11px] shrink-0" role="group" aria-label="Storage mode">
             <button
               type="button"
@@ -204,6 +200,7 @@ export function WorkbenchToolbar({
             </button>
           </div>
 
+        <ControlDisclosure label="Share & export">
           {!canUseCloud && (
             <Link
               href="/signin"
@@ -214,12 +211,12 @@ export function WorkbenchToolbar({
           )}
 
           {mode === "cloud" ? (
-            <span className="hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-mono bg-sky-500/10 text-sky-300 border border-sky-500/25 max-w-[16rem] truncate">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-mono bg-sky-500/10 text-sky-300 border border-sky-500/25 max-w-[16rem] truncate">
               <span className="w-1.5 h-1.5 rounded-full bg-sky-400 shrink-0" />
               <span className="truncate">{cloudStatus ? `Cloud · ${cloudStatus}` : "Cloud · not signed in"}</span>
             </span>
           ) : (
-            <span className="hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-mono bg-emerald-500/10 text-emerald-300 border border-emerald-500/25">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-mono bg-emerald-500/10 text-emerald-300 border border-emerald-500/25">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
               <span>IndexedDB local</span>
             </span>
@@ -227,13 +224,16 @@ export function WorkbenchToolbar({
 
           <span
             title="Total size of both editor payloads against the 2 MB per-document import cap"
-            className={`hidden sm:inline-flex items-center px-2.5 py-1 rounded-md text-[11px] font-mono border ${
+            className={`inline-flex items-center px-2.5 py-1 rounded-md text-[11px] font-mono border ${
               overCap ? "bg-rose-500/10 text-rose-300 border-rose-500/30" : "bg-white/[0.03] text-[#9496A1] border-white/[0.07]"
             }`}
           >
             {formatBytes(payloadBytes)} / 2.0 MB cap
           </span>
 
+          <a href={checkoutUrl ?? "/#team-ci-cloud"} target={checkoutUrl ? "_blank" : undefined} rel={checkoutUrl ? "noopener noreferrer" : undefined} className="btn-geist-secondary rounded-lg px-2.5 py-1.5 text-[11px] font-mono text-sky-200">
+            {checkoutUrl ? "Upgrade to Team CI Cloud" : "Team CI Cloud · Early Access"}
+          </a>
           {hasDiffResults && (
             <button
               type="button"
@@ -269,7 +269,7 @@ export function WorkbenchToolbar({
             aria-label={breakingCount > 0 ? `Block ${breakingCount} breaking changes in GitHub CI` : "Block this in GitHub CI"}
             className={`px-3 py-1.5 rounded-lg text-xs font-mono inline-flex items-center gap-1.5 border transition-all ${
               breakingCount > 0
-                ? "border-rose-400/55 bg-rose-500/15 text-rose-100 hover:bg-rose-500/25 shadow-[0_0_24px_rgba(244,63,94,0.22)] font-semibold"
+                ? "border-rose-400/55 bg-rose-500/15 text-rose-100 hover:bg-rose-500/25 font-semibold"
                 : "btn-geist-secondary border-white/[0.14] text-white hover:border-white/30"
             }`}
           >
@@ -315,7 +315,7 @@ export function WorkbenchToolbar({
             </svg>
             <span>Export JSON</span>
           </button>
-        </div>
+        </ControlDisclosure>
       </div>
     </div>
   );

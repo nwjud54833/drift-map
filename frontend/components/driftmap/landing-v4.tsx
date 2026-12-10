@@ -34,8 +34,6 @@ import { DRIFTMAP_CLI_COMMAND } from "./cli-install-snippet";
  * `.dm-landing` so the design's generic class names and custom properties cannot
  * affect the Workbench, auth or legal pages.
  *
- * The page keeps its own header, so the shared SiteHeader is suppressed for this
- * route in ObsidianShell.
  */
 
 /* ------------------------------------------------------------------ data --- */
@@ -378,27 +376,6 @@ function useScrollReveal(rootRef: React.RefObject<HTMLElement | null>) {
   }, [rootRef, reducedMotion]);
 }
 
-/** Cursor-following highlight used by `.card` and `.flow-step`. */
-function useCardSpotlight(rootRef: React.RefObject<HTMLElement | null>) {
-  useEffect(() => {
-    const root = rootRef.current;
-    if (!root) return;
-
-    const bound: Array<[HTMLElement, (event: PointerEvent) => void]> = [];
-    root.querySelectorAll<HTMLElement>(".card, .flow-step").forEach((el) => {
-      const handler = (event: PointerEvent) => {
-        const rect = el.getBoundingClientRect();
-        el.style.setProperty("--mx", `${event.clientX - rect.left}px`);
-        el.style.setProperty("--my", `${event.clientY - rect.top}px`);
-      };
-      el.addEventListener("pointermove", handler, { passive: true });
-      bound.push([el, handler]);
-    });
-
-    return () => bound.forEach(([el, handler]) => el.removeEventListener("pointermove", handler));
-  }, [rootRef]);
-}
-
 function useCopyToClipboard() {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const timerRef = useRef<number | null>(null);
@@ -452,42 +429,6 @@ function useWorkbenchEntry() {
   };
 }
 
-function SiteHeader() {
-  const [scrolled, setScrolled] = useState(false);
-  const workbench = useWorkbenchEntry();
-
-  useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 12);
-    window.addEventListener("scroll", onScroll, { passive: true });
-    onScroll();
-    return () => window.removeEventListener("scroll", onScroll);
-  }, []);
-
-  return (
-    <div id="site-header-wrap" className={`site-header-wrap${scrolled ? " scrolled" : ""}`}>
-      <header className="w site-header">
-        <Link href="/" className="brand-link">
-          <DriftMapLogo size={28} className="shrink-0" />
-          <span>DriftMap</span>
-        </Link>
-        <nav className="nav-links" aria-label="Primary">
-          <a className={SECTION_LINK_CLASS} href="#how">How it works</a>
-          <a className={SECTION_LINK_CLASS} href="#capabilities">Capabilities</a>
-          <a className={SECTION_LINK_CLASS} href="#inspector">Inspector</a>
-          <a className={SECTION_LINK_CLASS} href="#limits">Limitations</a>
-        </nav>
-        <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
-          <Link className="btn bg btn-sm nav-signin" href="/signin">Sign in</Link>
-          <Link className="btn bp btn-sm" href="/workbench" onClick={workbench.toTable}>
-            <span>Open workbench</span>
-            <ArrowIcon size={14} />
-          </Link>
-        </div>
-      </header>
-    </div>
-  );
-}
-
 function ArrowIcon({ size }: { size: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -502,24 +443,24 @@ function Hero() {
   const copied = copiedKey === "cli";
 
   return (
-    <section className="w" style={{ paddingTop: "clamp(48px,6vw,80px)", textAlign: "center" }}>
+    <section className="w dm-hero">
       <div className="hero-anim-1">
         <span className="hero-pill">
           <span className="hero-pill-dot" aria-hidden="true" />
           <span>Runs in your browser. Nothing uploaded by default.</span>
         </span>
         <h1 className="h1-hero">
-          Know exactly which JSON changes will <em>break</em> your consumers.
+          See which API changes <em>break your consumers.</em>
         </h1>
       </div>
 
-      <p className="lead hero-anim-2" style={{ margin: "24px auto 0", fontSize: 18, maxWidth: "58ch", textWrap: "balance" }}>
+      <p className="lead hero-anim-2">
         DriftMap infers a structural contract from real payload samples and classifies every drift as breaking, warning,
         safe, or info — so you review risk, not formatting noise.
       </p>
 
-      <div className="hero-anim-3" style={{ marginTop: 36 }}>
-        <div style={{ display: "flex", gap: 12, justifyContent: "center", flexWrap: "wrap" }}>
+      <div className="hero-actions">
+        <div className="hero-links">
           <Link className="btn bp" href="/workbench" onClick={workbench.toTable}>
             <span>Open the workbench</span>
             <ArrowIcon size={15} />
@@ -1420,7 +1361,6 @@ export function LandingV4({ faq }: { faq?: ReactNode } = {}) {
   const setCenterMode = useSpatialUIStore((state) => state.setCenterMode);
 
   useScrollReveal(rootRef);
-  useCardSpotlight(rootRef);
 
   // The footer exposes plain buttons rather than links, so it needs the
   // navigation to happen in the handler.
@@ -1435,11 +1375,9 @@ export function LandingV4({ faq }: { faq?: ReactNode } = {}) {
 
   return (
     <div className="dm-landing" ref={rootRef}>
-      <div className="hero-grid" aria-hidden="true" />
-      <div className="noise-overlay" aria-hidden="true" />
+
 
       <div className="page-shell">
-        <SiteHeader />
         <Hero />
         <ProductWindow />
         <TrustStrip />

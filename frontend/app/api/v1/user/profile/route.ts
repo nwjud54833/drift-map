@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
-import { apiError, readJsonBody, requireAuthenticatedUser } from "@/lib/server/api";
+import { apiError, readJsonBody, requireAuthenticatedUser, requireJsonContentType } from "@/lib/server/api";
 
 export const dynamic = "force-dynamic";
 
@@ -21,9 +21,8 @@ export async function POST(request: Request) {
       return apiError("Invalid request origin.", 403);
     }
   }
-  if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
-    return apiError("Content-Type must be application/json.", 415);
-  }
+  const typeError = requireJsonContentType(request);
+  if (typeError) return typeError;
 
   const authenticated = await requireAuthenticatedUser();
   if (!authenticated.ok) return authenticated.response;

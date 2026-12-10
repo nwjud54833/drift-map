@@ -1,5 +1,7 @@
 "use client";
 
+import { ProductDialog } from "./product-dialog";
+
 import { useState } from "react";
 import { toast } from "@/components/ui/toast";
 
@@ -16,8 +18,7 @@ export function ReviewLinkModal({ url, expiresAt, onClose }: { url: string; expi
   }
 
   return (
-    <div className="fixed inset-0 z-[75] grid place-items-center bg-black/80 p-4 backdrop-blur-sm" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <section role="dialog" aria-modal="true" aria-labelledby="review-link-title" className="obsidian-card w-full max-w-xl rounded-2xl border border-white/15 p-5 shadow-2xl sm:p-7">
+    <ProductDialog titleId="review-link-title" onClose={onClose} className="dm-dialog-small">
         <div className="flex items-start justify-between gap-4">
           <div>
             <p className="mb-1 font-mono text-[10px] uppercase tracking-[0.2em] text-sky-300">READ-ONLY PREVIEW</p>
@@ -32,7 +33,6 @@ export function ReviewLinkModal({ url, expiresAt, onClose }: { url: string; expi
           <button type="button" onClick={() => void copyLink()} className="btn-geist-primary shrink-0 rounded-lg px-3 py-2 text-xs">{copied ? "Copied" : "Copy link"}</button>
         </div>
         {expiresAt && <p className="mt-3 text-[11px] text-[#777985]">Signed link expires {new Date(expiresAt * 1000).toLocaleString()}.</p>}
-      </section>
-    </div>
+    </ProductDialog>
   );
 }

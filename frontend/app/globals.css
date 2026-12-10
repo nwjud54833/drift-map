@@ -15,10 +15,10 @@
   --font-mono: var(--font-jetbrains-mono), "JetBrains Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
 
   /* Pure obsidian surfaces, darkest to lightest. */
-  --color-obsidian-950: #030304;
-  --color-obsidian-900: #0a0a0d;
+  --color-obsidian-950: var(--dm-bg);
+  --color-obsidian-900: var(--dm-panel);
   --color-obsidian-850: #0e0e13;
-  --color-obsidian-800: #111116;
+  --color-obsidian-800: var(--dm-raised);
   --color-obsidian-700: #18181f;
   --color-obsidian-600: #24242e;
 
@@ -44,14 +44,14 @@
  * ---------------------------------------------------------------------------
  */
 :root {
-  --obsidian-canvas: #030304;
-  --obsidian-elevated: #0a0a0d;
-  --obsidian-glass: #111116;
-  --obsidian-hairline: rgb(255 255 255 / 8%);
+  --obsidian-canvas: var(--dm-bg);
+  --obsidian-elevated: var(--dm-panel);
+  --obsidian-glass: var(--dm-raised);
+  --obsidian-hairline: var(--dm-border);
   --obsidian-specular: rgb(255 255 255 / 18%);
-  --obsidian-text-primary: #f4f4f6;
-  --obsidian-text-secondary: #9496a1;
-  --obsidian-text-muted: #5e606e;
+  --obsidian-text-primary: var(--dm-text);
+  --obsidian-text-secondary: var(--dm-secondary);
+  --obsidian-text-muted: var(--dm-muted);
 
   --drift-breaking-fg: #fb7185;
   --drift-breaking-bg: rgb(244 63 94 / 12%);
@@ -171,8 +171,9 @@ h2 { font-size: var(--text-20); line-height: var(--leading-20); }
 h3 { font-size: var(--text-16); line-height: var(--leading-16); }
 p { margin: 0; }
 
-button, input, select, textarea { font: inherit; color: inherit; }
-button { color: inherit; }
+@layer base {
+  button, input, select, textarea { font: inherit; color: inherit; }
+}
 
 code, pre {
   font-family: var(--font-mono);

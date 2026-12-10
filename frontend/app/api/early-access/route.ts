@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
+import { isJsonRequest } from "@/lib/server/media-type";
 import { consumeEarlyAccessLimit, rateLimitKey } from "@/lib/server/early-access-rate-limit";
 
 const MAX_BODY_BYTES = 2 * 1024;
@@ -70,7 +71,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Invalid request origin." }, { status: 403, headers: { "Cache-Control": "no-store" } });
     }
   }
-  if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
+  if (!isJsonRequest(request)) {
     return NextResponse.json({ error: "Content-Type must be application/json." }, { status: 415, headers: { "Cache-Control": "no-store" } });
   }
 

@@ -99,8 +99,12 @@ export function CommandPalette() {
     if (!open) return;
     setQuery("");
     setSelected(0);
+    const trigger = document.activeElement;
     const frame = requestAnimationFrame(() => inputRef.current?.focus());
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(frame);
+      if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({ preventScroll: true });
+    };
   }, [open]);
 
   useEffect(() => {
@@ -182,7 +186,7 @@ export function CommandPalette() {
         role="dialog"
         aria-modal="true"
         aria-label="Command palette"
-        className="obsidian-card rounded-2xl max-w-xl w-full overflow-hidden border border-white/[0.18] shadow-[0_35px_90px_rgba(0,0,0,0.95)] bg-[#0A0A0D]"
+        className="dm-palette rounded-lg max-w-xl w-full overflow-hidden border border-white/[0.18] shadow-lg bg-[#0A0A0D]"
       >
         {/* Search bar */}
         <div className="flex items-center px-4 py-3.5 border-b border-white/[0.08] bg-[#0E0E13]">
@@ -198,10 +202,11 @@ export function CommandPalette() {
             role="combobox"
             aria-expanded="true"
             aria-controls="cmd-palette-list"
+            aria-activedescendant={filtered[selected] ? "cmd-" + filtered[selected].id : undefined}
             aria-autocomplete="list"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Type a command or search actions (e.g. '3d graph', 'audio', 'timeline', 'breaking')…"
+            placeholder="Search commands…"
             className="w-full bg-transparent text-xs sm:text-sm font-mono text-white placeholder-[#5E606E] focus:outline-none"
           />
           <kbd className="px-1.5 py-0.5 text-[10px] font-mono rounded bg-white/[0.06] text-[#9496A1] border border-white/[0.1]">ESC</kbd>
@@ -210,22 +215,23 @@ export function CommandPalette() {
         {/* Command list */}
         <div id="cmd-palette-list" role="listbox" aria-label="Commands" className="max-h-80 overflow-y-auto divide-y divide-white/[0.04] p-2 font-mono text-xs">
           {filtered.length === 0 ? (
-            <div className="p-6 text-center text-[#5E606E]">No matching commands found.</div>
+            <div className="p-6 text-center text-[var(--dm-secondary)]">No matching commands found.</div>
           ) : (
             filtered.map((command, index) => (
               <button
                 key={command.id}
                 type="button"
                 role="option"
+                id={"cmd-" + command.id}
                 aria-selected={index === selected}
                 onClick={() => execute(command)}
                 onMouseEnter={() => setSelected(index)}
-                className={`w-full text-left px-3.5 py-2.5 rounded-xl flex items-center justify-between transition-colors ${
+                className={`w-full text-left px-3.5 py-2.5 rounded-md flex items-center justify-between transition-colors ${
                   index === selected ? "bg-white/[0.09] text-white" : "text-[#9496A1] hover:text-white"
                 }`}
               >
                 <span className="flex items-center gap-2.5 min-w-0">
-                  <span className="text-[10px] uppercase px-1.5 py-0.5 rounded bg-white/[0.04] border border-white/[0.07] text-[#5E606E] shrink-0">
+                  <span className="text-[10px] uppercase px-1.5 py-0.5 rounded bg-white/[0.04] border border-white/[0.07] text-[var(--dm-secondary)] shrink-0">
                     {command.category}
                   </span>
                   <span className="font-medium truncate">{command.title}</span>
@@ -241,7 +247,7 @@ export function CommandPalette() {
         </div>
 
         {/* Footer */}
-        <div className="px-4 py-2.5 bg-[#060608] border-t border-white/[0.07] flex items-center justify-between text-[10px] font-mono text-[#5E606E]">
+        <div className="px-4 py-2.5 bg-[#060608] border-t border-white/[0.07] flex items-center justify-between text-[10px] font-mono text-[var(--dm-secondary)]">
           <div className="flex items-center gap-3">
             <span><kbd className="text-white/80">↑↓</kbd> Navigate</span>
             <span><kbd className="text-white/80">↵</kbd> Execute</span>

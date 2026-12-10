@@ -1,5 +1,7 @@
 "use client";
 
+import { ProductDialog } from "./product-dialog";
+
 import { useState } from "react";
 
 export interface CIExportCredentials {
@@ -53,8 +55,7 @@ export function CIExportModal({ credentials, onClose }: { credentials: CIExportC
   const [copiedWorkflow, setCopiedWorkflow] = useState(false);
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <section role="dialog" aria-modal="true" aria-labelledby="ci-export-title" className="obsidian-card max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-white/15 p-5 shadow-2xl sm:p-7">
+    <ProductDialog titleId="ci-export-title" onClose={onClose}>
         <div className="mb-5 flex items-start justify-between gap-4">
           <div>
             <p className="mb-1 font-mono text-[10px] uppercase tracking-[0.2em] text-sky-300">Team CI Cloud</p>
@@ -81,8 +82,7 @@ export function CIExportModal({ credentials, onClose }: { credentials: CIExportC
           </div>
           <p className="text-[11px] leading-5 text-[#777985]">Tokens expire {new Date(credentials.expiresAt * 1000).toLocaleDateString()}. Rotate them from this panel when needed; the Secret values are shown only in this session.</p>
         </div>
-      </section>
-    </div>
+    </ProductDialog>
   );
 }
 

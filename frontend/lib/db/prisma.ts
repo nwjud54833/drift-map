@@ -1,10 +1,10 @@
-import { PrismaNeon } from "@prisma/adapter-neon";
+import { createPostgresAdapter } from "./postgres-adapter";
 import { PrismaClient } from "@/generated/prisma/client";
 
 function createPrismaClient() {
   const connectionString = process.env.DATABASE_URL;
   if (!connectionString) throw new Error("DATABASE_URL is required for database access.");
-  return new PrismaClient({ adapter: new PrismaNeon({ connectionString }) });
+  return new PrismaClient({ adapter: createPostgresAdapter(connectionString) });
 }
 
 declare global {
