@@ -1,6 +1,6 @@
 "use client";
 
-import type { ChangeEvent, DragEvent, KeyboardEvent, ReactNode, UIEvent } from "react";
+import type { ChangeEvent, DragEvent, KeyboardEvent, ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlignLeft, Eraser, FileUp, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -48,12 +48,16 @@ function tokenize(source: string) {
   const tokens: Array<{ text: string; kind: string }> = [];
   // Preserve every character so the overlay stays aligned with the caret.
   // Unclassified text may be valid YAML. Only the parser diagnoses errors.
-  const pattern = /("(?:\\[\s\S]|[^"\\])*"?)(\s*:)?|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)|\b(true|false|null)\b|([{}\[\],:])/g;
+  const pattern = /("(?:\\[\s\S]|[^"\\])*"?)(\s*:)?|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)|\b(true|false|null)\b|([{}\[\],:])|^([ \t]*(?:- )?)([\w./$-]+)(?=:[ \t]*(?:$|[^/]))|(#.*$)/gm;
   let end = 0;
   for (const match of source.matchAll(pattern)) {
     if (match.index > end) tokens.push({ text: source.slice(end, match.index), kind: "plain" });
-    const [, string, separator, number, literal] = match;
-    if (string !== undefined) {
+    const [, string, separator, number, literal, , indent, yamlKey, comment] = match;
+    if (yamlKey) {
+      tokens.push({ text: indent, kind: "plain" }, { text: yamlKey, kind: "key" });
+    } else if (comment) {
+      tokens.push({ text: comment, kind: "comment" });
+    } else if (string !== undefined) {
       tokens.push({ text: string, kind: separator ? "key" : "string" });
       if (separator) tokens.push({ text: separator, kind: "punctuation" });
     } else {
@@ -67,7 +71,9 @@ function tokenize(source: string) {
 }
 
 function Highlighted({ source }: { source: string }) {
-  const tokens = useMemo(() => tokenize(source), [source]);
+  // Avoid creating hundreds of thousands of DOM nodes for large imports.
+  const tokens = useMemo(() => source.length > 100_000 ? null : tokenize(source), [source]);
+  if (!tokens) return <>{source}{"\n"}</>;
   return (
     <>
       {tokens.map((token, index) => (
@@ -110,7 +116,6 @@ export default function JsonInputEditor({
   const [dragging, setDragging] = useState(false);
   const [importNotice, setImportNotice] = useState<string | null>(null);
   const lineCount = useMemo(() => {
-    if (value.length > MAX_ROWS_FOR_GUTTER) return 1;
     let lines = 1;
     for (let index = 0; index < value.length; index += 1) if (value.charCodeAt(index) === 10) lines += 1;
     return lines;
@@ -132,27 +137,8 @@ export default function JsonInputEditor({
     return () => window.clearTimeout(timer);
   }, [value]);
 
-  /**
-   * The mirror (`<pre>`) is the scroll container; the transparent textarea on top
-   * of it is scrolled programmatically to match. Keeping one scroll container
-   * means the textarea's own scrollbar can never narrow its text box relative to
-   * the rendered tokens and push the caret out of alignment.
-   */
-  const syncScroll = useCallback((event: UIEvent<HTMLDivElement>) => {
-    const { scrollTop, scrollLeft } = event.currentTarget;
-    const textarea = textareaRef.current;
-    if (textarea) {
-      textarea.scrollTop = scrollTop;
-      textarea.scrollLeft = scrollLeft;
-    }
-    if (gutterRef.current) gutterRef.current.scrollTop = scrollTop;
-  }, []);
-
-  /**
-   * The caret can move without a scroll event on the container (for example
-   * while typing at the edge of the visible area, or after a paste). Same-frame
-   * mirroring keeps the caret and the tokens together.
-   */
+  // The native textarea owns scrolling and selection. The noninteractive
+  // token mirror and gutter follow the same offsets, including long YAML lines.
   const syncFromTextarea = useCallback(() => {
     const textarea = textareaRef.current;
     const highlight = highlightRef.current;
@@ -162,9 +148,17 @@ export default function JsonInputEditor({
     if (gutterRef.current) gutterRef.current.scrollTop = textarea.scrollTop;
   }, []);
 
-  /** Keeps the caret indented instead of tabbing out of the editor. */
+  const leaveEditor = useRef(false);
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (readOnly) return;
+    if (event.key === "Escape") {
+      leaveEditor.current = true;
+      return;
+    }
+    if (leaveEditor.current) {
+      leaveEditor.current = false;
+      return;
+    }
     if (event.key !== "Tab" || event.shiftKey) return;
     event.preventDefault();
     const element = event.currentTarget;
@@ -234,6 +228,7 @@ export default function JsonInputEditor({
         </div>
       </div>}
 
+      {!readOnly && <span className="sr-only" id={`${id}-keys`}>Tab indents. Press Escape, then Tab to leave the editor.</span>}
       {hint && <p className="je-hint" id={hintId}>{hint}</p>}
 
       <div
@@ -250,11 +245,11 @@ export default function JsonInputEditor({
         onDrop={onDrop}
       >
         <div className="je-gutter" ref={gutterRef} aria-hidden="true">
-          {Array.from({ length: lineCount }, (_, index) => (
+          {Array.from({ length: Math.min(lineCount, MAX_ROWS_FOR_GUTTER) }, (_, index) => (
             <span key={index} className={activeLine === index + 1 ? "is-error-line" : undefined}>{index + 1}</span>
           ))}
         </div>
-        <div className="je-code scroll-area" onScroll={syncScroll}>
+        <div className="je-code scroll-area">
           <pre className="je-highlight" ref={highlightRef} aria-hidden="true">
             {activeLine !== null && (
               <span className="je-error-row" style={{ top: `calc(${activeLine - 1} * var(--je-line-height))` }} />
@@ -275,11 +270,12 @@ export default function JsonInputEditor({
             onDrop={onDrop}
             onDragOver={(event) => { event.preventDefault(); setDragging(true); }}
             onDragLeave={() => setDragging(false)}
+            wrap="off"
             spellCheck={false}
             autoCapitalize="off"
             autoCorrect="off"
             placeholder={placeholder}
-            aria-describedby={[hintId, error ? errorId : null].filter(Boolean).join(" ") || undefined}
+            aria-describedby={[hintId, readOnly ? null : `${id}-keys`, error ? errorId : null].filter(Boolean).join(" ") || undefined}
             aria-invalid={error ? true : undefined}
           />
           {dragging && <div className="je-drop-hint">Drop a .json, .yaml or .yml file to import (2 MB max)</div>}

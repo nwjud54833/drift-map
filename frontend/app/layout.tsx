@@ -8,6 +8,7 @@ import "./primitives.css";
 import "./workbench.css";
 import "./landing-v4.css";
 import "./product.css";
+import "./studio.css";
 import { Providers } from "./providers";
 import { ThemeProvider } from "@/components/theme/theme-provider";
 import { ObsidianShell } from "@/components/driftmap/obsidian-shell";

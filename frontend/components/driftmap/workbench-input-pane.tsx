@@ -108,10 +108,10 @@ export const WorkbenchInputPane = forwardRef<WorkbenchInputHandle, WorkbenchInpu
     }), []);
 
     return (
-      <div className="lg:col-span-4 bg-obsidian-900 flex flex-col divide-y divide-white/[0.08] min-w-0">
+      <div id="inputs" className="bg-obsidian-900 flex flex-col divide-y divide-white/[0.08] min-w-0">
         <EditorBlock
           side="before"
-          label="Baseline sample(s) · v1"
+          label="Baseline"
           hint={<>Paste a single JSON object, an array of payloads <code className="text-[#9496A1]">[sample1, sample2]</code>, or an OpenAPI 3.0 document.</>}
           value={drafts.before}
           snapshot={baseline}
@@ -125,7 +125,7 @@ export const WorkbenchInputPane = forwardRef<WorkbenchInputHandle, WorkbenchInpu
 
         <EditorBlock
           side="after"
-          label="Candidate sample(s) · v2"
+          label="Candidate"
           hint={<>DriftMap normalizes array paths to <code className="text-[#9496A1]">{"/"}{"*"}</code> and compares inferred types and requiredness.</>}
           value={drafts.after}
           snapshot={candidate}
@@ -173,7 +173,7 @@ function EditorBlock({
     <div
       onFocusCapture={onFocus}
       onMouseDownCapture={onFocus}
-      className={`p-4 flex-1 flex flex-col transition-colors ${active ? "bg-white/[0.015]" : ""}`}
+      className={`studio-editor p-4 flex-1 flex flex-col transition-colors ${active ? "bg-white/[0.015]" : ""}`}
     >
       <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 mb-2">
         <div className="flex items-center gap-2 min-w-0">
@@ -191,13 +191,13 @@ function EditorBlock({
         </span>
       </div>
 
-      <p className="text-[11px] text-[var(--dm-secondary)] mb-2">{hint}</p>
+      <details className="editor-help"><summary>Input format</summary><p>{hint}</p></details>
 
       <JsonInputEditor
         id={editorId}
         label={label}
         externalLabel
-        minRows={9}
+        minRows={10}
         value={value}
         placeholder={`{\n  "id": "ORD-1001",\n  "status": "shipped"\n}`}
         onChange={onChange}

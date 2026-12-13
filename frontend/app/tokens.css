@@ -22,6 +22,12 @@
  */
 
 :root {
+  --dm-speed: 160ms ease-out;
+  --dm-shadow: 0 16px 48px #0009, inset 0 1px #ffffff0d;
+  --dm-breaking: #ff8077;
+  --dm-warning: #efbe66;
+  --dm-safe: #63d9a2;
+  --dm-info: #b8c2cb;
   --dm-bg: #050505;
   --dm-panel: #0C0C0C;
   --dm-raised: #141414;

@@ -65,9 +65,10 @@ export function useFloatingRowHighlight({ count, enabled = true, onSelect, hidde
       highlight.style.opacity = "0";
       return;
     }
+    if (stage === document.activeElement) row.scrollIntoView({block: "nearest"});
     highlight.style.transform = `translateY(${row.offsetTop}px)`;
     highlight.style.height = `${row.offsetHeight}px`;
-  }, [selectedIndex, count, hidden, rowId]);
+  }, [selectedIndex, count, hidden, rowId, enabled]);
 
   // Geometry changes without a re-render (fonts loading, container resize).
   useEffect(() => {
@@ -82,7 +83,7 @@ export function useFloatingRowHighlight({ count, enabled = true, onSelect, hidde
     });
     observer.observe(stage);
     return () => observer.disconnect();
-  }, [selectedIndex, rowId]);
+  }, [selectedIndex, rowId, enabled]);
 
   // Keep the selection valid when filtering shrinks the list.
   useEffect(() => {
@@ -92,6 +93,7 @@ export function useFloatingRowHighlight({ count, enabled = true, onSelect, hidde
   useEffect(() => {
     if (!enabled) return;
     function onKeyDown(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey || document.querySelector("dialog[open], [role=dialog]")) return;
       const target = event.target as HTMLElement | null;
       const tag = (target?.tagName ?? "").toLowerCase();
       if (tag === "input" || tag === "textarea" || tag === "select" || target?.isContentEditable) return;

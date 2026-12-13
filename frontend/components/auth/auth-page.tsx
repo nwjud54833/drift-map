@@ -1,5 +1,6 @@
 "use client";
 
+import { ContractTerrain } from "@/components/driftmap/contract-terrain";
 import Link from "next/link";
 import { ArrowLeft, ShieldCheck } from "lucide-react";
 import { signOut, useSession } from "next-auth/react";
@@ -32,13 +33,7 @@ export function AuthPage({ mode, errorCode }: { mode: "signin" | "signup"; error
 
   return (
     <main className="auth-page">
-      {/* Grid background */}
-      <div className="auth-page-grid" aria-hidden="true" />
-
-      {/* Soft radial glow behind card */}
-      <div className="auth-page-glow" aria-hidden="true" />
-
-      {/* Top header */}
+      <div className="auth-map"><ContractTerrain /></div>
       <header className="auth-header">
         <Link href="/" className="auth-back-link">
           <ArrowLeft size={14} className="auth-back-icon" aria-hidden="true" />

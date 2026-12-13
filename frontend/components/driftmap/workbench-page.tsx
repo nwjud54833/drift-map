@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { Images } from "lucide-react";
+import { PaneDivider } from "./pane-divider";
 import type { ChangeSeverity, ContractDirection, ContractSnapshot, ImportArtifact, Workspace } from "@/lib/contract/types";
 import { buildDiff, compareContracts } from "@/lib/contract/compare";
 import { OpenApiComparisonError } from "@/lib/contract/openapi";
@@ -36,6 +37,7 @@ import { buildSnapshotTimeline, toFindings, type Finding } from "@/lib/driftmap/
 import { DriftAudioSynth } from "@/lib/driftmap/audio-synth";
 import { useRegisteredCommands } from "@/lib/driftmap/command-registry";
 import { browserPreferenceStorage, readActiveWorkspaceId, readWorkbenchMode, writeActiveWorkspaceId, writeWorkbenchMode } from "@/lib/workbench/preferences";
+import { importEditors, parseEditorDrafts, type EditorImport } from "@/lib/workbench/editor-import";
 import { parseImportArtifact } from "@/lib/workbench/import-artifact";
 import { useSpatialUIStore } from "@/stores/spatial-ui-store";
 import { toast, ToastRegion } from "@/components/ui/toast";
@@ -516,7 +518,9 @@ export function WorkbenchPage() {
 
   /* ---------- Actions ------------------------------------------------------ */
 
-  const applyArtifact = useCallback(async (artifact: ImportArtifact, side: "before" | "after") => {
+  const applyArtifacts = useCallback(async (imports: EditorImport[]) => {
+    if (pendingAction || !imports.length || isReadOnlyReview) return;
+    setError(null);
     setPendingAction("import");
     try {
       let workspace = active;
@@ -526,35 +530,36 @@ export function WorkbenchPage() {
         setWorkspaces((current) => [workspace!, ...current]);
         setActiveId(workspace.id);
       }
-      const label = `${new Date().toISOString().slice(0, 10)} ${side === "before" ? "baseline" : "candidate"}`;
-      const cloudResult = mode === "cloud"
-        ? artifact.format === "openapi"
-          ? await createCloudOpenApiSnapshot(workspace.id, label, JSON.stringify(artifact.contract.document), null, side === "before" ? "baseline" : "candidate")
-          : await createCloudSnapshot(workspace.id, label, artifact.samples, null, side === "before" ? "baseline" : "candidate")
-        : null;
-      const snapshot = cloudResult?.snapshot ?? (artifact.format === "openapi"
-        ? await createOpenApiSnapshot(workspace.id, artifact.contract, label, null)
-        : await createSnapshot(workspace.id, artifact.samples, label, null));
-      const updated: Workspace = {
-        ...workspace,
-        [side === "before" ? "baselineSnapshotId" : "candidateSnapshotId"]: snapshot.id,
-        updatedAt: cloudResult?.workspace.updatedAt ?? new Date().toISOString(),
-      };
+      const workspaceId = workspace.id;
+      const { updated, snapshots: saved } = await importEditors(workspace, imports, async ({ artifact, side }) => {
+        const role = side === "before" ? "baseline" : "candidate";
+        const label = `${new Date().toISOString().slice(0, 10)} ${role}`;
+        if (mode === "cloud") {
+          const result = artifact.format === "openapi"
+            ? await createCloudOpenApiSnapshot(workspaceId, label, JSON.stringify(artifact.contract.document), null, role)
+            : await createCloudSnapshot(workspaceId, label, artifact.samples, null, role);
+          return { snapshot: result.snapshot, updatedAt: result.workspace.updatedAt };
+        }
+        const snapshot = artifact.format === "openapi"
+          ? await createOpenApiSnapshot(workspaceId, artifact.contract, label, null)
+          : await createSnapshot(workspaceId, artifact.samples, label, null);
+        return { snapshot, updatedAt: snapshot.createdAt };
+      });
       if (mode === "local") await saveWorkspace(updated);
-      setSnapshots((current) => (mode === "cloud"
-        ? [...current.filter((item) => item.id !== snapshot.id), snapshot]
-        : [...current, snapshot]));
-      setWorkspaces((current) => current.map((item) => (item.id === updated.id ? updated : item)));
-      const scope = "kind" in snapshot.contract && snapshot.contract.kind === "openapi"
-        ? `${snapshot.contract.operations.length} operations`
-        : `${snapshot.samples.length} samples`;
-      toast.success(`${side === "before" ? "Baseline" : "Candidate"} set — ${scope}`);
+      setSnapshots(current => [...current.filter(item => !saved.some(entry => entry.id === item.id)), ...saved]);
+      setWorkspaces(current => current.map(item => item.id === updated.id ? updated : item));
+      if (saved.length === 2) {
+        toast.success("Baseline and candidate saved.");
+        if (window.matchMedia("(max-width: 760px)").matches) document.getElementById("radar")?.scrollIntoView();
+      } else {
+        toast.success(imports[0].side === "before" ? "Baseline saved." : "Candidate saved.");
+      }
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Unable to save this snapshot.");
     } finally {
       setPendingAction(null);
     }
-  }, [active, mode]);
+  }, [active, mode, pendingAction, isReadOnlyReview]);
 
   const applyFromEditor = useCallback((side: "before" | "after", text: string) => {
     const result = parseImportArtifact(text);
@@ -562,19 +567,19 @@ export function WorkbenchPage() {
       toast.error(result.message);
       return;
     }
-    void applyArtifact(result.artifact, side);
-  }, [applyArtifact]);
+    void applyArtifacts([{ artifact: result.artifact, side }]);
+  }, [applyArtifacts]);
 
   const onEditorFile = useCallback(async (side: "before" | "after", file: File) => {
     try {
       const text = await file.text();
       const result = parseImportArtifact(text, { yaml: /\.ya?ml$/i.test(file.name), source: "file", fileName: file.name });
       if (!result.ok) toast.error(result.message);
-      else await applyArtifact(result.artifact, side);
+      else await applyArtifacts([{ artifact: result.artifact, side }]);
     } catch {
       toast.error(`Unable to read “${file.name}”.`);
     }
-  }, [applyArtifact]);
+  }, [applyArtifacts]);
 
   const loadSamplePair = useCallback(async (workspaceOverride?: Workspace | null) => {
     if (pendingAction) return;
@@ -921,14 +926,16 @@ export function WorkbenchPage() {
   const runInferAndCompare = useCallback(() => {
     const before = inputRef.current?.read("before") ?? "";
     const after = inputRef.current?.read("after") ?? "";
-    if (before.trim()) applyFromEditor("before", before);
-    if (after.trim()) applyFromEditor("after", after);
+    const drafts = parseEditorDrafts(before, after);
+    if (!drafts.ok) return void toast.error(drafts.message);
+    if (!drafts.imports.length) return void toast.info("Add a baseline or candidate to compare.");
+    void applyArtifacts(drafts.imports);
     DriftAudioSynth.playTick(1080);
-  }, [applyFromEditor]);
+  }, [applyArtifacts]);
 
   const formatEditors = useCallback(() => {
-    const result = inputRef.current?.format("before") ?? inputRef.current?.format("after");
-    toast[result ? "success" : "info"](result ?? "Both editors are empty or contain invalid JSON.");
+    const result = [inputRef.current?.format("before"), inputRef.current?.format("after")].filter(Boolean).join(" · ");
+    toast[result ? "success" : "info"](result || "Both editors are empty or contain invalid JSON.");
   }, []);
 
   /* ---------- Keyboard shortcuts ------------------------------------------- */
@@ -937,7 +944,7 @@ export function WorkbenchPage() {
     function onKeyDown(event: KeyboardEvent) {
       const target = event.target as HTMLElement | null;
       const editing = Boolean(target) && (["INPUT", "TEXTAREA", "SELECT"].includes(target!.tagName) || target!.isContentEditable);
-      if (editing) return;
+      if (editing || document.querySelector("dialog[open], [role=dialog]")) return;
       const modifier = event.ctrlKey || event.metaKey;
       if (modifier && event.key.toLowerCase() === "e") {
         event.preventDefault();
@@ -954,14 +961,14 @@ export function WorkbenchPage() {
   /* ---------- Command palette --------------------------------------------- */
 
   const workbenchCommands = isReadOnlyReview ? [] : [
-      { id: "wb-graph", title: "Workbench: switch to 3D force graph view", category: "3D Graph", shortcut: "V G", keywords: ["3d", "graph", "force", "orbital"], run: () => setCenterMode("graph") },
-      { id: "wb-table", title: "Workbench: switch to table grid view", category: "View", shortcut: "V T", keywords: ["table", "grid", "list"], run: () => setCenterMode("table") },
+      { id: "wb-graph", title: "Workbench: switch to 3D force graph view", category: "3D Graph", keywords: ["3d", "graph", "force", "orbital"], run: () => setCenterMode("graph") },
+      { id: "wb-table", title: "Workbench: switch to table grid view", category: "View", keywords: ["table", "grid", "list"], run: () => setCenterMode("table") },
       { id: "wb-format", title: "Format the baseline and candidate JSON", category: "Workbench", keywords: ["format", "pretty", "json"], run: formatEditors },
       { id: "wb-infer", title: "Infer and compare the current editors", category: "Workbench", keywords: ["infer", "compare", "run", "analyse"], run: runInferAndCompare },
       { id: "wb-sample", title: "Load the sample payload pair", category: "Presets", keywords: ["sample", "demo", "fixture", "preset"], run: () => void loadSamplePair() },
       { id: "wb-swap", title: "Swap baseline and candidate", category: "Workbench", keywords: ["swap", "reverse", "sides"], run: () => void swapSides() },
       { id: "wb-copy-pr-summary", title: "Copy PR Impact Summary", category: "Export", keywords: ["pr", "summary", "markdown", "copy"], run: () => void copyPrSummary() },
-      { id: "wb-copy-md", title: "Copy the PR Markdown contract report", category: "Export", shortcut: "⌘ C", keywords: ["markdown", "report", "copy", "pr"], run: () => void copyMarkdown() },
+      { id: "wb-copy-md", title: "Copy the PR Markdown contract report", category: "Export", shortcut: "⌘ E", keywords: ["markdown", "report", "copy", "pr"], run: () => void copyMarkdown() },
       { id: "wb-block-ci", title: "Open Block This in GitHub CI setup", category: "CI", keywords: ["ci", "github", "action", "workflow", "yaml"], run: () => setCiSetupOpen(true) },
       { id: "wb-export", title: "Export the workspace as JSON", category: "Export", shortcut: "⌘ S", keywords: ["export", "json", "backup", "download"], run: exportWorkspaceJSON },
       { id: "wb-drawer", title: "Toggle the workspace and snapshot browser", category: "View", keywords: ["workspace", "snapshot", "sidebar", "drawer"], run: () => setDrawerOpen(!drawerOpen) },
@@ -975,8 +982,8 @@ export function WorkbenchPage() {
           keywords: ["filter", tone],
           run: () => setSeverity(tone),
         })),
-      { id: "wb-tokens", title: "Inspect the Obsidian CSS design tokens", category: "Theme", shortcut: "T", keywords: ["tokens", "css", "theme"], run: () => openModal("tokens") },
-      { id: "wb-shortcuts", title: "Show keyboard shortcuts", category: "Help", shortcut: "?", keywords: ["keyboard", "shortcuts", "help"], run: () => openModal("shortcuts") },
+      { id: "wb-tokens", title: "Inspect the Obsidian CSS design tokens", category: "Theme", keywords: ["tokens", "css", "theme"], run: () => openModal("tokens") },
+      { id: "wb-shortcuts", title: "Show keyboard shortcuts", category: "Help", keywords: ["keyboard", "shortcuts", "help"], run: () => openModal("shortcuts") },
   ];
   useRegisteredCommands(
     "workbench",
@@ -984,6 +991,7 @@ export function WorkbenchPage() {
     [isReadOnlyReview, counts, drawerOpen, setCenterMode, formatEditors, runInferAndCompare, loadSamplePair, swapSides, copyPrSummary, copyMarkdown, exportWorkspaceJSON, setDrawerOpen, openModal],
   );
 
+  const closeDrawer = useCallback(() => setDrawerOpen(false), [setDrawerOpen]);
   const payloadBytesReported = useCallback((bytes: number) => setPayloadBytes(bytes), []);
   const candidatePathHint = candidate && "kind" in candidate.contract && candidate.contract.kind === "openapi"
     ? "openapi.yaml"
@@ -992,7 +1000,7 @@ export function WorkbenchPage() {
   /* ---------- Render ------------------------------------------------------- */
 
   return (
-    <main id="view-workbench" className="relative z-10 flex-1 flex flex-col min-w-0">
+    <main id="view-workbench" className="relative flex-1 flex flex-col min-w-0">
       <h1 className="sr-only">API contract workbench</h1>
       {!isReadOnlyReview && <WorkbenchToolbar
         workspaces={workspaces}
@@ -1060,7 +1068,7 @@ export function WorkbenchPage() {
       )}
 
       {error && (
-        <div className="px-4 sm:px-6 py-2 bg-rose-950/40 border-b border-rose-500/30 text-xs font-mono text-rose-200 flex items-center justify-between gap-3">
+        <div role="alert" className="px-4 sm:px-6 py-2 bg-rose-950/40 border-b border-rose-500/30 text-xs font-mono text-rose-200 flex items-center justify-between gap-3">
           <span className="min-w-0">{error}</span>
           <button type="button" onClick={() => setError(null)} className="text-rose-200 hover:text-white shrink-0">Dismiss</button>
         </div>
@@ -1084,7 +1092,12 @@ export function WorkbenchPage() {
 
       {/* 3-pane body stays mounted so the editors keep their drafts while the
           empty state is showing above it. */}
-      <div className="max-w-[1440px] w-full mx-auto flex-1 grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-white/[0.08]">
+      <nav className="pane-links" aria-label="Workbench panels">
+        <a href="#inputs">Inputs</a>
+        <a href="#radar">Findings ({visibleFindings.length})</a>
+        <a href="#workbench-inspector">Inspector</a>
+      </nav>
+      <div className="studio-grid">
         <WorkbenchInputPane
           ref={inputRef}
           baseline={baseline}
@@ -1098,6 +1111,7 @@ export function WorkbenchPage() {
           readOnly={isReadOnlyReview}
         />
 
+        <PaneDivider side="inputs" />
         <WorkbenchCenter
           ref={centerRef}
           findings={findings}
@@ -1118,6 +1132,7 @@ export function WorkbenchPage() {
           recomputing={mode === "cloud" && savedDiffStatus === "loading"}
         />
 
+        <PaneDivider side="inspector" />
         <WorkbenchInspector
           finding={selected}
           candidateVersion={candidateVersion}
@@ -1133,7 +1148,7 @@ export function WorkbenchPage() {
 
       {!isReadOnlyReview && <WorkbenchDrawer
         open={drawerOpen}
-        onClose={() => setDrawerOpen(false)}
+        onClose={closeDrawer}
         workspaces={workspaces}
         snapshots={snapshots}
         active={active}
@@ -1157,7 +1172,7 @@ export function WorkbenchPage() {
             : "Local mode · IndexedDB storage · cloud sync is off"}
         </span>
         <span className="flex flex-wrap items-center gap-3">
-          {!isReadOnlyReview && <span>⌘K commands · ↑↓ / JK rows · ⌘C report · ⌘S export</span>}
+          {!isReadOnlyReview && <span>⌘K commands · ↑↓ / JK rows · ⌘E report · ⌘S export</span>}
           {!isReadOnlyReview && <button type="button" onClick={() => setDrawerOpen(true)} className="text-[#9496A1] hover:text-white transition-colors">
             Workspaces <Images size={11} className="inline" aria-hidden="true" />
           </button>}

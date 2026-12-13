@@ -36,25 +36,22 @@ export function CommandPalette() {
     const shellCommands: PaletteCommand[] = [
       {
         id: "nav-workbench",
-        title: "Switch to Interactive Workbench",
+        title: "Open the workbench",
         category: "View",
-        shortcut: "G W",
         keywords: ["workbench", "atlas", "compare"],
         run: () => router.push("/workbench"),
       },
       {
         id: "nav-landing",
-        title: "Switch to Landing Page Showcase",
+        title: "Go to the homepage",
         category: "View",
-        shortcut: "G L",
         keywords: ["landing", "home", "overview"],
         run: () => router.push("/"),
       },
       {
         id: "toggle-audio",
-        title: "Toggle Web Audio API UI Synthesizer",
+        title: "Toggle interface sounds",
         category: "Audio",
-        shortcut: "M",
         keywords: ["audio", "sound", "fx", "equalizer"],
         run: () => DriftAudioSynth.toggle(),
       },
@@ -62,7 +59,6 @@ export function CommandPalette() {
         id: "tokens",
         title: "Inspect Obsidian CSS Design Tokens",
         category: "Theme",
-        shortcut: "T",
         keywords: ["tokens", "css", "theme", "palette", "variables"],
         run: () => openModal("tokens"),
       },
@@ -70,7 +66,6 @@ export function CommandPalette() {
         id: "shortcuts",
         title: "Show Keyboard Shortcuts",
         category: "Help",
-        shortcut: "?",
         keywords: ["keyboard", "shortcuts", "keys", "help"],
         run: () => openModal("shortcuts"),
       },
@@ -114,6 +109,7 @@ export function CommandPalette() {
   // Global shortcut: ⌘K / Ctrl+K toggles, Escape closes.
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
+      if (document.querySelector("dialog[open], #workbench-drawer")) return;
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
         const store = useSpatialUIStore.getState();
@@ -135,6 +131,10 @@ export function CommandPalette() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
+
+  useEffect(() => {
+    if (open) dialogRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block:"nearest" });
+  }, [open, selected]);
 
   // Arrow/Enter navigation and focus trapping while the palette is open.
   useEffect(() => {
@@ -225,7 +225,8 @@ export function CommandPalette() {
                 id={"cmd-" + command.id}
                 aria-selected={index === selected}
                 onClick={() => execute(command)}
-                onMouseEnter={() => setSelected(index)}
+                onFocus={() => setSelected(index)}
+                onMouseMove={() => setSelected(index)}
                 className={`w-full text-left px-3.5 py-2.5 rounded-md flex items-center justify-between transition-colors ${
                   index === selected ? "bg-white/[0.09] text-white" : "text-[#9496A1] hover:text-white"
                 }`}

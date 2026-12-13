@@ -74,15 +74,15 @@ describe("workbench auth controls", () => {
 
   it("disables the Cloud toggle and shows a Sign in to use cloud link when signed out", () => {
     const signedOutHtml = renderToStaticMarkup(<WorkbenchToolbar {...baseToolbarProps(null)} />);
-    expect(signedOutHtml).toMatch(/<button[^>]*disabled=""[^>]*>Cloud<\/button>/);
+    expect(signedOutHtml).toMatch(/<button[^>]*aria-label="Cloud"[^>]*disabled=""[^>]*>/);
     expect(signedOutHtml).toContain('href="/signin"');
     expect(signedOutHtml).toContain(">Sign in to use cloud</a>");
 
     const signedInHtml = renderToStaticMarkup(
       <WorkbenchToolbar {...baseToolbarProps("alice@example.com")} />,
     );
-    expect(signedInHtml).toMatch(/<button type="button" aria-pressed="false"[^>]*>Cloud<\/button>/);
-    expect(signedInHtml).not.toMatch(/<button[^>]*disabled=""[^>]*>Cloud<\/button>/);
+    expect(signedInHtml).toMatch(/<button type="button" aria-label="Cloud" aria-pressed="false"[^>]*>/);
+    expect(signedInHtml).not.toMatch(/<button[^>]*aria-label="Cloud"[^>]*disabled=""[^>]*>/);
     expect(signedInHtml).not.toContain("Sign in to use cloud");
   });
 });

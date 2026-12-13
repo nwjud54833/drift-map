@@ -3,7 +3,7 @@
 import { ControlDisclosure } from "./control-disclosure";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Check, FileText, ShieldAlert, ShieldCheck } from "lucide-react";
+import { Cloud, HardDrive, Share2, FolderOpen, Check, FileText, ShieldAlert, ShieldCheck } from "lucide-react";
 import type { Workspace } from "@/lib/contract/types";
 import { getProCheckoutUrl } from "@/lib/client/pro-checkout";
 import type { ExampleDiffPresetId } from "@/lib/workbench/example-presets";
@@ -121,10 +121,10 @@ export function WorkbenchToolbar({
           <button
             type="button"
             onClick={onOpenDrawer}
-            className="btn-geist-secondary px-2.5 py-1.5 rounded-lg text-xs font-mono text-[#9496A1] hover:text-white"
+            className="btn-geist-secondary inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs font-mono text-[#9496A1] hover:text-white"
             title="Browse workspaces, snapshots and samples"
           >
-            Browse
+            <FolderOpen size={15} aria-hidden/> Browse
           </button>
 
       </div>
@@ -161,8 +161,8 @@ export function WorkbenchToolbar({
             aria-pressed={streaming}
             className="btn-geist-secondary px-3 py-1.5 rounded-lg text-xs font-mono inline-flex items-center gap-1.5"
           >
-            <span className={`w-2 h-2 rounded-full ${streaming ? "bg-emerald-400 animate-ping" : "bg-[#5E606E]"}`} />
-            <span>{streaming ? "⚡ Streaming live samples…" : "⚡ Simulate live traffic"}</span>
+            <span className={`w-2 h-2 rounded-full ${streaming ? "bg-emerald-400 " : "bg-[#5E606E]"}`} />
+            <span>{streaming ? "Streaming live samples…" : "Simulate live traffic"}</span>
           </button>
         </ControlDisclosure>
           <button
@@ -182,25 +182,27 @@ export function WorkbenchToolbar({
           <div className="inline-flex items-center p-0.5 rounded-lg bg-[#050507] border border-white/[0.09] font-mono text-[11px] shrink-0" role="group" aria-label="Storage mode">
             <button
               type="button"
+              aria-label="Local" title="Local storage"
               onClick={() => onChangeMode("local")}
               aria-pressed={mode === "local"}
               className={`px-2.5 py-1 rounded-md transition-all ${mode === "local" ? "bg-white text-[#030304] font-semibold" : "text-[#9496A1] hover:text-white"}`}
             >
-              Local
+              <HardDrive size={16} aria-hidden/><span>Local</span>
             </button>
             <button
               type="button"
+              aria-label="Cloud"
               onClick={() => onChangeMode("cloud")}
               aria-pressed={mode === "cloud"}
               disabled={!canUseCloud}
               title={canUseCloud ? "Store workspaces in your synced cloud account" : "Sign in to use cloud"}
               className={`px-2.5 py-1 rounded-md transition-all disabled:opacity-45 disabled:cursor-not-allowed ${mode === "cloud" ? "bg-white text-[#030304] font-semibold" : "text-[#9496A1] hover:text-white disabled:hover:text-[#9496A1]"}`}
             >
-              Cloud
+              <Cloud size={16} aria-hidden/><span>Cloud</span>
             </button>
           </div>
 
-        <ControlDisclosure label="Share & export">
+        <ControlDisclosure label="Share & export" compact={<Share2 size={16} aria-hidden/>}>
           {!canUseCloud && (
             <Link
               href="/signin"
@@ -231,7 +233,7 @@ export function WorkbenchToolbar({
             {formatBytes(payloadBytes)} / 2.0 MB cap
           </span>
 
-          <a href={checkoutUrl ?? "/#team-ci-cloud"} target={checkoutUrl ? "_blank" : undefined} rel={checkoutUrl ? "noopener noreferrer" : undefined} className="btn-geist-secondary rounded-lg px-2.5 py-1.5 text-[11px] font-mono text-sky-200">
+          <a href={checkoutUrl ?? "/#team"} target={checkoutUrl ? "_blank" : undefined} rel={checkoutUrl ? "noopener noreferrer" : undefined} className="btn-geist-secondary rounded-lg px-2.5 py-1.5 text-[11px] font-mono text-sky-200">
             {checkoutUrl ? "Upgrade to Team CI Cloud" : "Team CI Cloud · Early Access"}
           </a>
           {hasDiffResults && (

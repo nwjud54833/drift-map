@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
-const fieldClass = "mt-2 w-full rounded-xl border border-white/10 bg-[#0b0c12] px-4 py-3 text-sm text-[#f0eee8] outline-none transition focus:border-[#a78bfa] focus:ring-2 focus:ring-[#a78bfa]/20";
+const fieldClass = "mt-2 w-full rounded-md border border-white/10 bg-[#111111] px-4 py-3 text-sm text-[#f5f5f5] outline-none transition focus:border-[#c0c0c0] focus:ring-2 focus:ring-[#c0c0c0]/20";
 
 export function OnboardingSurveyForm() {
   const router = useRouter();
@@ -39,10 +39,9 @@ export function OnboardingSurveyForm() {
   }
 
   return (
-    <main className="relative min-h-screen overflow-hidden bg-[#08090d] px-5 py-16 text-[#f0eee8] sm:px-8">
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_0%,rgba(125,87,255,0.14),transparent_58%)]" />
-      <section className="relative mx-auto max-w-xl rounded-3xl border border-white/10 bg-[#101117]/90 p-7 shadow-2xl shadow-black/30 sm:p-10">
-        <p className="font-mono text-xs uppercase tracking-[0.22em] text-[#a78bfa]">DriftMap · quick setup</p>
+    <main className="relative min-h-screen overflow-hidden bg-[#050505] px-5 py-16 text-[#f5f5f5] sm:px-8">
+      <section className="relative mx-auto max-w-xl rounded-xl border border-white/10 bg-[#141414]/90 p-7 shadow-2xl shadow-black/30 sm:p-10">
+        <p className="font-mono text-xs uppercase tracking-[0.22em] text-[#c0c0c0]">DriftMap · quick setup</p>
         <h1 className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl">Make your contract reviews fit your team.</h1>
         <p className="mt-3 text-sm leading-6 text-[#a6a5b1]">Three quick answers help us tailor onboarding. Your responses are used as aggregated product research and can be updated later.</p>
 
@@ -83,9 +82,9 @@ export function OnboardingSurveyForm() {
             </select>
           </label>
 
-          {error && <p className="rounded-xl border border-red-400/20 bg-red-400/5 p-3 text-sm text-red-200" role="alert">{error}</p>}
+          {error && <p className="rounded-md border border-red-400/20 bg-red-400/5 p-3 text-sm text-red-200" role="alert">{error}</p>}
           {saved && <p className="text-sm text-emerald-300" role="status">Saved. Opening your Workbench…</p>}
-          <button className="w-full rounded-xl bg-[#a78bfa] px-5 py-3.5 text-sm font-semibold text-[#171321] transition hover:bg-[#b9a3ff] disabled:cursor-wait disabled:opacity-60" disabled={saving} type="submit">
+          <button className="w-full rounded-md btn-geist-primary px-5 py-3.5 text-sm font-semibold text-[#171321] transition  disabled:cursor-wait disabled:opacity-60" disabled={saving} type="submit">
             {saving ? "Saving…" : "Continue to Workbench"}
           </button>
         </form>
