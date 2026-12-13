@@ -171,7 +171,7 @@ html.dark {
   scrollbar-width: thin;
 }
 .dm-switch a[aria-current="page"] { box-shadow: inset 0 0 0 1px #424242; }
-.dm-navbar { max-width: 1260px; }
+.dm-navbar { max-width: 1344px; }
 .dm-brand { letter-spacing: -.025em; }
 #view-workbench .je-gutter { width: 3.25em; border-right-color: var(--dm-border); }
 #view-workbench .je-textarea, #view-workbench .je-highlight, .dm-dialog textarea {
@@ -183,3 +183,47 @@ html.dark {
 #view-workbench [role="option"][aria-selected="true"] { box-shadow: inset 2px 0 var(--dm-silver); }
 #view-workbench [role="option"]:hover { background: rgb(255 255 255 / 4%); }
 .dm-dialog textarea { font-size: 13px; line-height: 1.6; }
+
+[data-level="breaking"] { color:var(--dm-breaking) }
+[data-level="warning"] { color:var(--dm-warning) }
+[data-level="safe"] { color:var(--dm-safe) }
+[data-level="info"] { color:var(--dm-info) }
+.dm-navbar { width:min(88%,1344px); top:12px; margin-block:12px 0; padding:9px 12px 9px 20px; background:linear-gradient(#171718fa,#0d0d0efa); border-color:#333; box-shadow:var(--dm-shadow) }
+.dm-brand { font-size:19px; letter-spacing:-.045em; margin-right:20px }
+.dm-brand svg, .auth-brand-logo { filter:grayscale(1) brightness(1.55) }
+.dm-nav-tools { gap:12px }
+.dm-switch { border:0; background:transparent; gap:5px }
+.dm-switch a[aria-current=page] { background:#222; box-shadow:inset 0 0 0 1px #373737 }
+.dm-navbar .dm-command { padding:0 10px; gap:10px; background:#0c0c0d; color:#bbb; margin-right:8px }
+.dm-navbar .dm-open { padding:0 14px }
+.dm-navbar :is(a,summary,button),.dm-toolbar :is(button,select,summary) { transition:background var(--dm-speed),color var(--dm-speed),box-shadow var(--dm-speed); font-weight:500; min-height:34px }
+.dm-navbar .dm-brand:hover { background:none }
+.dm-navbar .dm-brand { font-weight:625 }
+.dm-disclosure-content, .dm-dialog { box-shadow:var(--dm-shadow); border-color:#3a3a3c }
+@media(max-width:1000px) {
+  .dm-navbar { width:94% }
+  .dm-nav-tools { gap:4px }
+  .dm-brand { margin-right:2px }
+  .dm-navbar .dm-command { margin:0 }
+  .dm-command kbd { display:none }
+}
+@media(max-width:760px) {
+  .dm-navbar { width:calc(100% - 20px); padding:5px 6px; gap:3px; top:6px; margin-top:6px }
+  .dm-navbar :is(.dm-brand span,.dm-command span,.dm-switch a:first-child) { display:none }
+  .dm-nav-tools { gap:1px }
+  .dm-navbar :is(summary,button,a) { min-height:38px }
+  .dm-navbar .dm-command { padding:0 7px; border:0; background:none }
+}
+@media(prefers-reduced-motion:no-preference) {
+  .dm-disclosure[open] .dm-disclosure-content,.dm-dialog[open],.map-intro,.stage-scene { animation:dm-enter .26s ease-out }
+  @keyframes dm-enter { from { opacity:0; transform:translateY(5px) } }
+}
+@media(prefers-reduced-motion:reduce) {
+  html.scroll-smooth { scroll-behavior:auto }
+  .obsidian-surface * { transition-duration:0s!important; animation-duration:0s!important }
+}
+.dm-state { display:grid; gap:18px; align-content:center; width:min(90%,680px); margin:auto; padding-block:12vh }
+.dm-state h1 { font-size:clamp(34px,4vw,52px); font-weight:550; line-height:1.1; letter-spacing:-.045em }
+.dm-state p { color:var(--dm-silver); line-height:1.65 }
+.dm-state :is(button,a) { padding:12px 16px; justify-self:start; font-size:14px }
+.dm-state a:not(.btn-geist-primary) { padding:0; text-decoration:underline; text-underline-offset:4px }

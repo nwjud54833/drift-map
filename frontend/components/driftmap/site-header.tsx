@@ -1,6 +1,6 @@
 "use client";
 
-import { Search } from "lucide-react";
+import { PanelsTopLeft, Terminal, Search } from "lucide-react";
 import { ControlDisclosure } from "./control-disclosure";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -71,8 +71,8 @@ function AudioSynthToggle() {
  * ------------------------------------------------------------------------ */
 
 const sections = [
-  ["how", "How it works"], ["capabilities", "Capabilities"],
-  ["inspector", "Inspector"], ["limits", "Limitations"],
+  ["inspector", "Interactive demo"], ["how", "How it works"],
+  ["capabilities", "CLI & GitHub Actions"], ["team", "Team CI Cloud"], ["limits", "Limitations"], ["faq", "FAQ"],
 ] as const;
 
 export function SiteHeader() {
@@ -82,22 +82,23 @@ export function SiteHeader() {
   const openCommand = useSpatialUIStore(state => state.openCommandPalette);
   const openModal = useSpatialUIStore(state => state.openModal);
   const setCenterMode = useSpatialUIStore(state => state.setCenterMode);
-  if (pathname === "/signin") return null;
+  if (pathname === "/signin" || pathname === "/signup") return null;
 
   return (
     <header className="dm-navbar">
-      <Link href="/" aria-label="DriftMap home" className="dm-brand"><DriftMapLogo size={30} /><span>DriftMap</span></Link>
+      <Link href="/" aria-label="DriftMap home" className="dm-brand"><DriftMapLogo size={33} /><span>DriftMap</span></Link>
       <nav className="dm-switch" aria-label="Application">
-        <Link href="/" aria-current={pathname === "/" ? "page" : undefined}>Landing</Link>
-        <Link href="/workbench" aria-current={pathname === "/workbench" ? "page" : undefined}><span>Workbench</span></Link>
+        <Link href="/" aria-current={pathname === "/" ? "page" : undefined}><PanelsTopLeft aria-hidden size={14} />Home</Link>
+        <Link href="/workbench" aria-current={pathname === "/workbench" ? "page" : undefined}><Terminal aria-hidden size={14} /><span>Workbench</span></Link>
       </nav>
       <div className="dm-nav-tools">
         <button type="button" className="dm-command" onClick={openCommand} aria-label="Open command palette" aria-keyshortcuts="Control+K Meta+K">
-          <Search size={15} aria-hidden="true" /><span>Command</span><kbd>Ctrl / ⌘ K</kbd>
+          <Search size={15} aria-hidden="true" /><span>Commands</span><kbd>Ctrl / ⌘ K</kbd>
         </button>
         <ControlDisclosure label="More">
           {sections.map(([id, label]) => <Link key={id} href={"/#" + id}>{label}</Link>)}
           <AudioSynthToggle />
+          <button type="button" onClick={() => openModal("shortcuts")}>Keyboard shortcuts</button>
           <button type="button" onClick={() => openModal("tokens")}>Design tokens</button>
         </ControlDisclosure>
         {status === "authenticated" ? (

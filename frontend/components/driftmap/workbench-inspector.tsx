@@ -1,7 +1,9 @@
 "use client";
 
+import { FindingPath } from "./finding-path";
+
 import { useEffect, useMemo, useState, type RefObject } from "react";
-import { Check, Link2 } from "lucide-react";
+import { Check, Link2, ScanLine } from "lucide-react";
 import { astDiffInputFor, buildSplitAstDiffHTML } from "@/lib/driftmap/ast-diff";
 import { presencePercent, type Finding } from "@/lib/driftmap/presentation";
 import { severityPillClass } from "@/lib/driftmap/rules";
@@ -59,11 +61,11 @@ export function WorkbenchInspector({
 
   if (!finding) {
     return (
-      <div id="workbench-inspector" ref={inspectorRef} className="lg:col-span-3 bg-obsidian-900 p-5 flex flex-col justify-between min-w-0">
+      <div id="workbench-inspector" ref={inspectorRef} className="bg-obsidian-900 p-5 flex flex-col justify-between min-w-0">
         <div>
-          <span className="text-[11px] font-mono uppercase tracking-wider text-[var(--dm-secondary)]">FINDING INSPECTOR</span>
+          <h2 className="studio-title"><ScanLine size={17}/> Finding Inspector</h2>
           <p className="mt-2 text-xs font-mono text-[var(--dm-secondary)] leading-relaxed">
-            Select a finding row, or a node in the 3D force graph, to inspect its evidence.
+            Select a change in the table or graph to see its impact on consumers.
           </p>
         </div>
       </div>
@@ -77,15 +79,15 @@ export function WorkbenchInspector({
       id="workbench-inspector"
       ref={inspectorRef}
       data-permalink-focused={isPermalinkFocused ? "true" : undefined}
-      className={`lg:col-span-3 bg-obsidian-900 p-5 flex flex-col justify-between min-w-0 transition-shadow ${
+      className={`bg-obsidian-900 p-5 flex flex-col justify-between min-w-0 transition-shadow ${
         isPermalinkFocused ? "ring-1 ring-inset ring-sky-400/45 " : ""
       }`}
     >
-      <div className="space-y-3.5">
+      <div className="finding-details">
         <div className="pb-3 border-b border-white/[0.08]">
           <div className="flex items-center justify-between gap-2 mb-1">
             <div className="flex items-center gap-1.5 min-w-0">
-              <span className="text-[11px] font-mono uppercase tracking-wider text-[var(--dm-secondary)]">FINDING INSPECTOR</span>
+              <h2 className="studio-title"><ScanLine size={17}/> Finding Inspector</h2>
               {isPermalinkFocused && (
                 <span className="rounded-full border border-sky-400/35 bg-sky-500/15 px-1.5 py-0.5 font-mono text-[9px] text-sky-200">
                   Linked path
@@ -96,7 +98,7 @@ export function WorkbenchInspector({
               {finding.severity.toUpperCase()}
             </span>
           </div>
-          <div className="font-mono text-base font-semibold text-white break-all">{finding.pointer}</div>
+          <div className="text-base font-semibold text-white"><FindingPath pointer={finding.pointer}/></div>
           <div className="mt-1.5 flex flex-wrap items-center gap-3">
             <button
               type="button"
@@ -126,7 +128,12 @@ export function WorkbenchInspector({
           </div>
         </div>
 
-        <div className="p-2.5 rounded-md bg-obsidian-950 border border-white/[0.07] font-mono text-xs">
+        <div className="finding-impact" data-level={finding.severity}>
+          <div className="font-medium text-white mb-1">Consumer impact</div>
+          <p className="text-xs text-[#9496A1] leading-relaxed mb-2">{finding.explanation}</p>
+          {finding.ruleExplanation !== finding.explanation && <p>{finding.ruleExplanation}</p>}
+        </div>
+        <div className="finding-rule font-mono text-xs">
           <div className="text-[11px] text-[var(--dm-secondary)] uppercase mb-0.5">Compatibility rule</div>
           <div className="text-white font-medium break-all">{finding.ruleId}</div>
           <div className="text-[11px] text-[var(--dm-secondary)] mt-1">{finding.title}</div>
@@ -136,7 +143,7 @@ export function WorkbenchInspector({
             interpolated pointer segment and example value. */}
         <div dangerouslySetInnerHTML={{ __html: astHtml }} />
 
-        <div className="space-y-2 font-mono text-xs">
+        <div className="finding-evidence font-mono text-xs">
           <div className="p-2.5 rounded-md bg-obsidian-950 border border-white/[0.07]">
             <div className="text-[11px] text-[var(--dm-secondary)] uppercase mb-0.5">Baseline contract (v1)</div>
             <div className="text-white font-medium">{finding.baseSummary}</div>
@@ -165,11 +172,7 @@ export function WorkbenchInspector({
           )}
         </div>
 
-        <div className="p-3 rounded-md bg-obsidian-800 border border-white/[0.08]">
-          <div className="text-[11px] font-mono uppercase tracking-wider text-white mb-1">Consumer impact</div>
-          <p className="text-xs text-[#9496A1] leading-relaxed mb-2">{finding.explanation}</p>
-          <p className="text-[11px] text-[var(--dm-secondary)] leading-relaxed border-t border-white/[0.06] pt-2">{finding.ruleExplanation}</p>
-        </div>
+
       </div>
 
       <div className="pt-3 mt-3 border-t border-white/[0.08] space-y-2">

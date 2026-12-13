@@ -608,55 +608,22 @@
   word-break: break-word;
 }
 
-/*
- * The highlighted mirror is the single scroll container, and the transparent
- * textarea sits exactly on top of it, clipped to the same box, scrolled only
- * programmatically (see onScroll in the component).
- *
- * This matters for alignment: a textarea that scrolled natively would reserve
- * space for its own classic scrollbar, narrowing its text box relative to the
- * mirror and pushing the caret off the rendered tokens. One scroll container
- * removes that whole class of bug. The textarea keeps its full native behaviour
- * for the caret, selection, keyboard shortcuts and assistive technology, and it
- * remains keyboard- and wheel-scrollable because the mirror underneath scrolls
- * from the same wheel and key events.
- */
-/* Height comes from `.je-surface`; this element only scrolls. `min-height: 0`
-   lets it shrink inside the flex row when the surface is shorter than a row's
-   natural size. */
-.je-code {
-  overflow: auto;
-  min-height: 0;
-  scrollbar-width: thin;
-  scrollbar-color: var(--border-strong) transparent;
+/* Keep logical lines aligned with the gutter. Only the textarea handles user input. */
+.je-code { overflow:hidden; min-height:0 }
+.je-code :is(.je-highlight,.je-textarea) {
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  white-space:pre;
+  overflow:auto;
+  overflow-wrap:normal;
+  word-break:normal;
+  scrollbar-width:thin;
 }
-.je-code::-webkit-scrollbar { width: 8px; height: 8px; }
-.je-code::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
-
-.je-highlight {
-  position: relative;
-  min-height: 100%;
-  color: var(--text-primary);
-  pointer-events: none;
-}
-
-.je-textarea {
-  position: absolute;
-  inset: 0;
-  display: block;
-  width: 100%;
-  height: 100%;
-  resize: none;
-  overflow: hidden;
-  background: transparent;
-  /* No glyphs of its own: the mirror underneath supplies the colours. */
-  color: transparent;
-  caret-color: var(--text-primary);
-}
-/* Keep the caret visible even before the theme attribute settles on first paint. */
-@supports (caret-color: highlight) {
-  .je-textarea { caret-color: highlight; }
-}
+.je-highlight { color:var(--text-primary); pointer-events:none; scrollbar-color:transparent transparent }
+.je-textarea { display:block; resize:none; background:transparent; color:transparent; caret-color:#fff; scrollbar-color:#555 transparent }
+.je-comment { color:var(--dm-secondary) }
 .je-textarea::placeholder { color: var(--text-soft); }
 .je-textarea::selection { background: color-mix(in srgb, var(--accent) 34%, transparent); }
 .je-textarea:focus-visible { outline: none; }

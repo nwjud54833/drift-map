@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 
-export function ControlDisclosure({ label, children }: { label: string; children: ReactNode }) {
+export function ControlDisclosure({ label, compact, children }: { label: string; compact?: ReactNode; children: ReactNode }) {
   const root = useRef<HTMLDetailsElement>(null);
   const [open, setOpen] = useState(false);
 
@@ -26,7 +26,7 @@ export function ControlDisclosure({ label, children }: { label: string; children
           event.stopPropagation();
         }
       }}>
-      <summary>{label}<ChevronDown size={13} aria-hidden="true" /></summary>
+      <summary aria-label={compact ? label : undefined} title={compact ? label : undefined}>{compact ? <><span className="disclosure-text">{label}</span><span className="disclosure-icon">{compact}</span></> : label}<ChevronDown size={13} aria-hidden="true" /></summary>
       <div className="dm-disclosure-content" onClick={event => {
         if ((event.target as Element).closest("a,button") && root.current) {
           root.current.open = false;

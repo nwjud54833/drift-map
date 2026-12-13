@@ -73,9 +73,11 @@ export function WorkbenchDrawer({
 
   useEffect(() => {
     if (!open) return;
+    const trigger = document.activeElement;
     const panel = panelRef.current;
     panel?.querySelector<HTMLElement>(FOCUSABLE)?.focus();
     function onKeyDown(event: KeyboardEvent) {
+      if (event.defaultPrevented) return;
       if (event.key === "Escape") {
         event.preventDefault();
         onClose();
@@ -95,7 +97,10 @@ export function WorkbenchDrawer({
       }
     }
     document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      if (trigger instanceof HTMLElement) trigger.focus({preventScroll:true});
+    };
   }, [open, onClose]);
 
   if (!open) return null;
@@ -106,7 +111,7 @@ export function WorkbenchDrawer({
 
   return (
     <>
-      <button type="button" className="fixed inset-0 z-40 bg-black/70 backdrop-blur-sm" aria-label="Close workspace browser" onClick={onClose} />
+      <button type="button" className="fixed inset-0 z-[70] bg-black/70 backdrop-blur-sm" aria-label="Close workspace browser" onClick={onClose} />
       <div
         ref={panelRef}
         id="workbench-drawer"

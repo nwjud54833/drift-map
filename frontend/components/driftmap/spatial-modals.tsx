@@ -16,16 +16,16 @@ import { useSpatialUIStore } from "@/stores/spatial-ui-store";
  */
 
 const TOKEN_NAMES = ["dm-bg", "dm-panel", "dm-raised", "dm-border", "dm-silver", "dm-text", "dm-secondary", "dm-muted",
-  "drift-breaking-fg", "drift-warning-fg", "drift-safe-fg", "drift-info-fg"];
+  "dm-breaking", "dm-warning", "dm-safe", "dm-info"];
 const SHORTCUTS: ReadonlyArray<{ keys: string; description: string }> = [
   { keys: "⌘K / Ctrl K", description: "Open or close the command palette" },
-  { keys: "↑ ↓", description: "Move the floating row highlight" },
-  { keys: "J / K", description: "Same row physics, Vim-style" },
+  { keys: "↑ ↓", description: "Select the previous or next finding" },
+  { keys: "J / K", description: "Select the next or previous finding" },
   { keys: "↑ ↓ (palette)", description: "Move through palette results" },
   { keys: "↵", description: "Run the highlighted command" },
   { keys: "Esc", description: "Close the palette or the open modal" },
-  { keys: "⌘O / Ctrl O", description: "Import a baseline document (workbench)" },
-  { keys: "⌘E / Ctrl E", description: "Download the Markdown report (workbench)" },
+  { keys: "⌘S / Ctrl S", description: "Export workspace JSON (workbench)" },
+  { keys: "⌘E / Ctrl E", description: "Copy the Markdown report (workbench)" },
 ];
 
 function ModalFrame({
@@ -74,7 +74,7 @@ export function SpatialModals() {
       <ModalFrame labelledBy="tokens-modal-title" onClose={close}>
         <div className="flex items-center justify-between pb-4 mb-4 border-b border-white/[0.08]">
           <div>
-            <span className="text-[10px] font-mono uppercase tracking-wider text-emerald-400">OBSIDIAN DESIGN SYSTEM</span>
+            <span className="text-[10px] font-mono uppercase tracking-wider text-emerald-400">DRIFTMAP / APPEARANCE</span>
             <h2 id="tokens-modal-title" className="text-lg font-semibold text-white">DriftMap black theme CSS tokens</h2>
           </div>
           <button type="button" onClick={close} className="text-[#9496A1] hover:text-white p-1" aria-label="Close">✕</button>
@@ -115,7 +115,7 @@ export function SpatialModals() {
     <ModalFrame labelledBy="shortcuts-modal-title" onClose={close} maxWidth="max-w-lg">
       <div className="flex items-center justify-between pb-4 mb-4 border-b border-white/[0.08]">
         <div>
-          <span className="text-[10px] font-mono uppercase tracking-wider text-sky-400">SPATIAL CONTROLS</span>
+          <span className="text-[10px] font-mono uppercase tracking-wider text-sky-400">DRIFTMAP / KEYBOARD</span>
           <h2 id="shortcuts-modal-title" className="text-lg font-semibold text-white">Keyboard shortcuts</h2>
         </div>
         <button type="button" onClick={close} className="text-[#9496A1] hover:text-white p-1" aria-label="Close">✕</button>

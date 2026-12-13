@@ -15,9 +15,9 @@ const sections = [
 
 export default function TermsPage() {
   return (
-    <main className="relative z-10 flex-1 bg-[#08090d] px-5 py-16 text-[#f0eee8] sm:px-8 sm:py-20">
+    <main className="relative z-10 flex-1 bg-[#050505] px-5 py-16 text-[#f5f5f5] sm:px-8 sm:py-20">
       <article className="mx-auto max-w-3xl">
-        <Link href="/" className="font-mono text-xs text-[#a78bfa] transition hover:text-white">← DriftMap home</Link>
+        <Link href="/" className="font-mono text-xs text-[#c0c0c0] transition hover:text-white">← DriftMap home</Link>
         <header className="mt-8 border-b border-white/10 pb-8">
           <p className="font-mono text-xs uppercase tracking-[0.18em] text-[#8a8b98]">Legal · Terms</p>
           <h1 className="mt-3 text-4xl font-semibold tracking-tight sm:text-5xl">Terms of Service</h1>

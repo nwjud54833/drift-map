@@ -53,6 +53,7 @@ export function CISetupModal({
   const resolvedWorkspaceId = resolveCIWorkspaceId(isCloudSignedIn, workspaceId);
   const hasPrefilledWorkspace = resolvedWorkspaceId !== WORKSPACE_ID_PLACEHOLDER;
 
+  const incomplete = !hasPrefilledWorkspace || !hasBaseline;
   const workflowYaml = useMemo(
     () =>
       buildDriftMapWorkflowYaml({
@@ -80,7 +81,7 @@ export function CISetupModal({
     try {
       await navigator.clipboard.writeText(workflowYaml);
       setCopied(true);
-      toast.success("Copied .github/workflows/driftmap.yml");
+      toast.success(incomplete ? "Template copied. Complete the setup before running CI." : "Copied .github/workflows/driftmap.yml");
     } catch {
       toast.error("Clipboard permission is unavailable. Select the YAML text to copy it manually.");
     }
@@ -92,7 +93,7 @@ export function CISetupModal({
           <div className="min-w-0">
             <div className="mb-1.5 flex flex-wrap items-center gap-2">
               <span
-                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[11px] uppercase tracking-[0.14em] ${
+                className={`inline-flex items-center gap-1.5 rounded border px-2 py-1 text-xs ${
                   breakingCount > 0
                     ? "border-rose-400/40 bg-rose-500/15 text-rose-200"
                     : "border-emerald-400/35 bg-emerald-500/10 text-emerald-200"
@@ -109,15 +110,13 @@ export function CISetupModal({
                     : "GitHub Pull Request Gate"}
                 </span>
               </span>
-              <span className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#777985]">
-                .github/workflows/driftmap.yml
-              </span>
+
             </div>
             <h2 id="ci-setup-title" className="text-xl font-semibold text-white">
               Block breaking API drift in GitHub CI
             </h2>
             <p className="mt-1.5 max-w-2xl text-sm leading-6 text-[#A4A5AE]">
-              Add this workflow to reject pull requests when{workspaceName ? ` ${workspaceName}` : " your API"} introduces breaking schema drift and post a sticky impact summary on every PR.
+              Compare {workspaceName ?? "your API"} on pull requests and post a summary. Fail the check on {failOn === "warning" ? "warnings or breaking changes" : "breaking changes"}.
             </p>
           </div>
           <button
@@ -177,6 +176,15 @@ export function CISetupModal({
           </div>
         </div>
 
+        <div id="ci-checklist" className="ci-checklist" data-incomplete={incomplete} role="note">
+          <ShieldAlert size={17} aria-hidden />
+          <div>
+            <strong>{incomplete ? "Setup required before this workflow can run" : "Check your repository settings before running"}</strong>
+            <p>{!hasPrefilledWorkspace ? <>Replace <code>YOUR_WORKSPACE_ID</code> with a cloud workspace ID that has a saved baseline. </> :
+              !hasBaseline ? "Save a baseline in this cloud workspace. " : null}
+              Set <code>DRIFTMAP_TOKEN</code> to a workspace read token in GitHub repository secrets. Check the candidate file path.</p>
+          </div>
+        </div>
         <div className="space-y-4">
           <div className="min-w-0">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
@@ -188,20 +196,17 @@ export function CISetupModal({
                   <span className="rounded-md border border-sky-400/30 bg-sky-500/10 px-2 py-0.5 font-mono text-[11px] text-sky-200">
                     Workspace ID pre-filled
                   </span>
-                ) : (
-                  <span className="rounded-md border border-amber-400/30 bg-amber-500/10 px-2 py-0.5 font-mono text-[11px] text-amber-200">
-                    Placeholder IDs
-                  </span>
-                )}
+                ) : null}
               </div>
 
               <button
                 type="button"
+                aria-describedby="ci-checklist"
                 onClick={() => void copyWorkflowYaml()}
                 className="btn-geist-primary inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs"
               >
                 {copied ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
-                <span>{copied ? "Copied!" : "Copy workflow YAML"}</span>
+                <span>{copied ? "Copied!" : incomplete ? "Copy workflow YAML template" : "Copy workflow YAML"}</span>
               </button>
             </div>
 
@@ -217,18 +222,7 @@ export function CISetupModal({
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.08] pt-3 text-xs text-[#9496A1]">
-            <div className="min-w-0 space-y-1">
-              {hasPrefilledWorkspace ? (
-                <p>
-                  Using cloud workspace <code className="text-white">{resolvedWorkspaceId}</code>. Store a workspace read token in GitHub repository secret{" "}
-                  <code className="text-sky-200">DRIFTMAP_TOKEN</code>.
-                </p>
-              ) : (
-                <p>
-                  Replace <code className="text-white">YOUR_WORKSPACE_ID</code> and add <code className="text-sky-200">DRIFTMAP_TOKEN</code> to GitHub repository secrets after signing in to a cloud workspace.
-                </p>
-              )}
-            </div>
+            {hasPrefilledWorkspace && <span>Workspace <code className="text-white">{resolvedWorkspaceId}</code></span>}
 
             {hasPrefilledWorkspace && hasBaseline && onOpenTokenExport ? (
               <button

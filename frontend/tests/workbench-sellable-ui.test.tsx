@@ -128,6 +128,17 @@ describe("Workbench sellable UI features", () => {
     expect(cloudHtml).toContain("Issue workspace tokens");
   });
 
+  it("warns before copying when a signed-in workspace has no baseline", () => {
+    const html = renderToStaticMarkup(
+      <CISetupModal workspaceId="workspace1" isCloudSignedIn hasBaseline={false}
+        direction="event" breakingCount={0} onClose={() => undefined} />,
+    );
+    expect(html).toContain("Save a baseline in this cloud workspace.");
+    expect(html).toContain('aria-describedby="ci-checklist"');
+    expect(html).toContain("Copy workflow YAML template");
+    expect(html.indexOf("Setup required")).toBeLessThan(html.indexOf("Copy workflow"));
+  });
+
   it("renders Copy link to this change button and permalink highlight state in WorkbenchInspector", () => {
     const html = renderToStaticMarkup(
       <WorkbenchInspector
