@@ -80,7 +80,7 @@ export function WorkbenchScene({ examples }: { examples: Example[] }) {
       </div>
       <div className="map-model">
         <ContractTerrain highlight={pins.length > 0} />
-        {pins.length > 0 && <p className="map-caption">Select a marker to inspect the change</p>}
+        {pins.length > 0 && <p className="map-caption">Select a marker · Terrain height is illustrative</p>}
         {pins.map((f,i) => <a key={f.id} href="#example-results" style={tracePoint(i ? .76 : .46)} className="map-pin" aria-label={`Inspect breaking change at ${f.pointer || "root"}: ${f.before} to ${f.after}`}
           aria-current={finding === f ? "true" : undefined} title={`Inspect ${f.pointer || "root"} in the live example`}
           onClick={() => {

@@ -12,16 +12,28 @@ export interface ContractForceGraphHandle {
   toggleAutoOrbit: () => void;
 }
 
-const colors = { structural: "#bfc2c7", breaking: "#ff635b", warning: "#edbb63", safe: "#63d9a2", info: "#88c7dc" };
+const swatches = {
+  structural: "platinum", breaking: "signal", warning: "warning", safe: "safe", info: "info",
+} as const;
+
+function graphPalette(canvas: HTMLCanvasElement) {
+  const style = getComputedStyle(canvas);
+  const read = (name: string) => style.getPropertyValue("--dm-" + name).trim();
+  return {
+    structural: read(swatches.structural), breaking: read(swatches.breaking),
+    warning: read(swatches.warning), safe: read(swatches.safe), info: read(swatches.info),
+    ink: read("ink"), rim: read("rim"), steel: read("steel"), text: read("text"), alert: read("breaking"),
+  };
+}
 const clamp = (v: number, limit: number) => Math.min(limit, Math.max(-limit, v));
 
 function paint(ctx: CanvasRenderingContext2D, points: MapPoint[], nodes: Vertex[], fields: readonly Finding[],
-  selected: number, hovered: number, width: number, height: number, font: string) {
+  selected: number, hovered: number, width: number, height: number, font: string, colors: ReturnType<typeof graphPalette>) {
   const current = nodes.findIndex(v => v.indices.includes(selected));
   const priority = hovered >= 0 ? hovered : current;
   const trail = new Set<number>();
   for (let id = priority; id >= 0; id = nodes[id].parent) trail.add(id);
-  const tone = (id: number): keyof typeof colors => {
+  const tone = (id: number): keyof typeof swatches => {
     const v = nodes[id];
     if (id === current) return fields[selected].severity;
     if (!v.indices.length) return "structural";
@@ -35,10 +47,12 @@ function paint(ctx: CanvasRenderingContext2D, points: MapPoint[], nodes: Vertex[
     const active = trail.has(p.id);
     const color = colors[tone(p.id)];
     const line = ctx.createLinearGradient(q.x,q.y,p.x,p.y);
-    line.addColorStop(0, active ? "#f3f3f3" : "#69696f");
-    line.addColorStop(1, active ? color : color+"bb");
+    line.addColorStop(0, active ? colors.text : colors.steel);
+    line.addColorStop(.32, active ? colors.structural : colors.rim);
+    line.addColorStop(.7, active ? color : colors.steel);
+    line.addColorStop(1, active ? color : color + "dc");
     ctx.strokeStyle = line;
-    ctx.lineWidth = active ? 2 : 1.15;
+    ctx.lineWidth = active ? 2 : 1.3;
     if (v.compressed) ctx.setLineDash([4,4]);
     ctx.beginPath();
     ctx.moveTo(q.x,q.y);
@@ -55,21 +69,26 @@ function paint(ctx: CanvasRenderingContext2D, points: MapPoint[], nodes: Vertex[
     const breaking = severity === "breaking";
     const color = colors[severity];
     const r = Math.max(5, Math.min(10,(id === 0 || id === current ? 9 : breaking ? 8 : 6.6)*p.scale));
-    const metal = ctx.createRadialGradient(x-r*.36,y-r*.55,0,x,y,r);
-    metal.addColorStop(0,"#fff");
-    metal.addColorStop(.35,color);
-    metal.addColorStop(.82,severity === "structural" ? "#414145" : color+"99");
-    metal.addColorStop(.94,color);
-    metal.addColorStop(1,"#161619");
+    // A strip reflection, dark horizon and lower bounce on each sphere.
+    const metal = ctx.createRadialGradient(x-r*.36, y-r*.52, 0, x, y, r);
+    metal.addColorStop(0, colors.text);
+    metal.addColorStop(.21, severity === "structural" ? colors.text : color);
+    metal.addColorStop(.46, color);
+    metal.addColorStop(.62, severity === "structural" ? colors.rim : color + "ba");
+    metal.addColorStop(.78, severity === "structural" ? colors.ink : color + "62");
+    metal.addColorStop(.95, color);
+    metal.addColorStop(1, colors.text);
     ctx.beginPath();
     ctx.arc(x,y,r,0,2*Math.PI);
+    ctx.fillStyle = colors.ink;
+    ctx.fill();
     ctx.fillStyle = metal;
     ctx.fill();
     ctx.strokeStyle = color;
     ctx.lineWidth = .85;
     ctx.stroke();
     if (breaking) {
-      ctx.fillStyle = "#381310";
+      ctx.fillStyle = colors.ink;
       ctx.font = "bold 12px sans-serif";
       ctx.fillText("!",x-2,y+4);
     }
@@ -92,9 +111,9 @@ function paint(ctx: CanvasRenderingContext2D, points: MapPoint[], nodes: Vertex[
     if (!box) continue;
     boxes.push(box);
     labels.push({ ...box, id:p.id });
-    ctx.fillStyle = "#0a0a0af5";
+    ctx.fillStyle = colors.ink + "ed";
     ctx.fillRect(box.x,box.y,box.w,box.h);
-    ctx.fillStyle = trail.has(p.id) || p.id === current ? "#fff" : tone(p.id)==="breaking" ? "#ff9a91" : "#d1d1d4";
+    ctx.fillStyle = trail.has(p.id) || p.id === current ? colors.text : tone(p.id)==="breaking" ? colors.alert : colors.structural;
     ctx.fillText(name,box.x+5,box.y+14);
   }
   return labels;
@@ -161,6 +180,7 @@ export const ContractForceGraph = forwardRef<ContractForceGraphHandle, {
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext("2d");
     if (!canvas || !ctx) return;
+    const colors = graphPalette(canvas);
     const font = getComputedStyle(canvas).getPropertyValue("--font-geist-mono") || "monospace";
     let width = 0, height = 0, frame = 0, last = 0;
     let visible = false;
@@ -176,7 +196,7 @@ export const ContractForceGraph = forwardRef<ContractForceGraphHandle, {
       if (spin) camera.current.yaw += Math.min(50,time-last)*.00016;
       last = time;
       points = projectMap(nodes,width,height,camera.current);
-      labels = paint(ctx,points,nodes,findings,actions.current.selected,hover,width,height,font);
+      labels = paint(ctx,points,nodes,findings,actions.current.selected,hover,width,height,font,colors);
       if (spin) schedule();
     }
     function schedule() {
@@ -321,7 +341,7 @@ export const ContractForceGraph = forwardRef<ContractForceGraphHandle, {
       <button aria-label="Next findings" disabled={page===pages.length-1} onClick={()=>onSelectFinding(end)}><ChevronRight size={16}/></button>
     </div>}
     <div className="map-key">
-      {Object.entries(colors).map(([tone,color])=><span key={tone}><i style={{background:color}}/>{tone === "structural" ? "Branch" : tone}</span>)}
+      {Object.entries(swatches).map(([tone,color])=><span key={tone}><i style={{background:`var(--dm-${color})`}}/>{tone === "structural" ? "Branch" : tone}</span>)}
     </div>
     <p className="map-instructions">{zoomLevel>100 ? "Shift-drag or swipe to pan" : "Drag to rotate"} · Select a field to inspect
       {nodes.some(v=>v.compressed) && " · Dashed lines skip nested levels"}</p>
