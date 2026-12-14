@@ -23,37 +23,37 @@
 
 :root {
   --dm-speed: 160ms ease-out;
-  --dm-shadow: 0 16px 48px #0009, inset 0 1px #ffffff0d;
-  --dm-breaking: #ff8077;
-  --dm-warning: #efbe66;
-  --dm-safe: #63d9a2;
-  --dm-info: #b8c2cb;
-  --dm-bg: #050505;
-  --dm-panel: #0C0C0C;
-  --dm-raised: #141414;
-  --dm-border: #262626;
-  --dm-silver: #C0C0C0;
-  --dm-text: #F5F5F5;
-  --dm-secondary: #A1A1AA;
-  --dm-muted: #71717A;
-  --dm-metal: linear-gradient(180deg, var(--dm-text), var(--dm-silver));
-
-  /*
-   * ---- Typography ----
-   * --font-inter and --font-jetbrains-mono are injected by next/font in
-   * app/layout.tsx. They are the only font variables that carry a real stack;
-   * everything else points at them, so a `var()` chain can never resolve back
-   * into itself. --font-jakarta is retained as an alias so stylesheets written
-   * against the previous font variables keep resolving.
-   *
-   * Tailwind's own `font-sans` / `font-mono` utilities come from the @theme
-   * block in app/globals.css, which wraps these same two variables.
-   */
-  --font-ui: var(--font-inter), Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-mono: var(--font-jetbrains-mono), "JetBrains Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
-  --font-inter: var(--font-ui);
-  --font-jakarta: var(--font-ui);
-  --font-jetbrains: var(--font-mono);
+  /* Black Diamond. Keep canvas swatches opaque and in six-digit hex. */
+  --dm-bg: #000000;
+  --dm-ink: #050505;
+  --dm-panel: #090909;
+  --dm-raised: #121212;
+  --dm-elevated: #181818;
+  --dm-border: #333333;
+  --dm-rim: #595959;
+  --dm-steel: #929292;
+  --dm-silver: #c0c0c0;
+  --dm-platinum: #e5e5e5;
+  --dm-text: #ffffff;
+  --dm-secondary: #cecece;
+  --dm-muted: #ababab;
+  --dm-signal: #ff303f;
+  --dm-breaking: #ff5965;
+  --dm-warning: #ffb020;
+  --dm-safe: #00e676;
+  --dm-info: #b3b3b3;
+  --dm-string: #99efbd;
+  --dm-number: #ffca6a;
+  --dm-shadow: 0 12px 28px #000b, 0 2px 6px #000a, inset 0 1px #ffffff14;
+  /* A broad softbox and a narrower reflected horizon on the convex face. */
+  --dm-metal:
+    linear-gradient(115deg, #fff2 3%, #fffd 19%, transparent 36% 57%, #fffb 75%, transparent 97%),
+    linear-gradient(180deg, #fff, #f7f7f7 16%, #ddd 45%, #b3b3b3 53%, #d4d4d4 79%, #fff);
+  --dm-bevel: inset 0 0 0 1px #ffffffb0, inset 0 -2px 1px #0004, 0 1px 0 #888, 0 3px 8px #000b;
+  --dm-chrome: linear-gradient(166deg, #222, var(--dm-raised) 37%, var(--dm-panel) 78%, #101010);
+  --dm-active: linear-gradient(175deg, #414141, #242424 47%, #171717);
+  --dm-active-edge: inset 0 0 0 1px #676767, inset 0 2px #ffffff30, 0 1px 3px #000a;
+  --dm-reflection: linear-gradient(113deg, #555, #f5f5f5 12%, #666 22%, #272727 40%, #454545 72%, #ccc 91%, #404040);
 
   /* ---- Surfaces (Paper & Ink) ---- */
   --bg: #FAFAF7;
@@ -126,9 +126,11 @@
   --space-10: 40px;
 
   /* ---- Type scale ---- */
+  --text-11: 11px;
   --text-12: 12px;
   --text-13: 13px;
   --text-14: 14px;
+  --text-15: 15px;
   --text-16: 16px;
   --text-20: 20px;
   --text-28: 28px;
@@ -140,6 +142,26 @@
   --leading-20: 1.4;
   --leading-28: 1.2;
   --leading-40: 1.08;
+
+  --size-hero: clamp(52px, 5.8333vw, 94px);
+  --size-section: clamp(32px, 3.25vw, 54px);
+  --size-lead: clamp(16px, 1.26vw, 20px);
+  --size-wordmark: clamp(18px, 1.4vw, 20px);
+  --size-nav: clamp(13px, .95vw, 14px);
+  --size-panel: clamp(15px, 1.12vw, 16px);
+  --weight-regular: 400;
+  --weight-medium: 480;
+  --weight-label: 520;
+  --weight-action: 550;
+  --weight-display: 600;
+  --leading-display: 1.08;
+  --leading-control: 1.35;
+  --leading-editor: 21px;
+  --tracking-display: -.039em;
+  --tracking-heading: -.026em;
+  --tracking-label: -.014em;
+  --tracking-control: -.009em;
+  --tracking-caption: .06em;
 
   /* ---- Layout ---- */
   --sidebar-w: 260px;
@@ -155,6 +177,22 @@
   --ease-out: cubic-bezier(.2, .75, .25, 1);
 
   color-scheme: light;
+}
+
+/* next/font installs the self-hosted families on body. Resolve the stacks
+   here so descendants (including portals) inherit the loaded faces. */
+body.obsidian-surface {
+  --font-ui: var(--font-geist-sans), system-ui, sans-serif;
+  --font-sans: var(--font-ui);
+  --font-display: var(--font-space-grotesk), var(--font-ui);
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+}
+
+@media (max-width: 940px) {
+  :root { --size-hero: 5.65vw; }
+}
+@media (max-width: 760px) {
+  :root { --size-hero: clamp(38px, 11.28vw, 65px); }
 }
 
 [data-theme="dark"] {

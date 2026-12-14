@@ -11,22 +11,22 @@
  * app/layout.tsx, so no external font request is made at runtime.
  */
 @theme {
-  --font-sans: var(--font-inter), Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-mono: var(--font-jetbrains-mono), "JetBrains Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
+  --font-sans: ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, monospace;
 
   /* Pure obsidian surfaces, darkest to lightest. */
   --color-obsidian-950: var(--dm-bg);
   --color-obsidian-900: var(--dm-panel);
-  --color-obsidian-850: #0e0e13;
+  --color-obsidian-850: #0e0e0e;
   --color-obsidian-800: var(--dm-raised);
-  --color-obsidian-700: #18181f;
-  --color-obsidian-600: #24242e;
+  --color-obsidian-700: var(--dm-elevated);
+  --color-obsidian-600: #242424;
 
   /* Jewel-toned severity ramp. */
-  --color-drift-breaking: #fb7185;
-  --color-drift-warning: #fbbf24;
-  --color-drift-safe: #34d399;
-  --color-drift-info: #38bdf8;
+  --color-drift-breaking: var(--dm-breaking);
+  --color-drift-warning: var(--dm-warning);
+  --color-drift-safe: var(--dm-safe);
+  --color-drift-info: var(--dm-info);
 
   --tracking-tightest: -0.035em;
   --tracking-tighter: -0.025em;
@@ -53,21 +53,21 @@
   --obsidian-text-secondary: var(--dm-secondary);
   --obsidian-text-muted: var(--dm-muted);
 
-  --drift-breaking-fg: #fb7185;
-  --drift-breaking-bg: rgb(244 63 94 / 12%);
-  --drift-breaking-border: rgb(244 63 94 / 30%);
+  --drift-breaking-fg: var(--dm-breaking);
+  --drift-breaking-bg: color-mix(in srgb, var(--dm-signal) 12%, transparent);
+  --drift-breaking-border: color-mix(in srgb, var(--dm-signal) 30%, transparent);
 
-  --drift-warning-fg: #fbbf24;
-  --drift-warning-bg: rgb(245 158 11 / 12%);
-  --drift-warning-border: rgb(245 158 11 / 30%);
+  --drift-warning-fg: var(--dm-warning);
+  --drift-warning-bg: color-mix(in srgb, var(--dm-warning) 12%, transparent);
+  --drift-warning-border: color-mix(in srgb, var(--dm-warning) 30%, transparent);
 
-  --drift-safe-fg: #34d399;
-  --drift-safe-bg: rgb(16 185 129 / 12%);
-  --drift-safe-border: rgb(16 185 129 / 30%);
+  --drift-safe-fg: var(--dm-safe);
+  --drift-safe-bg: color-mix(in srgb, var(--dm-safe) 12%, transparent);
+  --drift-safe-border: color-mix(in srgb, var(--dm-safe) 30%, transparent);
 
-  --drift-info-fg: #38bdf8;
-  --drift-info-bg: rgb(56 189 248 / 12%);
-  --drift-info-border: rgb(56 189 248 / 30%);
+  --drift-info-fg: var(--dm-info);
+  --drift-info-bg: color-mix(in srgb, var(--dm-info) 12%, transparent);
+  --drift-info-border: color-mix(in srgb, var(--dm-info) 30%, transparent);
 }
 
 /*
@@ -86,12 +86,12 @@
   --text-muted: var(--obsidian-text-secondary);
   --text-soft: var(--obsidian-text-muted);
   --accent: #ffffff;
-  --accent-hover: #e8e8ec;
+  --accent-hover: var(--dm-platinum);
   --accent-soft: rgb(255 255 255 / 10%);
-  --on-accent: #030304;
+  --on-accent: var(--dm-bg);
   --highlight: var(--drift-warning-fg);
   --focus: var(--drift-info-fg);
-  --focus-ring: 0 0 0 3px rgb(56 189 248 / 28%);
+  --focus-ring: 0 0 0 3px rgb(255 255 255 / 28%);
   --severity-breaking: var(--drift-breaking-fg);
   --severity-warning: var(--drift-warning-fg);
   --severity-safe: var(--drift-safe-fg);
@@ -165,8 +165,9 @@ body {
   overflow-x: hidden;
 }
 
-h1, h2, h3, h4 { margin: 0; font-weight: 650; letter-spacing: -.02em; line-height: 1.2; }
-h1 { font-size: var(--text-28); line-height: var(--leading-28); letter-spacing: -.035em; }
+h1, h2, h3, h4 { margin: 0; font-weight: var(--weight-action); letter-spacing: var(--tracking-label); line-height: 1.2; }
+h1 { font-size: var(--text-28); line-height: var(--leading-28); letter-spacing: var(--tracking-heading); }
+h1:not(.sr-only) { font-family: var(--font-display); font-weight: var(--weight-display); font-kerning: normal; }
 h2 { font-size: var(--text-20); line-height: var(--leading-20); }
 h3 { font-size: var(--text-16); line-height: var(--leading-16); }
 p { margin: 0; }
@@ -175,8 +176,9 @@ p { margin: 0; }
   button, input, select, textarea { font: inherit; color: inherit; }
 }
 
-code, pre {
+code, pre, kbd, samp {
   font-family: var(--font-mono);
+  font-variant-ligatures: none;
   font-variant-numeric: tabular-nums;
 }
 
@@ -688,8 +690,8 @@ body:has(.auth-page) > .fixed.pointer-events-none.z-0 {
   gap: 20px;
   padding: 20px;
   overflow: hidden;
-  background-color: #050506;
-  color: #f4f4f5;
+  background-color: var(--dm-bg);
+  color: var(--dm-text);
 }
 
 .auth-page::after {
@@ -859,8 +861,8 @@ body:has(.auth-page) > .fixed.pointer-events-none.z-0 {
 }
 .auth-panel h1 {
   font-size: 23px;
-  font-weight: 700;
-  letter-spacing: -0.025em;
+  font-weight: var(--weight-display);
+  letter-spacing: var(--tracking-heading);
   color: #fff;
   margin: 0 0 8px;
   line-height: 1.2;

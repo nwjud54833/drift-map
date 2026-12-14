@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
+import localFont from "next/font/local";
 import { GeistSans } from "geist/font/sans";
 import { GeistMono } from "geist/font/mono";
 import "./tokens.css";
@@ -12,6 +13,15 @@ import "./studio.css";
 import { Providers } from "./providers";
 import { ThemeProvider } from "@/components/theme/theme-provider";
 import { ObsidianShell } from "@/components/driftmap/obsidian-shell";
+
+// Only pages with visible display headings need the extra font.
+const displayFont = localFont({
+  src: "./fonts/space-grotesk-latin.woff2",
+  variable: "--font-space-grotesk",
+  weight: "300 700",
+  display: "swap",
+  preload: false,
+});
 
 /**
  * Pre-paint theme resolution. Runs in the document head before the first paint
@@ -67,7 +77,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
       <head>
         <script nonce={nonce} dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
-      <body className={`${GeistSans.variable} ${GeistMono.variable} obsidian-surface min-h-screen flex flex-col selection:bg-white/20 selection:text-white`}>
+      <body className={`${GeistSans.variable} ${GeistMono.variable} ${displayFont.variable} obsidian-surface min-h-screen flex flex-col selection:bg-white/20 selection:text-white`}>
         <ThemeProvider>
           <Providers>
             <ObsidianShell>{children}</ObsidianShell>
