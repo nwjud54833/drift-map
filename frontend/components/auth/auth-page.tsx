@@ -21,7 +21,7 @@ function TerminalIcon({ className }: { className?: string }) {
   );
 }
 
-export function AuthPage({ mode, errorCode }: { mode: "signin" | "signup"; errorCode?: string | null }) {
+export function AuthPage({ mode, errorCode, callbackUrl }: { callbackUrl?: string; mode: "signin" | "signup"; errorCode?: string | null }) {
   const { data: session, status } = useSession();
   const isSignUp = mode === "signup";
   const title = isSignUp ? "Create your DriftMap account" : "Sign in to DriftMap";
@@ -79,7 +79,7 @@ export function AuthPage({ mode, errorCode }: { mode: "signin" | "signup"; error
             </button>
           </div>
         ) : (
-          <AuthProviderButtons beforeSignIn={() => writeWorkbenchMode(browserPreferenceStorage(), "cloud")} />
+          <AuthProviderButtons callbackUrl={callbackUrl} beforeSignIn={() => writeWorkbenchMode(browserPreferenceStorage(), "cloud")} />
         )}
 
         {/* Divider */}

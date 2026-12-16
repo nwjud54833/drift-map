@@ -17,6 +17,7 @@ const headerStore = vi.hoisted(() => {
 });
 
 const prismaMock = vi.hoisted(() => ({
+  adminRole: {findUnique: async()=>({user:{subscription:{status:"active",suspended:false}}})},
   user: {
     findUnique: vi.fn(),
     create: vi.fn(),

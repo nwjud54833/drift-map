@@ -44,6 +44,7 @@ import { toast, ToastRegion } from "@/components/ui/toast";
 import { WorkbenchInputPane, type WorkbenchInputHandle } from "./workbench-input-pane";
 import { WorkbenchCenter, type WorkbenchCenterHandle } from "./workbench-center";
 import { WorkbenchInspector } from "./workbench-inspector";
+import { WorkbenchUsage } from "@/components/billing/workbench-usage";
 import { WorkbenchToolbar } from "./workbench-toolbar";
 import { WorkbenchDrawer } from "./workbench-drawer";
 import { WorkbenchEmptyState } from "./workbench-empty-state";
@@ -69,7 +70,7 @@ const LIVE_TRAFFIC_INTERVAL_MS = 1350;
  * a three-pane body, the commit timeline scrubber, the Diff Radar, the table and
  * 3D force-graph views, and the deep finding inspector.
  */
-export function WorkbenchPage() {
+export function WorkbenchPage({ billing = true }: { billing?: boolean } = {}) {
   const searchParams = useSearchParams();
   const reviewParam = searchParams.get("review");
   const focusPathParam = useMemo(() => parseFocusPathParam(searchParams.get(FOCUS_PATH_PARAM)), [searchParams]);
@@ -234,7 +235,7 @@ export function WorkbenchPage() {
         const response = await fetch(`/api/v1/workspaces/${encodeURIComponent(active.id)}/baseline/token`, {
           method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ scope: "review" }),
         });
-        if (!response.ok) throw new Error("Sign in and save both workspace snapshots before creating a signed review link.");
+        if (!response.ok) throw new Error((await response.json().catch(()=>null))?.error ?? "Sign in and save both workspace snapshots before creating a signed review link.");
         const issued = await response.json() as { token: string; expiresAt: number };
         url.searchParams.set("review", `c.${active.id}.${issued.token}`);
         setReviewShareExpiry(issued.expiresAt);
@@ -262,7 +263,8 @@ export function WorkbenchPage() {
         fetch(endpoint, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ scope: "promote" }) }),
         fetch(endpoint, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ scope: "badge" }) }),
       ]);
-      if (!readResponse.ok || !promoteResponse.ok || !badgeResponse.ok) throw new Error("Unable to issue CI tokens. Check the workspace baseline and sign-in session.");
+      const failed=[readResponse,promoteResponse,badgeResponse].find(r=>!r.ok);
+      if (failed) throw new Error((await failed.json().catch(()=>null))?.error ?? "Unable to issue CI tokens. Check the workspace baseline and sign-in session.");
       type TokenResponse = {
         token: string;
         expiresAt: number;
@@ -1028,6 +1030,12 @@ export function WorkbenchPage() {
         cloudStatus={sessionStatus === "authenticated" ? (session?.user?.email ?? "signed in") : null}
         onSignIn={() => { window.location.href = "/signin"; }}
       />}
+
+      {billing && !isReadOnlyReview && (
+        <WorkbenchUsage key={session?.user?.id ?? "local"} signedIn={sessionStatus === "authenticated"}
+          revision={mode === "cloud" ? workspaces : null} comparison={mode === "cloud" ? savedDiff : null}
+          waiting={mode === "cloud" && (loading || pendingAction !== null || savedDiffStatus === "loading")} />
+      )}
 
       {isReadOnlyReview && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-sky-400/20 bg-sky-400/[0.04] px-4 py-3 text-xs text-sky-100 sm:px-6" role="status">

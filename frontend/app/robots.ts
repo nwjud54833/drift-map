@@ -4,7 +4,7 @@ export default function robots(): MetadataRoute.Robots {
   return {
     rules: {
       userAgent: "*",
-      allow: ["/", "/workbench", "/privacy", "/terms"],
+      allow: ["/", "/workbench", "/pricing", "/privacy", "/terms"],
       disallow: ["/api/", "/admin"],
     },
     sitemap: "https://driftmap.in/sitemap.xml",

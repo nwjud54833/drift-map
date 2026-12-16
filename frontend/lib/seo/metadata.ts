@@ -43,6 +43,11 @@ export const SEO_METADATA = {
     description: "Compare JSON payloads and OpenAPI 3.0 contracts. DriftMap infers schemas, classifies compatibility changes, and supports browser review and CI.",
     canonical: "/",
   }),
+  pricing: pageMetadata({
+    title: "Plans & Pricing | DriftMap",
+    description: "Compare DriftMap cloud workspaces, API contract comparisons, storage and CI allowances. Request a monthly or annual plan.",
+    canonical: "/pricing",
+  }),
   workbench: pageMetadata({
     title: "API Contract Workbench | DriftMap",
     description: "Compare JSON samples or OpenAPI 3.0 documents, inspect inferred contracts, and review breaking, warning, safe, and informational findings.",
@@ -82,4 +87,4 @@ export const SEO_METADATA = {
     description: "Read the terms for using DriftMap API contract review and team CI services.",
     canonical: "/terms",
   }),
-} satisfies Record<"home" | "workbench" | "onboarding" | "contractAtlas" | "signIn" | "signUp" | "privacy" | "terms", Metadata>;
+} satisfies Record<"home" | "pricing" | "workbench" | "onboarding" | "contractAtlas" | "signIn" | "signUp" | "privacy" | "terms", Metadata>;

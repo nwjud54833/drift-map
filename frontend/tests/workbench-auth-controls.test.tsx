@@ -67,6 +67,8 @@ describe("workbench auth controls", () => {
 
     const html = renderToStaticMarkup(<SiteHeader />);
     expect(html).toContain("alice@example.com");
+    for (const href of ["/pricing","/billing#subscription","/billing#usage","/billing","/billing#credentials","/account"])
+      expect(html).toContain('href="' + href + '"');
     expect(html).toContain("truncate");
     expect(html).toContain(">Sign out</button>");
     expect(html).not.toContain('href="/signin"');

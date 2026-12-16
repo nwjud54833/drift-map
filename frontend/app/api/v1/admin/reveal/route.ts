@@ -1,3 +1,4 @@
+import { adminRead } from "@/lib/saas/admin-read";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/admin/access";
@@ -41,6 +42,8 @@ export async function POST(request: Request) {
     );
   }
 
+  const denied = await adminRead(admin.userId, "email_reveal", parsed.data.id);
+  if (denied) return denied;
   try {
     const { targetType, id } = parsed.data;
     const record =
@@ -49,16 +52,13 @@ export async function POST(request: Request) {
         : await prisma.earlyAccessRequest.findUnique({ where: { id }, select: { email: true } });
 
     if (!record?.email) {
-      return NextResponse.json(
-        { error: "Not found." },
-        { status: 404, headers: { "Cache-Control": "no-store" } },
-      );
+      return NextResponse.json({ error: "Not found." }, { status: 404, headers: { "Cache-Control": "no-store" } });
     }
 
     console.info(
       JSON.stringify({
         event: "admin.email_reveal",
-        adminEmail: admin.email,
+        actorId: admin.userId,
         targetType,
         targetId: id,
         timestamp: new Date().toISOString(),

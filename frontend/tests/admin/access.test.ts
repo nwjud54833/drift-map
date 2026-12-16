@@ -9,10 +9,12 @@ const notFoundMock = vi.hoisted(() =>
 const userFindUniqueMock = vi.hoisted(() => vi.fn());
 const earlyAccessFindUniqueMock = vi.hoisted(() => vi.fn());
 
+vi.mock("@/lib/saas/admin-read",()=>({adminRead:async()=>null}));
 vi.mock("@/auth", () => ({ auth: authMock }));
 vi.mock("next/navigation", () => ({ notFound: notFoundMock }));
 vi.mock("@/lib/db/prisma", () => ({
   prisma: {
+    adminRole: {findUnique: async()=>({user:{subscription:{suspended:false,status:"active"}}})},
     user: { findUnique: userFindUniqueMock },
     earlyAccessRequest: { findUnique: earlyAccessFindUniqueMock },
   },
@@ -123,7 +125,7 @@ describe("admin access control", () => {
     const logged = JSON.parse(String(infoSpy.mock.calls[0]?.[0]));
     expect(logged).toMatchObject({
       event: "admin.email_reveal",
-      adminEmail: "admin@driftmap.in",
+      actorId: "adm-1",
       targetType: "user",
       targetId: "user-99",
     });

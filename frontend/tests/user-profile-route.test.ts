@@ -4,6 +4,17 @@ const authMock = vi.hoisted(() => vi.fn());
 const upsertMock = vi.hoisted(() => vi.fn());
 const userUpdateMock = vi.hoisted(() => vi.fn());
 const transactionMock = vi.hoisted(() => vi.fn());
+// These route units isolate request validation. Real metering runs in integration/saas.test.ts.
+vi.mock("@/lib/saas/meter", async () => {
+  const { prisma } = await import("@/lib/db/prisma");
+  return {
+    metered: async (_id: string, op: string, _options: unknown, work: (tx: unknown) => Promise<Response>) => {
+      return prisma.$transaction(work);
+    },
+    issueGrant: async () => ({id:"unit-grant", issuedAt:new Date()}),
+  };
+});
+
 vi.mock("@/auth", () => ({ auth: authMock }));
 vi.mock("@/lib/db/prisma", () => ({
   prisma: {
@@ -25,7 +36,7 @@ function request(body: unknown, headers: Record<string, string> = {}) {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  transactionMock.mockResolvedValue([]);
+  transactionMock.mockImplementation(async (fn) => fn((await import("@/lib/db/prisma")).prisma));
   upsertMock.mockResolvedValue({ userId: "user-1" });
   userUpdateMock.mockResolvedValue({ id: "user-1" });
 });

@@ -10,8 +10,10 @@ import "./workbench.css";
 import "./landing-v4.css";
 import "./product.css";
 import "./studio.css";
+import "./commercial.css";
 import { Providers } from "./providers";
 import { ThemeProvider } from "@/components/theme/theme-provider";
+import { dashboardEnabled } from "@/lib/saas/rollout";
 import { ObsidianShell } from "@/components/driftmap/obsidian-shell";
 
 // Only pages with visible display headings need the extra font.
@@ -80,7 +82,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
       <body className={`${GeistSans.variable} ${GeistMono.variable} ${displayFont.variable} obsidian-surface min-h-screen flex flex-col selection:bg-white/20 selection:text-white`}>
         <ThemeProvider>
           <Providers>
-            <ObsidianShell>{children}</ObsidianShell>
+            <ObsidianShell billing={dashboardEnabled()}>{children}</ObsidianShell>
           </Providers>
         </ThemeProvider>
       </body>

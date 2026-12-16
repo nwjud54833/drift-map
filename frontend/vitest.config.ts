@@ -15,6 +15,7 @@ export default defineConfig({
   oxc: { jsx: { runtime: "automatic" } },
   test: {
     environment: "node",
+    ...(integration ? { fileParallelism: false, testTimeout: 30000 } : {}),
     setupFiles: ["tests/setup.ts"],
     include: integration ? ["tests/integration/**/*.test.ts"] : ["tests/**/*.test.ts", "tests/**/*.test.tsx"],
     exclude: integration ? [] : ["tests/integration/**"],

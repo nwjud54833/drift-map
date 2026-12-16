@@ -6,6 +6,18 @@ const txMock = vi.hoisted(() => ({
   workspace: { findFirst: vi.fn(), update: vi.fn() },
   contractSnapshot: { create: vi.fn() },
 }));
+// These route units isolate request validation. Real metering runs in integration/saas.test.ts.
+vi.mock("@/lib/saas/meter", async () => {
+  const { prisma } = await import("@/lib/db/prisma");
+  return {
+    metered: async (_id: string, op: string, _options: unknown, work: (tx: unknown) => Promise<Response>) => {
+      if (op === "promote") return prisma.$transaction(work);
+      return work(prisma);
+    },
+    issueGrant: async () => ({id:"unit-grant", issuedAt:new Date()}),
+  };
+});
+
 vi.mock("@/auth", () => ({ auth: authMock }));
 vi.mock("@/lib/db/prisma", () => ({
   prisma: { workspace: { findFirst: workspaceFindFirstMock }, $transaction: vi.fn((callback) => callback(txMock)) },

@@ -12,6 +12,7 @@ export const metadata: Metadata = {
 
 const ADMIN_NAV_ITEMS = [
   { href: "/admin", label: "Overview" },
+  { href: "/admin/commerce", label: "Subscriptions" },
   { href: "/admin/users", label: "Users" },
   { href: "/admin/workspaces", label: "Workspaces" },
   { href: "/admin/early-access", label: "Early access" },
@@ -34,7 +35,7 @@ export default async function AdminLayout({
                 DriftMap Admin
               </div>
               <div className="font-mono text-[11px] text-[#9496A1] truncate">
-                Read-only · {maskEmail(admin.email)}
+                Admin · {maskEmail(admin.email)}
               </div>
             </div>
 

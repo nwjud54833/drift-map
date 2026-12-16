@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
+import { dashboardEnabled } from "@/lib/saas/rollout";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/db/prisma";
 import { SEO_METADATA } from "@/lib/seo/metadata";
@@ -21,7 +22,7 @@ export default async function WorkbenchRoute() {
     // `WorkbenchPage` reads `?view=graph` through `useSearchParams`, which needs a
     // Suspense boundary so the shell can stream before the query resolves.
     <Suspense fallback={<WorkbenchLoading />}>
-      <WorkbenchPage />
+      <WorkbenchPage billing={dashboardEnabled()} />
     </Suspense>
   );
 }

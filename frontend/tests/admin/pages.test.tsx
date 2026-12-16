@@ -8,6 +8,7 @@ const notFoundMock = vi.hoisted(() =>
   }),
 );
 const prismaMock = vi.hoisted(() => ({
+  adminRole: {findUnique: async()=>({user:{subscription:{status:"active",suspended:false}}})},
   user: { count: vi.fn(), findMany: vi.fn() },
   workspace: { count: vi.fn(), findMany: vi.fn() },
   contractSnapshot: { count: vi.fn() },

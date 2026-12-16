@@ -3,6 +3,19 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const upsertMock = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/db/prisma", () => ({ prisma: { earlyAccessRequest: { upsert: upsertMock } } }));
 
+vi.mock("@/lib/saas/ledger", async () => {
+  const { Denied } = await import("@/lib/saas/policy");
+  const counts = new Map<string, number>();
+  return {
+    ipKey: (request: Request) => request.headers.get("x-real-ip"),
+    publicLimit: async (key: string, max: number) => {
+      const n = (counts.get(key) ?? 0) + 1;
+      counts.set(key, n);
+      if (n > max) throw new Denied("Too many requests.", 429, "rate", 60);
+    },
+  };
+});
+
 import { POST } from "@/app/api/early-access/route";
 
 function request(body: unknown, ip: string) {
