@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { prisma } from "@/lib/db/prisma";
+import { metered } from "@/lib/saas/meter";
 import { apiError, isUuid } from "@/lib/server/api";
 import { verifyBaselineToken } from "@/lib/server/baseline-token";
 import { contractPathCount } from "@/lib/server/baseline-audit";
@@ -24,7 +24,11 @@ function svgBadge(pathCount: number) {
 function unauthorized() {
   return new NextResponse("A valid workspace badge token is required.", {
     status: 401,
-    headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" },
+    headers: {
+      "Content-Type": "text/plain; charset=utf-8",
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+    },
   });
 }
 
@@ -42,26 +46,29 @@ export async function GET(request: Request, context: Context) {
     token = new URL(request.url).searchParams.get("token");
   }
   if (!token) return unauthorized();
-  const claims = verifyBaselineToken(token, workspaceId, "badge") ?? verifyBaselineToken(token, workspaceId, "read");
+  const claims =
+    verifyBaselineToken(token, workspaceId, "badge") ?? verifyBaselineToken(token, workspaceId, "read");
   if (!claims) return unauthorized();
 
-  try {
-    const workspace = await prisma.workspace.findFirst({
-      where: { id: workspaceId, userId: claims.userId },
-      select: { id: true, baselineSnapshot: { select: { id: true, contract: true } } },
-    });
-    if (!workspace?.baselineSnapshot) return apiError("Workspace baseline not found.", 404);
-    return new NextResponse(svgBadge(contractPathCount(workspace.baselineSnapshot.contract)), {
-      status: 200,
-      headers: {
-        "Content-Type": "image/svg+xml; charset=utf-8",
-        "Cache-Control": "private, no-store",
-        "Referrer-Policy": "no-referrer",
-        "X-Content-Type-Options": "nosniff",
-        Vary: "Authorization",
-      },
-    });
-  } catch {
-    return apiError("Unable to load the workspace badge.", 503);
-  }
+  return metered(claims.userId, "badge", { workspaceId, credential: claims, feature: "ci" }, async (tx) => {
+    try {
+      const workspace = await tx.workspace.findFirst({
+        where: { id: workspaceId, userId: claims.userId },
+        select: { id: true, baselineSnapshot: { select: { id: true, contract: true } } },
+      });
+      if (!workspace?.baselineSnapshot) return apiError("Workspace baseline not found.", 404);
+      return new NextResponse(svgBadge(contractPathCount(workspace.baselineSnapshot.contract)), {
+        status: 200,
+        headers: {
+          "Content-Type": "image/svg+xml; charset=utf-8",
+          "Cache-Control": "private, no-store",
+          "Referrer-Policy": "no-referrer",
+          "X-Content-Type-Options": "nosniff",
+          Vary: "Authorization",
+        },
+      });
+    } catch {
+      return apiError("Unable to load the workspace badge.", 503);
+    }
+  });
 }

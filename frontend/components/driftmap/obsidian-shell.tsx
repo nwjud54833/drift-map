@@ -4,10 +4,10 @@ import { SiteHeader } from "./site-header";
 import { CommandPalette } from "./command-palette";
 import { SpatialModals } from "./spatial-modals";
 
-export function ObsidianShell({ children }: { children: React.ReactNode }) {
+export function ObsidianShell({ children, billing }: { children: React.ReactNode; billing?: boolean }) {
   return (
     <>
-      <SiteHeader />
+      <SiteHeader billing={billing} />
       {children}
       <CommandPalette />
       <SpatialModals />

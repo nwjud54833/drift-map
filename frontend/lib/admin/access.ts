@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { NextResponse } from "next/server";
+import { prisma } from "@/lib/db/prisma";
 import { auth } from "@/auth";
 import { normalizeEmail } from "@/lib/auth/email";
 
@@ -42,9 +43,7 @@ export function isAdminEmail(email: string | null | undefined): boolean {
  */
 export async function requireAdmin(): Promise<AdminPrincipal>;
 export async function requireAdmin(options: { api: true }): Promise<AdminApiAuthResult>;
-export async function requireAdmin(
-  options?: { api?: boolean },
-): Promise<AdminPrincipal | AdminApiAuthResult> {
+export async function requireAdmin(options?: { api?: boolean }): Promise<AdminPrincipal | AdminApiAuthResult> {
   const session = await auth();
   const email = normalizeEmail(session?.user?.email);
 
@@ -62,6 +61,16 @@ export async function requireAdmin(
   }
 
   const userId = session.user.id ?? null;
+  if (!options?.api) {
+    const row = userId
+      ? await prisma.adminRole.findUnique({
+          where: { userId },
+          select: { user: { select: { subscription: { select: { status: true, suspended: true } } } } },
+        })
+      : null;
+    const subscription = row?.user.subscription;
+    if (!subscription || subscription.suspended || subscription.status === "suspended") notFound();
+  }
 
   if (options?.api) {
     return { ok: true, email, userId };

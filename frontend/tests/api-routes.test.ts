@@ -8,6 +8,17 @@ const updateManyMock = vi.hoisted(() => vi.fn());
 const deleteManyMock = vi.hoisted(() => vi.fn());
 const diffFindManyMock = vi.hoisted(() => vi.fn());
 const diffFindFirstMock = vi.hoisted(() => vi.fn());
+// These route units isolate request validation. Real metering runs in integration/saas.test.ts.
+vi.mock("@/lib/saas/meter", async () => {
+  const { prisma } = await import("@/lib/db/prisma");
+  return {
+    metered: async (_id: string, op: string, _options: unknown, work: (tx: unknown) => Promise<Response>) => {
+      return work(prisma);
+    },
+    issueGrant: async () => ({id:"unit-grant", issuedAt:new Date()}),
+  };
+});
+
 vi.mock("@/auth", () => ({ auth: authMock }));
 vi.mock("@/lib/db/prisma", () => ({
   prisma: {
@@ -27,14 +38,14 @@ beforeEach(() => { vi.clearAllMocks(); });
 describe("authenticated resource boundaries", () => {
   it("rejects unauthenticated workspace access", async () => {
     authMock.mockResolvedValue(null);
-    const response = await getWorkspaces();
+    const response = await getWorkspaces(new Request("http://localhost/api/v1/workspaces"));
     expect(response.status).toBe(401);
     expect(findManyMock).not.toHaveBeenCalled();
   });
 
   it("returns JSON when session lookup fails", async () => {
     authMock.mockRejectedValue(new Error("session store unavailable"));
-    const response = await getWorkspaces();
+    const response = await getWorkspaces(new Request("http://localhost/api/v1/workspaces"));
     expect(response.status).toBe(500);
     expect(await response.json()).toEqual({ error: "Unable to verify your session." });
     expect(findManyMock).not.toHaveBeenCalled();

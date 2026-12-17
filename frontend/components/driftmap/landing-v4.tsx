@@ -78,7 +78,7 @@ export function PricingSection({ onOpenWorkbench }: { onOpenWorkbench: () => voi
         <button className="btn bp" disabled={submitting}>{submitting ? "Sending…" : "Request Early Access"}</button>
       </form>}
       {message && <p role="status" data-level={submitted ? "safe" : "warning"}>{message}</p>}
-      <small>This page does not list a price.</small>
+      <Link href="/pricing" className="nl">Compare plans and pricing →</Link>
       <Link href="/signin" className="nl">Sign in for Cloud Workspace Sync</Link>
     </div>
   </section>;

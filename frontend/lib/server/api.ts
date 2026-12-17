@@ -78,6 +78,15 @@ export async function requireAuthenticatedMutation(
 }
 
 export async function readJsonBody(request: Request, maxBytes = MAX_API_BODY_BYTES): Promise<unknown> {
+  const raw = await readBoundedText(request, maxBytes);
+  try {
+    return JSON.parse(raw) as unknown;
+  } catch {
+    throw new SyntaxError("Request body must be valid JSON.");
+  }
+}
+
+export async function readBoundedText(request: Request, maxBytes:number) {
   const rawContentLength = request.headers.get("content-length");
   const contentLength = rawContentLength === null ? null : Number(rawContentLength);
   if (contentLength !== null && (!Number.isSafeInteger(contentLength) || contentLength < 0)) {
@@ -112,10 +121,5 @@ export async function readJsonBody(request: Request, maxBytes = MAX_API_BODY_BYT
     bytes.set(chunk, offset);
     offset += chunk.byteLength;
   }
-  const raw = new TextDecoder().decode(bytes);
-  try {
-    return JSON.parse(raw) as unknown;
-  } catch {
-    throw new SyntaxError("Request body must be valid JSON.");
-  }
+  return new TextDecoder("utf-8",{fatal:true}).decode(bytes);
 }

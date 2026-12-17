@@ -54,41 +54,52 @@ enum ChangeSeverity {
 }
 
 model User {
-  id              String          @id @default(cuid())
+  id              String                @id @default(cuid())
   name            String?
-  email           String?         @unique
+  email           String?               @unique
   emailVerified   DateTime?
   image           String?
-  surveyCompleted Boolean         @default(false)
+  surveyCompleted Boolean               @default(false)
   profile         UserProfile?
   accounts        Account[]
   sessions        Session[]
   workspaces      Workspace[]
+  subscription    Subscription?
+  overrides       CustomerOverride?
+  billing         BillingCustomer?
+  periods         UsagePeriod[]
+  grants          AccessGrant[]
+  events          UsageEvent[]
+  history         SubscriptionHistory[]
+  role            AdminRole?
+  audits          AdminAudit[]
+  payments        PaymentEvent[]
+  checkouts       Checkout[]
 }
 
 model UserProfile {
-  userId          String   @id
-  companySize     String   @db.VarChar(24)
-  primaryApiType  String   @db.VarChar(24)
-  cicdTool        String   @db.VarChar(32)
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  userId         String   @id
+  companySize    String   @db.VarChar(24)
+  primaryApiType String   @db.VarChar(24)
+  cicdTool       String   @db.VarChar(32)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model Account {
-  userId             String
-  type               String
-  provider           String
-  providerAccountId  String
-  refresh_token      String? @db.Text
-  access_token       String? @db.Text
-  expires_at         Int?
-  token_type         String?
-  scope              String?
-  id_token           String? @db.Text
-  session_state      String?
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -114,44 +125,46 @@ model VerificationToken {
 }
 
 model Workspace {
-  id                   String             @id @default(uuid()) @db.Uuid
-  userId               String
-  name                 String
-  direction            ContractDirection
-  baselineSnapshotId   String?            @db.Uuid
-  candidateSnapshotId  String?            @db.Uuid
-  createdAt            DateTime           @default(now())
-  updatedAt            DateTime           @updatedAt
+  id                  String            @id @default(uuid()) @db.Uuid
+  userId              String
+  name                String
+  direction           ContractDirection
+  baselineSnapshotId  String?           @db.Uuid
+  candidateSnapshotId String?           @db.Uuid
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
 
-  snapshots            ContractSnapshot[] @relation("WorkspaceSnapshots")
-  baselineSnapshot     ContractSnapshot?  @relation("WorkspaceBaseline", fields: [baselineSnapshotId], references: [id])
-  candidateSnapshot    ContractSnapshot?  @relation("WorkspaceCandidate", fields: [candidateSnapshotId], references: [id])
-  baselineSnapshotWorkspace ContractSnapshot? @relation("WorkspaceBaselineIntegrity", fields: [id, baselineSnapshotId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
-  candidateSnapshotWorkspace ContractSnapshot? @relation("WorkspaceCandidateIntegrity", fields: [id, candidateSnapshotId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
-  diffs                ContractDiff[]
-  user                 User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  snapshots                  ContractSnapshot[] @relation("WorkspaceSnapshots")
+  baselineSnapshot           ContractSnapshot?  @relation("WorkspaceBaseline", fields: [baselineSnapshotId], references: [id])
+  candidateSnapshot          ContractSnapshot?  @relation("WorkspaceCandidate", fields: [candidateSnapshotId], references: [id])
+  baselineSnapshotWorkspace  ContractSnapshot?  @relation("WorkspaceBaselineIntegrity", fields: [id, baselineSnapshotId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  candidateSnapshotWorkspace ContractSnapshot?  @relation("WorkspaceCandidateIntegrity", fields: [id, candidateSnapshotId], references: [workspaceId, id], onDelete: NoAction, onUpdate: NoAction)
+  diffs                      ContractDiff[]
+  grants                     AccessGrant[]
+  storage                    StorageEntry[]
+  user                       User               @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, updatedAt])
   @@index([createdAt])
 }
 
 model ContractSnapshot {
-  id                 String             @id @default(uuid()) @db.Uuid
-  workspaceId        String             @db.Uuid
-  versionLabel       String
-  notes              String             @default("")
-  sourceFileName     String?
-  contract           Json
-  createdAt          DateTime           @default(now())
+  id             String   @id @default(uuid()) @db.Uuid
+  workspaceId    String   @db.Uuid
+  versionLabel   String
+  notes          String   @default("")
+  sourceFileName String?
+  contract       Json
+  createdAt      DateTime @default(now())
 
-  workspace           Workspace          @relation("WorkspaceSnapshots", fields: [workspaceId], references: [id], onDelete: Cascade)
-  baselineFor         Workspace[]        @relation("WorkspaceBaseline")
-  candidateFor        Workspace[]        @relation("WorkspaceCandidate")
-  baselineWorkspaceIntegrityFor Workspace[] @relation("WorkspaceBaselineIntegrity")
-  candidateWorkspaceIntegrityFor Workspace[] @relation("WorkspaceCandidateIntegrity")
-  samples             PayloadSample[]
-  baselineDiffs       ContractDiff[]     @relation("DiffBaseline")
-  candidateDiffs      ContractDiff[]     @relation("DiffCandidate")
+  workspace                      Workspace       @relation("WorkspaceSnapshots", fields: [workspaceId], references: [id], onDelete: Cascade)
+  baselineFor                    Workspace[]     @relation("WorkspaceBaseline")
+  candidateFor                   Workspace[]     @relation("WorkspaceCandidate")
+  baselineWorkspaceIntegrityFor  Workspace[]     @relation("WorkspaceBaselineIntegrity")
+  candidateWorkspaceIntegrityFor Workspace[]     @relation("WorkspaceCandidateIntegrity")
+  samples                        PayloadSample[]
+  baselineDiffs                  ContractDiff[]  @relation("DiffBaseline")
+  candidateDiffs                 ContractDiff[]  @relation("DiffCandidate")
 
   @@unique([workspaceId, id])
   @@index([workspaceId, createdAt])
@@ -159,48 +172,48 @@ model ContractSnapshot {
 }
 
 model PayloadSample {
-  id          String          @id @default(uuid()) @db.Uuid
-  snapshotId  String          @db.Uuid
-  label       String
-  source      SnapshotSource
-  capturedAt  DateTime
-  value       Json
+  id         String         @id @default(uuid()) @db.Uuid
+  snapshotId String         @db.Uuid
+  label      String
+  source     SnapshotSource
+  capturedAt DateTime
+  value      Json
 
-  snapshot    ContractSnapshot @relation(fields: [snapshotId], references: [id], onDelete: Cascade)
+  snapshot ContractSnapshot @relation(fields: [snapshotId], references: [id], onDelete: Cascade)
 
   @@index([snapshotId, capturedAt])
 }
 
 model ContractDiff {
-  id                   String             @id @default(uuid()) @db.Uuid
-  workspaceId          String             @db.Uuid
-  baselineSnapshotId   String             @db.Uuid
-  candidateSnapshotId  String             @db.Uuid
-  direction            ContractDirection
-  summary              Json
-  generatedAt          DateTime           @default(now())
+  id                  String            @id @default(uuid()) @db.Uuid
+  workspaceId         String            @db.Uuid
+  baselineSnapshotId  String            @db.Uuid
+  candidateSnapshotId String            @db.Uuid
+  direction           ContractDirection
+  summary             Json
+  generatedAt         DateTime          @default(now())
 
-  workspace             Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  baselineSnapshot      ContractSnapshot   @relation("DiffBaseline", fields: [workspaceId, baselineSnapshotId], references: [workspaceId, id], onDelete: Cascade)
-  candidateSnapshot     ContractSnapshot   @relation("DiffCandidate", fields: [workspaceId, candidateSnapshotId], references: [workspaceId, id], onDelete: Cascade)
-  changes               ContractChange[]
+  workspace         Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  baselineSnapshot  ContractSnapshot @relation("DiffBaseline", fields: [workspaceId, baselineSnapshotId], references: [workspaceId, id], onDelete: Cascade)
+  candidateSnapshot ContractSnapshot @relation("DiffCandidate", fields: [workspaceId, candidateSnapshotId], references: [workspaceId, id], onDelete: Cascade)
+  changes           ContractChange[]
 
   @@unique([baselineSnapshotId, candidateSnapshotId, direction])
   @@index([workspaceId, generatedAt])
 }
 
 model ContractChange {
-  id           String          @id
-  diffId       String          @db.Uuid
-  pointer      String
-  kind         ChangeKind
-  severity     ChangeSeverity
-  title        String
-  explanation  String
-  beforeNode   Json?
-  afterNode    Json?
+  id          String         @id
+  diffId      String         @db.Uuid
+  pointer     String
+  kind        ChangeKind
+  severity    ChangeSeverity
+  title       String
+  explanation String
+  beforeNode  Json?
+  afterNode   Json?
 
-  diff         ContractDiff     @relation(fields: [diffId], references: [id], onDelete: Cascade)
+  diff ContractDiff @relation(fields: [diffId], references: [id], onDelete: Cascade)
 
   @@index([diffId, severity])
   @@index([pointer])
@@ -214,4 +227,208 @@ model EarlyAccessRequest {
   createdAt       DateTime @default(now())
 
   @@index([createdAt])
+}
+
+model Plan {
+  id            String         @id
+  name          String
+  durationDays  Int?
+  currency      String         @default("INR") @db.VarChar(3)
+  monthlyPaise  Int
+  annualPaise   Int
+  available     Boolean        @default(true)
+  selfServe     Boolean        @default(false)
+  limits        Json
+  features      Json
+  updatedAt     DateTime       @default(now()) @updatedAt @db.Timestamptz(3)
+  subscriptions Subscription[]
+  checkouts     Checkout[]
+}
+
+enum SubscriptionState {
+  active
+  trialing
+  past_due
+  canceled
+  expired
+  suspended
+}
+
+enum BillingCycle {
+  monthly
+  annual
+}
+
+model Subscription {
+  userId        String            @id
+  user          User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  planId        String            @default("free")
+  plan          Plan              @relation(fields: [planId], references: [id])
+  status        SubscriptionState @default(active)
+  cycle         BillingCycle      @default(monthly)
+  complimentary Boolean           @default(false)
+  suspended     Boolean           @default(false)
+  startedAt     DateTime          @default(now()) @db.Timestamptz(3)
+  endsAt        DateTime?         @db.Timestamptz(3)
+  graceUntil    DateTime?         @db.Timestamptz(3)
+  cancelAtEnd   Boolean           @default(false)
+  providerRef   String?           @unique
+  updatedAt     DateTime          @default(now()) @updatedAt @db.Timestamptz(3)
+
+  @@index([planId, status])
+}
+
+model CustomerOverride {
+  userId    String    @id
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  limits    Json
+  features  Json
+  expiresAt DateTime? @db.Timestamptz(3)
+}
+
+model SubscriptionHistory {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  action    String
+  details   Json
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([userId, createdAt])
+}
+
+model UsagePeriod {
+  id       String         @id @default(uuid())
+  userId   String
+  user     User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  start    DateTime       @db.Timestamptz(3)
+  end      DateTime       @db.Timestamptz(3)
+  counters UsageCounter[]
+
+  @@unique([userId, start])
+}
+
+model UsageCounter {
+  periodId String
+  period   UsagePeriod @relation(fields: [periodId], references: [id], onDelete: Cascade)
+  resource String
+  used     BigInt      @default(0)
+
+  @@id([periodId, resource])
+}
+
+model UsageEvent {
+  id          String   @id @default(uuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  operation   String
+  outcome     String
+  resource    String?
+  quantity    BigInt   @default(1)
+  requestHash String?
+  reference   String?
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([userId, operation, requestHash])
+  @@index([userId, createdAt])
+  @@index([outcome, createdAt])
+  @@index([userId, resource, outcome, createdAt])
+}
+
+model RateBucket {
+  key       String   @id
+  hits      Int
+  expiresAt DateTime @db.Timestamptz(3)
+
+  @@index([expiresAt])
+}
+
+model AccessGrant {
+  id          String    @id @default(uuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspaceId String    @db.Uuid
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  kind        String
+  binding     String
+  issuedAt    DateTime  @default(now()) @db.Timestamptz(3)
+  expiresAt   DateTime  @db.Timestamptz(3)
+  revokedAt   DateTime? @db.Timestamptz(3)
+
+  @@index([userId, kind, expiresAt])
+  @@index([workspaceId, binding])
+}
+
+model StorageEntry {
+  workspaceId String    @db.Uuid
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  source      String
+  ref         String
+  bytes       BigInt
+
+  @@id([source, ref])
+  @@index([workspaceId])
+}
+
+enum StaffRole {
+  owner
+  billing
+  analyst
+}
+
+model AdminRole {
+  userId String    @id
+  user   User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role   StaffRole
+}
+
+model AdminAudit {
+  id        String   @id @default(uuid())
+  actorId   String?
+  actor     User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  action    String
+  target    String
+  details   Json
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([actorId, createdAt])
+  @@index([target, createdAt])
+}
+
+model BillingCustomer {
+  userId     String @id
+  user       User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider   String
+  externalId String @unique
+}
+
+model Checkout {
+  id              String       @id @default(uuid())
+  userId          String
+  user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  planId          String
+  plan            Plan         @relation(fields: [planId], references: [id])
+  cycle           BillingCycle
+  paise           Int
+  sessionRef      String?      @unique
+  subscriptionRef String?      @unique
+  expiresAt       DateTime     @db.Timestamptz(3)
+  createdAt       DateTime     @default(now()) @db.Timestamptz(3)
+
+  @@index([userId, createdAt])
+}
+
+model PaymentEvent {
+  id          String   @id
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  eventType   String
+  reference   String
+  invoice     String?
+  amountPaise BigInt?
+  occurredAt  DateTime @db.Timestamptz(3)
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([userId, occurredAt])
+  @@index([eventType, occurredAt])
 }

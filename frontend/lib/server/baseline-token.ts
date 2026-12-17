@@ -6,6 +6,7 @@ const TOKEN_LIFETIME_SECONDS = 90 * 24 * 60 * 60;
 export type BaselineTokenScope = "read" | "promote" | "badge" | "review";
 
 export interface BaselineTokenClaims {
+  grantId?: string;
   userId: string;
   workspaceId: string;
   expiresAt: number;
@@ -34,6 +35,7 @@ export function createBaselineToken(
   now = Date.now(),
   secretValue = process.env.AUTH_SECRET,
   reviewSnapshots?: ReviewSnapshotIds,
+  grantId?: string,
 ): { token: string; expiresAt: number } | null {
   const secret = signingSecret(secretValue);
   if (!secret || !userId || !workspaceId) return null;
@@ -45,6 +47,7 @@ export function createBaselineToken(
   const expiresAt = issuedAt + TOKEN_LIFETIME_SECONDS;
   const payload = Buffer.from(JSON.stringify({
     aud: TOKEN_AUDIENCE,
+    ...(grantId ? { gid: grantId } : {}),
     scope,
     sub: userId,
     wid: workspaceId,
@@ -88,6 +91,7 @@ export function verifyBaselineToken(
       || (claims.exp as number) - (claims.iat as number) > TOKEN_LIFETIME_SECONDS) return null;
     if (scope === "review" && (typeof claims.bid !== "string" || typeof claims.cid !== "string")) return null;
     return {
+      ...(typeof claims.gid === "string" ? { grantId: claims.gid } : {}),
       userId: claims.sub, workspaceId: expectedWorkspaceId, expiresAt: claims.exp as number, scope,
       ...(scope === "review" ? { baselineSnapshotId: claims.bid as string, candidateSnapshotId: claims.cid as string } : {}),
     };

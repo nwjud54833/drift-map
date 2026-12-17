@@ -17,15 +17,17 @@ async function main() {
   const prisma = new PrismaClient({ adapter: createPostgresAdapter(testUrl) });
   const adapter = PrismaAdapter(prisma);
   const id = randomUUID();
-  const userId = `verify-${id}`;
+  let createdId: string | undefined;
   const sessionToken = `verify-${id}`;
   const email = `verify-${id}@example.invalid`;
   const payload = "x".repeat(1024 * 1024);
 
   try {
     const user = await adapter.createUser!({
-      id: userId, email, name: "DriftMap DB verification", emailVerified: null, image: null,
+      id: `verify-${id}`, email, name: "DriftMap DB verification", emailVerified: null, image: null,
     });
+    // The Auth.js Prisma adapter discards the supplied ID and uses the database result.
+    createdId = user.id;
     const session = await adapter.createSession!({
       userId: user.id, sessionToken, expires: new Date(Date.now() + 60_000),
     });
@@ -34,7 +36,7 @@ async function main() {
     }
 
     const workspace = await prisma.workspace.create({
-      data: { userId, name: "Initial verification workspace", direction: "response" },
+      data: { userId: user.id, name: "Initial verification workspace", direction: "response" },
     });
     const snapshot = await prisma.contractSnapshot.create({
       data: {
@@ -58,12 +60,15 @@ async function main() {
 
     process.stdout.write("Database auth/workspace verification passed (user, session, 1 MiB JSON snapshot, update, query).\n");
   } finally {
-    await prisma.user.deleteMany({ where: { id: userId } });
-    await prisma.$disconnect();
+    try {
+      if (createdId) await prisma.user.deleteMany({ where: { id: createdId, email } });
+    } finally {
+      await prisma.$disconnect();
+    }
   }
 }
 
-main().catch((error: unknown) => {
-  process.stderr.write(`${error instanceof Error ? error.message : "Database verification failed."}\n`);
+main().catch(() => {
+  process.stderr.write("Database auth/workspace verification failed.\n");
   process.exitCode = 1;
 });

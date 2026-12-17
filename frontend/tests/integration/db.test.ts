@@ -163,7 +163,7 @@ if (!process.env.RUN_DB_TESTS) {
       expect(createdResponse.status).toBe(201);
       const created = (await createdResponse.json() as { workspace: { id: string; name: string } }).workspace;
 
-      const listedResponse = await getWorkspaces();
+      const listedResponse = await getWorkspaces(new Request("http://localhost/api/v1/workspaces"));
       const listed = (await listedResponse.json() as { workspaces: Array<{ id: string }> }).workspaces;
       expect(listed.some((workspace) => workspace.id === created.id)).toBe(true);
 
@@ -471,6 +471,7 @@ if (!process.env.RUN_DB_TESTS) {
         workspaceId: workspace.id, baselineSnapshotId: baseline.id, candidateSnapshotId: candidate.id,
       }));
       expect(retried.status).toBe(200);
+      expect((await prisma.usageCounter.findFirstOrThrow({ where: { period: { userId: user.id }, resource: "comparisons" } })).used).toBe(1n);
       expect(((await retried.json()) as { diff: { id: string } }).diff.id).toBe(persisted.id);
       expect(await prisma.contractDiff.count({ where: { baselineSnapshotId: baseline.id, candidateSnapshotId: candidate.id, direction: "response" } })).toBe(1);
 
@@ -540,7 +541,7 @@ if (!process.env.RUN_DB_TESTS) {
         },
       });
 
-      currentUserId.value = "someone-else";
+      currentUserId.value = (await testUser("other-customer@example.test")).id;
       const foreign = await getDiffs(new Request(
         `http://localhost/api/v1/diffs?workspaceId=${workspace.id}&baselineSnapshotId=${baseline.id}&candidateSnapshotId=${candidate.id}`,
       ));

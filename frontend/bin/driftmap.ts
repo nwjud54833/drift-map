@@ -412,6 +412,7 @@ export async function loadHostedBaseline(
     return { error: "Unable to reach the hosted baseline endpoint." };
   }
   if (!response.ok) {
+    if (response.status === 429) return { error: "Hosted CI rate or usage limit reached (HTTP 429). Check Usage & billing before retrying." };
     return { error: response.status === 401
       ? "Hosted baseline access was denied. Set DRIFTMAP_BASELINE_TOKEN to a valid workspace read token."
       : `Hosted baseline request failed with HTTP ${response.status}.` };
@@ -909,6 +910,7 @@ export async function promoteCandidate(
   } catch {
     return { exitCode: 2, output: errorBlock("Unable to reach the workspace promotion endpoint.") };
   }
+  if (response.status === 429) return { exitCode: 2, output: errorBlock("Hosted CI quota or workspace limit reached (HTTP 429). Baseline was not promoted.") };
   if (!response.ok) return { exitCode: 2, output: errorBlock(response.status === 401 ? "Workspace promotion was denied. Check DRIFTMAP_PROMOTE_TOKEN." : `Workspace promotion failed with HTTP ${response.status}.`) };
   await dispatchDriftWebhook(webhookUrl, {
     event: "baseline-promoted", ...comparison.summary,

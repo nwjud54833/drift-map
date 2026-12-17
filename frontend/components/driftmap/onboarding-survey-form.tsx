@@ -5,11 +5,16 @@ import { useRouter } from "next/navigation";
 
 const fieldClass = "mt-2 w-full rounded-md border border-white/10 bg-[#111111] px-4 py-3 text-sm text-[#f5f5f5] outline-none transition focus:border-[#c0c0c0] focus:ring-2 focus:ring-[#c0c0c0]/20";
 
-export function OnboardingSurveyForm() {
+type AccountSettings = {
+  identity: string;
+  profile: { companySize: string; primaryApiType: string; cicdTool: string } | null;
+};
+
+export function OnboardingSurveyForm({ settings }: { settings?: AccountSettings } = {}) {
   const router = useRouter();
-  const [companySize, setCompanySize] = useState("");
-  const [primaryApiType, setPrimaryApiType] = useState("");
-  const [cicdTool, setCicdTool] = useState("");
+  const [companySize, setCompanySize] = useState(settings?.profile?.companySize ?? "");
+  const [primaryApiType, setPrimaryApiType] = useState(settings?.profile?.primaryApiType ?? "");
+  const [cicdTool, setCicdTool] = useState(settings?.profile?.cicdTool ?? "");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -17,6 +22,7 @@ export function OnboardingSurveyForm() {
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
+    setSaved(false);
     setSaving(true);
     try {
       const response = await fetch("/api/v1/user/profile", {
@@ -29,7 +35,7 @@ export function OnboardingSurveyForm() {
         throw new Error(body?.error || "Your answers could not be saved. Please try again.");
       }
       setSaved(true);
-      router.replace("/workbench");
+      if (!settings) router.replace("/workbench");
       router.refresh();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Your answers could not be saved. Please try again.");
@@ -41,11 +47,11 @@ export function OnboardingSurveyForm() {
   return (
     <main className="relative min-h-screen overflow-hidden bg-[#050505] px-5 py-16 text-[#f5f5f5] sm:px-8">
       <section className="relative mx-auto max-w-xl rounded-xl border border-white/10 bg-[#141414]/90 p-7 shadow-2xl shadow-black/30 sm:p-10">
-        <p className="font-mono text-xs uppercase tracking-[0.22em] text-[#c0c0c0]">DriftMap · quick setup</p>
-        <h1 className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl">Make your contract reviews fit your team.</h1>
-        <p className="mt-3 text-sm leading-6 text-[#a6a5b1]">Three quick answers help us tailor onboarding. Your responses are used as aggregated product research and can be updated later.</p>
+        <p className="font-mono text-xs uppercase tracking-[0.22em] text-[#c0c0c0]">{settings ? "DriftMap · Profile" : "DriftMap · quick setup"}</p>
+        <h1 className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl">{settings ? "Account settings" : "Make your contract reviews fit your team."}</h1>
+        <p className="mt-3 text-sm leading-6 text-[#a6a5b1]">{settings ? settings.identity + " · Update your profile for aggregated product research." : "Three quick answers help us tailor onboarding. Your responses are used as aggregated product research and can be updated later."}</p>
 
-        <form className="mt-8 space-y-6" onSubmit={submit}>
+        <form className="mt-8 space-y-6" onSubmit={submit} onChange={() => setSaved(false)}>
           <label className="block text-sm font-medium" htmlFor="company-size">
             Company size
             <select className={fieldClass} id="company-size" required value={companySize} onChange={(event) => setCompanySize(event.target.value)}>
@@ -83,9 +89,9 @@ export function OnboardingSurveyForm() {
           </label>
 
           {error && <p className="rounded-md border border-red-400/20 bg-red-400/5 p-3 text-sm text-red-200" role="alert">{error}</p>}
-          {saved && <p className="text-sm text-emerald-300" role="status">Saved. Opening your Workbench…</p>}
+          {saved && <p className="text-sm text-emerald-300" role="status">{settings ? "Profile saved." : "Saved. Opening your Workbench…"}</p>}
           <button className="w-full rounded-md btn-geist-primary px-5 py-3.5 text-sm font-semibold text-[#171321] transition  disabled:cursor-wait disabled:opacity-60" disabled={saving} type="submit">
-            {saving ? "Saving…" : "Continue to Workbench"}
+            {saving ? "Saving…" : settings ? "Save changes" : "Continue to Workbench"}
           </button>
         </form>
       </section>

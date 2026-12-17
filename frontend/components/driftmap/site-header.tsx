@@ -75,7 +75,7 @@ const sections = [
   ["capabilities", "CLI & GitHub Actions"], ["team", "Team CI Cloud"], ["limits", "Limitations"], ["faq", "FAQ"],
 ] as const;
 
-export function SiteHeader() {
+export function SiteHeader({ billing = true }: { billing?: boolean } = {}) {
   const pathname = usePathname();
   const { data: session, status } = useSession();
   const [signingOut, setSigningOut] = useState(false);
@@ -90,6 +90,7 @@ export function SiteHeader() {
       <nav className="dm-switch" aria-label="Application">
         <Link href="/" aria-current={pathname === "/" ? "page" : undefined}><PanelsTopLeft aria-hidden size={14} />Home</Link>
         <Link href="/workbench" aria-current={pathname === "/workbench" ? "page" : undefined}><Terminal aria-hidden size={14} /><span>Workbench</span></Link>
+        <Link href="/pricing" aria-current={pathname === "/pricing" ? "page" : undefined}>Pricing</Link>
       </nav>
       <div className="dm-nav-tools">
         <button type="button" className="dm-command" onClick={openCommand} aria-label="Open command palette" aria-keyshortcuts="Control+K Meta+K">
@@ -97,6 +98,7 @@ export function SiteHeader() {
         </button>
         <ControlDisclosure label="More">
           {sections.map(([id, label]) => <Link key={id} href={"/#" + id}>{label}</Link>)}
+          <button type="button" className="dm-compact-commands" onClick={openCommand}>Commands</button>
           <AudioSynthToggle />
           <button type="button" onClick={() => openModal("shortcuts")}>Keyboard shortcuts</button>
           <button type="button" onClick={() => openModal("tokens")}>Design tokens</button>
@@ -104,6 +106,14 @@ export function SiteHeader() {
         {status === "authenticated" ? (
           <ControlDisclosure label="Account">
             <span className="dm-account-name truncate">{session?.user?.email ?? session?.user?.name}</span>
+            {billing && <>
+              <Link href="/billing#subscription">My subscription</Link>
+              <Link href="/billing#usage">Usage and limits</Link>
+              <Link href="/billing">Billing</Link>
+              <Link href="/pricing">Upgrade plan</Link>
+              <Link href="/billing#credentials">API credentials</Link>
+            </>}
+            <Link href="/account">Account settings</Link>
             <button type="button" disabled={signingOut} onClick={() => {
               setSigningOut(true);
               void signOut({ redirectTo: "/workbench" }).finally(() => setSigningOut(false));
