@@ -1,4 +1,5 @@
 "use client";
+import { UsageTrends } from "./usage-trends";
 import { useEffect, useState } from "react";
 import { planPrice, type Cycle } from "@/lib/saas/prices";
 import Link from "next/link";
@@ -23,7 +24,7 @@ export function Billing({ initialCycle = "monthly", selectedPlan }: { initialCyc
       <header>
         <h1 className="text-3xl font-semibold tracking-tight">Usage &amp; billing</h1>
         <p className="text-[#c0c0c0] mt-2">
-          Cloud activity only. Local comparisons and offline CLI runs are unmetered.
+          Cloud activity only. Local comparisons and offline CLI runs are unmetered. <a href="#upgrade" className="text-white underline underline-offset-4">Change plan →</a>
         </p>
       </header>
       {message}
@@ -33,7 +34,7 @@ export function Billing({ initialCycle = "monthly", selectedPlan }: { initialCyc
             {s.plan} · {s.status.replace("_", " ")} {s.complimentary ? "· Complimentary" : ""}
           </h2>
           <span className="text-sm">
-            {s.cycle} · {s.endsAt && (s.cancelAtEnd ? "Ends" : "Paid or assigned through")} {date(s.endsAt)}
+            {s.cycle} · {s.endsAt && (s.cancelAtEnd ? "Ends" : "Expires")} {date(s.endsAt)}
           </span>
         </div>
         <p className="text-sm">
@@ -77,6 +78,7 @@ export function Billing({ initialCycle = "monthly", selectedPlan }: { initialCyc
             </button>
           )}
       </section>
+      <UsageTrends/>
       <section id="credentials" className={panel + " scroll-mt-24"}>
         <h2 className="font-semibold">Workspace credentials and shared reviews</h2>
         <p className="text-sm">

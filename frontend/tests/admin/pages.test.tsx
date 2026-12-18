@@ -21,6 +21,9 @@ const prismaMock = vi.hoisted(() => ({
 vi.mock("@/auth", () => ({ auth: authMock }));
 vi.mock("next/navigation", () => ({ notFound: notFoundMock }));
 vi.mock("@/lib/db/prisma", () => ({ prisma: prismaMock }));
+vi.mock("@/lib/saas/ledger", () => ({
+  inTransaction: (work: (tx: typeof prismaMock) => unknown) => work(prismaMock),
+}));
 
 import AdminLayout, { metadata as layoutMetadata } from "@/app/admin/layout";
 import AdminOverviewPage, { metadata as overviewMetadata } from "@/app/admin/page";
@@ -55,10 +58,10 @@ describe("read-only admin pages", () => {
     }
   });
 
-  it("renders AdminLayout with all 6 navigation links after calling requireAdmin", async () => {
+  it("renders AdminLayout with all 7 navigation links after calling requireAdmin", async () => {
     const html = renderToStaticMarkup(await AdminLayout({ children: <div>Child content</div> }));
     expect(notFoundMock).not.toHaveBeenCalled();
-    for (const label of ["Overview", "Users", "Workspaces", "Early access", "Health", "Analytics"]) {
+    for (const label of ["Overview", "Subscriptions", "Users", "Workspaces", "Early access", "Health", "Analytics"]) {
       expect(html).toContain(label);
     }
     expect(html).toContain("a***@driftmap.in");
@@ -90,7 +93,7 @@ describe("read-only admin pages", () => {
     expect(call.take).toBe(50);
     expect(call.skip).toBe(0);
     expect(html).toContain("a***@example.com");
-    expect(html).toContain("N/A (not tracked on main)");
+    expect(html).toContain("Unknown date");
     expect(html).not.toContain("alice.secret");
     expect(html).not.toContain("alice.secret@example.com");
 
@@ -184,7 +187,7 @@ describe("read-only admin pages", () => {
     expect(errorHtml).not.toContain("secret-value-123");
   });
 
-  it("renders UTC notes and non-tracked User.createdAt notices on /admin and /admin/analytics", async () => {
+  it("renders UTC notes and registration coverage on /admin and /admin/analytics", async () => {
     prismaMock.user.count.mockResolvedValue(10);
     prismaMock.workspace.count.mockResolvedValue(4);
     prismaMock.contractSnapshot.count.mockResolvedValue(12);
@@ -194,7 +197,7 @@ describe("read-only admin pages", () => {
     prismaMock.$queryRaw.mockResolvedValue([]);
 
     const overviewHtml = renderToStaticMarkup(await AdminOverviewPage());
-    expect(overviewHtml).toContain("N/A (not tracked on main)");
+    expect(overviewHtml).toContain("Only recorded registration dates");
     expect(overviewHtml).toContain("UTC");
 
     const analyticsHtml = renderToStaticMarkup(await AdminAnalyticsPage());

@@ -1,3 +1,4 @@
+import { customerSeries } from "@/lib/saas/analytics";
 import { z } from "zod";
 import { readJsonBody, requireAuthenticatedMutation, requireAuthenticatedUser, apiError } from "@/lib/server/api";
 import { metered } from "@/lib/saas/meter";
@@ -22,6 +23,7 @@ export async function GET(_req: Request, context: Context) {
   if (!auth.ok) return auth.response;
   const { section } = await context.params;
   return metered(auth.userId, "billing.read", {}, async (tx, a) => {
+    if (section === "activity") return Response.json(await customerSeries(tx, a.userId, a.now));
     if (section === "plans") return Response.json({ plans: await catalog(tx, a.plan.id) });
     if (section === "meter") {
       const { used, remaining, day, period } = await usage(tx, a);

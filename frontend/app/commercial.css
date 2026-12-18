@@ -78,3 +78,37 @@
   .dm-navbar .dm-switch a,.dm-navbar .dm-nav-tools summary { font-size:12px; padding-inline:3px }
   .dm-navbar .dm-nav-tools summary svg { display:none }
 }
+
+.dm-nav-tools .dm-notice-trigger { position:relative; display:grid; place-items:center; color:#e5e5e5; min-width:32px; height:34px; border-radius:7px; cursor:pointer }
+.dm-notice-trigger:hover { background:#181818 }
+.dm-notice-trigger span { position:absolute; top:0; right:-3px; padding:1px 4px; background:#fff; border-radius:8px; font:600 10px/13px var(--font-mono); color:#000 }
+.dm-inbox { color:white; margin:auto; width:min(430px,94vw); max-height:80dvh; padding:18px 20px; background:#090909; border:1px solid #383838; border-radius:14px; box-shadow:inset 0 1px #ffffff20; overflow:auto; white-space:normal }
+.dm-inbox::backdrop {background:#000a}
+.dm-inbox :is(header,div) { display:flex; justify-content:space-between; align-items:center; gap:10px; font-size:13px; color:#c0c0c0 }
+.dm-inbox h2 { font:600 20px var(--font-display); color:#fff }
+.dm-inbox li { padding:15px 0; border-top:1px solid #262626; color:#bcbcbc }
+.dm-inbox li[data-new=true] { color:#fff }
+.dm-inbox small { font:12px var(--font-mono); color:#c0c0c0 }
+.dm-inbox p { font-size:14px; line-height:1.55; margin-top:5px; overflow-wrap:anywhere; white-space:pre-wrap }
+.dm-navbar .dm-inbox button { display:inline-flex; align-items:center; min-height:36px; font-size:13px; color:#eee; text-decoration:underline; text-underline-offset:4px; cursor:pointer }
+.dm-navbar .dm-inbox button:disabled { opacity:.5; cursor:default }
+@media(max-width:500px){ .dm-nav-tools:has(.dm-notice-trigger) summary svg {display:none} .dm-navbar .dm-nav-tools:has(.dm-notice-trigger) summary {padding-inline:4px} }
+
+.dm-account-panel { display:flex; flex-direction:column; gap:16px; overflow-wrap:anywhere }
+.dm-account-panel > *, .dm-account-panel form > * { margin-block:0 }
+.dm-account-panel :is(h2,h3) { color:#fff; font-weight:550; line-height:1.4 }
+.dm-account-panel h2 { font-size:18px; letter-spacing:-.02em }
+.dm-account-panel :is(form,fieldset) { display:flex; flex-direction:column; gap:12px; align-items:stretch; min-width:0 }
+.dm-account-panel form.flex { flex-direction:row; align-items:center }
+.dm-account-panel summary { cursor:pointer }
+.dm-account-panel > button[aria-label^="Open customer"] { margin-block:-7px; padding:12px 8px }
+.dm-account-panel :is(input,select,textarea) { max-width:100%; min-width:0; font-size:14px }
+.dm-account-panel :is(button,select):enabled {cursor:pointer}
+.dm-account-panel progress { appearance:none; border:0; background:#282828; border-radius:3px; overflow:hidden }
+.dm-account-panel progress::-webkit-progress-bar { background:#282828 }
+.dm-account-panel progress::-webkit-progress-value { background:#e5e5e5 }
+.dm-account-panel progress::-moz-progress-bar { background:#e5e5e5 }
+.dm-commerce h1 {margin-bottom:8px}
+.dm-commerce [role=status]:empty {display:none}
+.dm-commerce [role=status]:not(:empty){padding:10px; border:1px solid #333;border-radius:8px}
+@media(max-width:640px){.dm-account-panel{padding:16px}.dm-account-panel form.flex > * {flex:1 1 125px} .dm-account-panel :is(input,select,textarea){font-size:16px}}

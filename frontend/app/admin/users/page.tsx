@@ -11,6 +11,7 @@ import {
   parseAdminSearchQuery,
 } from "@/lib/admin/helpers";
 import { prisma } from "@/lib/db/prisma";
+import { inTransaction } from "@/lib/saas/ledger";
 
 export const dynamic = "force-dynamic";
 
@@ -39,12 +40,13 @@ export default async function AdminUsersPage({
 
   const [totalCount, users] = await Promise.all([
     prisma.user.count({ where }),
-    prisma.user.findMany({
+    inTransaction((tx) => tx.user.findMany({
       where,
       select: {
         id: true,
         name: true,
         email: true,
+        registeredAt: true,
         surveyCompleted: true,
         _count: { select: { workspaces: true } },
         workspaces: {
@@ -56,7 +58,7 @@ export default async function AdminUsersPage({
       orderBy: [{ email: "asc" }, { id: "asc" }],
       take,
       skip,
-    }),
+    })),
   ]);
 
   return (
@@ -64,7 +66,7 @@ export default async function AdminUsersPage({
       <header className="space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight text-white">Users</h1>
         <p className="font-mono text-xs text-[#9496A1]">
-          Emails are masked by default. User signup timestamps and Session activity timestamps are not tracked on main; last activity uses latest Workspace.updatedAt (UTC).
+          Emails are masked by default. Older accounts may have no recorded registration date. Activity shows the latest workspace update in UTC.
         </p>
       </header>
 
@@ -126,7 +128,9 @@ export default async function AdminUsersPage({
                           maskedEmail={masked}
                         />
                       </td>
-                      <td className="py-2.5 px-3 text-[#777985]">N/A (not tracked on main)</td>
+                      <td className="py-2.5 px-3 text-[#777985]">
+                        {user.registeredAt ? formatUtcTimestamp(user.registeredAt) : "Unknown date"}
+                      </td>
                       <td className="py-2.5 px-3 text-[#D4D4DA]">
                         {formatUtcTimestamp(latestWorkspaceUpdate)}
                       </td>

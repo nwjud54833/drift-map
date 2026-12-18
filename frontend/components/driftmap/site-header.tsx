@@ -1,5 +1,6 @@
 "use client";
 
+import { NotificationCenter } from "@/components/billing/inbox";
 import { PanelsTopLeft, Terminal, Search } from "lucide-react";
 import { ControlDisclosure } from "./control-disclosure";
 import Link from "next/link";
@@ -103,6 +104,9 @@ export function SiteHeader({ billing = true }: { billing?: boolean } = {}) {
           <button type="button" onClick={() => openModal("shortcuts")}>Keyboard shortcuts</button>
           <button type="button" onClick={() => openModal("tokens")}>Design tokens</button>
         </ControlDisclosure>
+        {status === "authenticated" && billing && session?.user?.id && (
+          <NotificationCenter key={session.user.id} />
+        )}
         {status === "authenticated" ? (
           <ControlDisclosure label="Account">
             <span className="dm-account-name truncate">{session?.user?.email ?? session?.user?.name}</span>

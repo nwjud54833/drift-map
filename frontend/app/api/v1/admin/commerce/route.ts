@@ -20,6 +20,8 @@ async function handle(request: Request) {
     const input = adminCommand.safeParse(await readJsonBody(request, 16384).catch(() => null));
     if (!input.success) return apiError("Check the fields, confirmation and reason.", 400);
     const key = request.headers.get("idempotency-key");
+    if (input.data.action === "announce" && !key)
+      return apiError("An idempotency key is required for announcements.", 400);
     if (key !== null && !/^[\x21-\x7e]{1,256}$/.test(key)) return apiError("Invalid idempotency key.", 400);
     await inTransaction(async (tx) => {
       if (key) {

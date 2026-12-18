@@ -1,3 +1,4 @@
+import { notify } from "./notifications";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import type { Checkout, Subscription } from "@/generated/prisma/client";
@@ -163,9 +164,16 @@ export async function cancel(tx: Tx, s: Subscription, provider = testStripe) {
     throw new Denied("No renewable subscription.", 409, "not_renewable");
   if (s.providerRef) await provider.cancel(s.providerRef);
   await tx.subscription.update({ where: { userId: s.userId }, data: { cancelAtEnd: true } });
-  await tx.subscriptionHistory.create({
+  const change = await tx.subscriptionHistory.create({
     data: { userId: s.userId, action: "cancel_at_end", details: { plan: s.planId, end: s.endsAt.toISOString() } },
   });
+  await notify(tx, s.userId, [
+    {
+      key: "change:" + change.id,
+      kind: "Subscription",
+      message: "Your plan will end on " + s.endsAt.toISOString().slice(0, 10) + " UTC.",
+    },
+  ]);
 }
 
 export function verifySignature(body: string, signature: string, secret: string, now = Date.now()) {
@@ -243,13 +251,20 @@ export async function reconcile(tx: Tx, order: Checkout, provider = testStripe) 
       complimentary: false,
     },
   });
-  await tx.subscriptionHistory.create({
+  const change = await tx.subscriptionHistory.create({
     data: {
       userId,
       action: "stripe_test.sync",
       details: { status, plan: order.planId, end: endsAt.toISOString() },
     },
   });
+  await notify(tx, userId, [
+    {
+      key: "change:" + change.id,
+      kind: "Subscription",
+      message: `Test subscription updated · ${order.planId} · ${status}. No live payment was collected.`,
+    },
+  ]);
   return "updated";
 }
 

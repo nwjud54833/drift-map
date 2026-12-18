@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { requireAdmin } from "@/lib/admin/access";
 import { ADMIN_PAGE_ROBOTS, formatUtcDateKey, utcDayStart } from "@/lib/admin/helpers";
 import { prisma } from "@/lib/db/prisma";
+import { inTransaction } from "@/lib/saas/ledger";
 
 export const dynamic = "force-dynamic";
 
@@ -27,6 +28,7 @@ export default async function AdminOverviewPage() {
 
   const [
     totalUsers,
+    [registered7, registered30],
     totalCompletedOnboarding,
     totalWorkspaces,
     workspaces7d,
@@ -44,6 +46,10 @@ export default async function AdminOverviewPage() {
     profiles30d,
   ] = await Promise.all([
     prisma.user.count(),
+    inTransaction((tx) => Promise.all([
+      tx.user.count({ where: { registeredAt: { gte: sevenDaysStart, lte: now } } }),
+      tx.user.count({ where: { registeredAt: { gte: thirtyDaysStart, lte: now } } }),
+    ])),
     prisma.user.count({ where: { surveyCompleted: true } }),
     prisma.workspace.count(),
     prisma.workspace.count({ where: { createdAt: { gte: sevenDaysStart } } }),
@@ -65,9 +71,9 @@ export default async function AdminOverviewPage() {
     {
       label: "Total users",
       total: totalUsers,
-      last7Days: "N/A (not tracked on main)",
-      last30Days: "N/A (not tracked on main)",
-      note: "User.createdAt does not exist in main schema",
+      last7Days: registered7,
+      last30Days: registered30,
+      note: "Only recorded registration dates are counted in these windows.",
     },
     {
       label: "Total workspaces",

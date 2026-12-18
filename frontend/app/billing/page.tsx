@@ -9,7 +9,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
   if (!dashboardEnabled()) notFound();
   if (!(await auth())?.user?.id) redirect("/signin");
   return (
-    <main className="mx-auto w-full max-w-6xl px-4 pt-24 pb-16">
+    <main className="mx-auto w-full max-w-6xl px-4 pt-8 pb-16">
       <Billing initialCycle={cycle === "annual" ? "annual" : "monthly"} selectedPlan={plan} />
     </main>
   );
