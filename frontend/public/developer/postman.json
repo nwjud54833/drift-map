@@ -63,7 +63,7 @@
           "raw": "{\n  \"document\": \"{\\\"id\\\":1,\\\"currency\\\":\\\"USD\\\"}\",\n  \"versionLabel\": \"main 2026-12-19\"\n}"
         },
         "url": "{{baseUrl}}/api/v1/workspaces/{{workspaceId}}/baseline",
-        "description": "Atomically promotes a passing candidate document as the workspace baseline. Optional commitSha takes precedence over Idempotency-Key."
+        "description": "Atomically promotes a passing candidate document as the workspace baseline. Optional commitSha takes precedence over Idempotency-Key. Plan documentBytes caps return HTTP 413 (code: documentBytes); rate/quota denials return HTTP 429 (bearer code: limit) with Retry-After and RateLimit-* headers."
       },
       "response": []
     },

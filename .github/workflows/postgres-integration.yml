@@ -1,0 +1,57 @@
+name: PostgreSQL 17 integration tests
+
+on:
+  pull_request:
+    paths:
+      - "frontend/lib/saas/**"
+      - "frontend/app/api/v1/**"
+      - "frontend/prisma/**"
+      - "frontend/tests/integration/**"
+      - ".github/workflows/postgres-integration.yml"
+  push:
+    branches:
+      - "codex/quota-enforcement-polish"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  saas-integration:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: driftmap_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: disposable_ci_password
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres -d driftmap_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      NODE_ENV: test
+      TEST_DATABASE_URL: postgres://postgres:disposable_ci_password@127.0.0.1:5432/driftmap_test?schema=driftmap_test
+      DRIFTMAP_TEST_DATABASE_CONFIRMATION: I_VERIFIED_EMPTY_NON_PRODUCTION
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install frontend dependencies
+        run: npm ci
+      - name: Apply migrations to disposable PostgreSQL 17
+        run: node tests/integration/setup-db.mjs
+      - name: Generate Prisma client
+        run: npm run prisma:generate
+      - name: Run real PostgreSQL 17 SaaS integration tests
+        run: RUN_DB_TESTS=1 npx vitest run tests/integration/saas.test.ts

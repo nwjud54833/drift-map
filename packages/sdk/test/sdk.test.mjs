@@ -131,7 +131,13 @@ test("Workspace.read and .promote send bearer headers and handle structured HTTP
     fetch: async () =>
       new Response(JSON.stringify({ error: "Rate limited", code: "rate" }), {
         status: 429,
-        headers: { "content-type": "application/json", "retry-after": "12" },
+        headers: {
+          "content-type": "application/json",
+          "retry-after": "12",
+          "ratelimit-limit": "30",
+          "ratelimit-remaining": "0",
+          "ratelimit-reset": "12",
+        },
       }),
   });
   await assert.rejects(
@@ -141,6 +147,7 @@ test("Workspace.read and .promote send bearer headers and handle structured HTTP
       assert.equal(err.status, 429);
       assert.equal(err.serverCode, "rate");
       assert.equal(err.retryAfter, 12);
+      assert.deepEqual(err.rateLimit, { limit: 30, remaining: 0, reset: 12 });
       assert.equal(err.message, "Rate limited");
       return true;
     },

@@ -61,11 +61,23 @@ function normalizeBaseUrl(raw: string): string {
   return parsed.toString().replace(/\/+$/, "");
 }
 
-function parseRetryAfter(value: string | null): number | undefined {
+function parseNonNegativeInt(value: string | null): number | undefined {
   if (!value) return undefined;
-  const seconds = Number(value.trim());
-  if (!Number.isFinite(seconds) || seconds < 0) return undefined;
-  return Math.floor(seconds);
+  const parsed = Number(value.trim());
+  if (!Number.isFinite(parsed) || parsed < 0) return undefined;
+  return Math.floor(parsed);
+}
+
+function parseRateLimit(headers: Headers) {
+  const limit = parseNonNegativeInt(headers.get("ratelimit-limit"));
+  const remaining = parseNonNegativeInt(headers.get("ratelimit-remaining"));
+  const reset = parseNonNegativeInt(headers.get("ratelimit-reset"));
+  if (limit === undefined && remaining === undefined && reset === undefined) return undefined;
+  return {
+    ...(limit !== undefined ? { limit } : {}),
+    ...(remaining !== undefined ? { remaining } : {}),
+    ...(reset !== undefined ? { reset } : {}),
+  };
 }
 
 function utf8ByteLength(value: string): number {
@@ -123,7 +135,8 @@ export class Workspace {
     }
 
     if (!response.ok) {
-      const retryAfter = parseRetryAfter(response.headers.get("retry-after"));
+      const retryAfter = parseNonNegativeInt(response.headers.get("retry-after"));
+      const rateLimit = parseRateLimit(response.headers);
       let message = `DriftMap returned HTTP ${response.status}.`;
       let serverCode: string | undefined;
       try {
@@ -137,7 +150,7 @@ export class Workspace {
       } catch {
         /* Non-JSON error body; keep status summary only. */
       }
-      throw new DriftError("http", message, response.status, { serverCode, retryAfter });
+      throw new DriftError("http", message, response.status, { serverCode, retryAfter, rateLimit });
     }
 
     let data: unknown;

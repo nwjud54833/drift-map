@@ -38,7 +38,7 @@ export function Billing({ initialCycle = "monthly", selectedPlan }: { initialCyc
           </span>
         </div>
         <p className="text-sm">
-          Period starts {date(u.period.start)} · Monthly limits reset {date(u.period.end)} · {u.api} API requests
+          Period starts {date(u.period.start)} · Monthly limits reset {date(u.period.end)} · {u.api} total API events
         </p>
         {s.graceUntil && <p>Payment grace ends {date(s.graceUntil)}</p>}
         <p className="text-sm">
@@ -56,8 +56,19 @@ export function Billing({ initialCycle = "monthly", selectedPlan }: { initialCyc
             .filter(Boolean)
             .join(" · ") || "Local tools only"}
         </p>
-        {e.observing && <p>Usage tracking only. Resource quotas are advisory.</p>}
-        {!data.recording && <p role="status">Usage recording is paused. Historical totals may be incomplete.</p>}
+        {!data.recording ? (
+          <p role="status" className="rounded-md border border-white/20 bg-white/[0.04] px-3 py-2 text-sm text-[#d4d4dc]">
+            Enforcement mode: off — Usage recording is paused. Historical totals may be incomplete.
+          </p>
+        ) : e.observing ? (
+          <p role="status" className="rounded-md border border-amber-400/35 bg-amber-500/[0.06] px-3 py-2 text-sm text-amber-100">
+            Enforcement mode: observe — Usage tracking is active; commercial quotas are advisory during rollout.
+          </p>
+        ) : (
+          <p role="status" className="rounded-md border border-emerald-400/30 bg-emerald-500/[0.05] px-3 py-2 text-sm text-emerald-100">
+            Enforcement mode: enforce — Plan limits and rate ceilings are actively enforced.
+          </p>
+        )}
         <Quotas data={data} id="usage" />
         <p className="text-sm text-[#c0c0c0]">
           Active resources do not reset. Remove unused items or change your plan to free capacity.

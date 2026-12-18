@@ -81,51 +81,78 @@ export function useDashboard<T>(path: string) {
 export function Quotas({ data, id }: { data: Pick<Report, "usage" | "entitlements">; id?: string }) {
   const { limits } = data.entitlements;
   return (
-    <div id={id} className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5 scroll-mt-24">
+    <div id={id} className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4 scroll-mt-24">
       {(Object.keys(labels) as Resource[]).map((k) => {
         const n = data.usage.used[k],
           max = limits[k];
         if (k === "documentBytes")
           return (
-            <div key={k} className="text-sm">
-              Maximum document size
-              <p className="text-lg">
+            <div key={k} className="rounded-lg border border-white/10 bg-[#0d0d10] p-3.5 text-sm">
+              <span className="text-[#c0c0c0]">Maximum document size</span>
+              <p className="mt-1 text-lg text-white tabular-nums">
                 {max === "unlimited" ? "Technical limits only" : max.toLocaleString() + " bytes"}
+              </p>
+              <p className="mt-1 font-mono text-xs text-[#9f9fa9]">
+                Oversized documents return HTTP 413.
               </p>
             </div>
           );
         if (max === "unlimited")
           return (
-            <div key={k} className="text-sm">
-              {labels[k]}
-              <p className="text-lg">{n.toLocaleString()} used · Unlimited</p>
+            <div key={k} className="rounded-lg border border-white/10 bg-[#0d0d10] p-3.5 text-sm">
+              <span className="text-[#c0c0c0]">{labels[k]}</span>
+              <p className="mt-1 text-lg text-white tabular-nums">{n.toLocaleString()} used · Unlimited</p>
             </div>
           );
         const ratio = max ? n / max : 1;
+        const level = ratio >= 1 ? "limit" : ratio >= 0.9 ? "critical" : ratio >= 0.8 ? "warning" : "normal";
         const warning =
-          ratio >= 1 ? "Limit reached" : ratio >= 0.9 ? "90% used" : ratio >= 0.8 ? "80% used" : null;
+          level === "limit" ? "Limit reached" : level === "critical" ? "90% used" : level === "warning" ? "80% used" : null;
+        const frame =
+          level === "limit"
+            ? "border-rose-400/45 bg-rose-500/[0.06]"
+            : level === "warning" || level === "critical"
+              ? "border-amber-400/35 bg-amber-500/[0.04]"
+              : "border-white/10 bg-[#0d0d10]";
+        const barColor =
+          level === "limit"
+            ? "accent-rose-400"
+            : level === "warning" || level === "critical"
+              ? "accent-amber-300"
+              : "accent-white";
         const fmt = (v: number) =>
           k === "bytes"
             ? (v / 1000000).toLocaleString(undefined, { maximumFractionDigits: 3 }) + " MB"
             : v.toLocaleString();
         return (
-          <div key={k}>
-            <div className="flex flex-wrap justify-between gap-1 text-sm">
-              {labels[k]}
-              {warning && <span className={ratio >= 1 ? "text-red-400" : "text-amber-300"}>{warning}</span>}
+          <div key={k} data-quota-level={level} className={`rounded-lg border p-3.5 ${frame}`}>
+            <div className="flex flex-wrap items-center justify-between gap-1 text-sm">
+              <span className="text-[#d4d4dc]">{labels[k]}</span>
+              {warning && (
+                <span className={`font-mono text-xs font-medium ${level === "limit" ? "text-rose-300" : "text-amber-200"}`}>
+                  {warning}
+                </span>
+              )}
             </div>
-            <p className="mt-1 text-lg tabular-nums">
-              {fmt(n)} <span className="text-sm text-[#c0c0c0]">/ {fmt(max)}</span>
+            <p className="mt-1 text-lg text-white tabular-nums">
+              {fmt(n)} <span className="text-sm text-[#a1a1aa]">/ {fmt(max)}</span>
             </p>
             <progress
-              className="w-full h-2 accent-white"
+              className={`mt-2 w-full h-2 ${barColor}`}
               aria-label={labels[k]}
               value={Math.min(1, ratio)}
               max={1}
             />
-            <p className="font-mono text-xs text-[#c0c0c0]">
-              {fmt(Math.max(0, max - n))} remaining{k === "snapshots" ? " in fullest workspace" : ""}
-            </p>
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 font-mono text-xs text-[#b4b4be]">
+              <span>
+                {fmt(Math.max(0, max - n))} remaining{k === "snapshots" ? " in fullest workspace" : ""}
+              </span>
+              {level !== "normal" && (
+                <a href="#upgrade" className="text-white underline underline-offset-4 hover:text-[#e5e5e7]">
+                  Upgrade →
+                </a>
+              )}
+            </div>
           </div>
         );
       })}

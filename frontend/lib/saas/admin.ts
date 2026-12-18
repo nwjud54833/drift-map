@@ -2,7 +2,7 @@ import { Prisma } from "@/generated/prisma/client";
 import { staff } from "./staff";
 export { staff } from "./staff";
 import { subscriptionState } from "./analytics";
-import { notify } from "./notifications";
+import { notify, thresholds } from "./notifications";
 import { z } from "zod";
 import type { StaffRole } from "@/generated/prisma/client";
 import { maskEmail } from "@/lib/admin/helpers";
@@ -255,10 +255,18 @@ export async function administer(tx: Tx, actorId: string, cmd: Command) {
     await tx.customerOverride.upsert({ where, create: { userId, ...data }, update: data });
   } else if (cmd.action === "adjust") {
     const period = await periodFor(tx, a);
-    details.newUsage = await changeCounter(tx, period.id, cmd.resource, cmd.delta);
+    const newUsage = await changeCounter(tx, period.id, cmd.resource, cmd.delta);
+    details.newUsage = newUsage;
     await tx.usageEvent.create({
       data: { userId, operation: "adjust", outcome: "adjusted", resource: cmd.resource, quantity: cmd.delta },
     });
+    if (cmd.delta > 0) {
+      await notify(
+        tx,
+        userId,
+        thresholds(cmd.resource, newUsage, a.limits[cmd.resource], period.start.toISOString()),
+      );
+    }
   } else {
     const order = await tx.checkout.findFirst({
       where: s.providerRef ? { userId, subscriptionRef: s.providerRef } : { userId },

@@ -93,7 +93,7 @@ const ENDPOINTS: EndpointSpec[] = [
       { code: "403", desc: "Promotion feature unavailable or account suspended." },
       { code: "404", desc: "Workspace not found." },
       { code: "409", desc: "Duplicate or invalid idempotency key / commitSha." },
-      { code: "413", desc: "Request body exceeds 4 MiB or document exceeds 2 MiB." },
+      { code: "413", desc: "Request body exceeds 4 MiB, document exceeds 2 MiB, or plan `documentBytes` cap reached (`code: \"documentBytes\"`)." },
       { code: "429", desc: "Rate, quota, or snapshot capacity limit reached (bearer code is normalized to \"limit\")." },
       { code: "500", desc: "Unexpected server error while promoting the workspace baseline." },
       { code: "503", desc: "Accounting or database unavailable." },
@@ -240,7 +240,7 @@ export function ApiReferenceClient() {
                 {active.statuses.map((row) => (
                   <tr key={row.code}>
                     <td className="font-mono text-xs">{row.code}</td>
-                    <td>{row.desc}</td>
+                    <td>{renderInlineCode(row.desc)}</td>
                   </tr>
                 ))}
               </tbody>

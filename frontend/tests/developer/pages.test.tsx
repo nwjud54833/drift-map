@@ -37,6 +37,7 @@ describe("developer docs pages SSR", () => {
     expect(apiRef).toContain("/developer/openapi.json");
     expect(apiRef).toContain("<code");
     expect(apiRef).not.toContain("`Authorization: Bearer");
+    expect(apiRef).not.toContain("`documentBytes`");
 
     const integrations = renderToStaticMarkup(<DocsIntegrationsPage />);
     expect(integrations).toContain(ACTION_PIN_SHA);

@@ -49,6 +49,10 @@
 .dm-usage-value progress { appearance:none; width:100%; min-width:40px; height:4px; border-radius:4px; overflow:hidden; accent-color:#eee }
 .dm-usage-value progress::-webkit-progress-bar { background:#343434 }
 .dm-usage-value progress::-webkit-progress-value { background:var(--dm-metal) }
+.dm-usage-value[data-level="warning"] > span:last-child { color:#fcd34d }
+.dm-usage-value[data-level="warning"] progress::-webkit-progress-value { background:#fbbf24 }
+.dm-usage-value[data-level="limit"] > span:last-child { color:#fda4af; font-weight:600 }
+.dm-usage-value[data-level="limit"] progress::-webkit-progress-value { background:#fb7185 }
 .dm-usage-bar summary { cursor:pointer }
 .dm-usage-bar details > div { position:absolute; top:100%; right:10px; z-index:24; width:min(340px,95%); border:var(--studio-rule); border-radius:8px; padding:14px; background:var(--dm-raised); box-shadow:0 12px 22px #0008; display:grid; gap:8px }
 @media(max-width:1060px) {

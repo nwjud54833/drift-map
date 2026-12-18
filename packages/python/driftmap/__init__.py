@@ -38,11 +38,17 @@ class DriftError(Exception):
         message: str | None = None,
         server_code: str | None = None,
         retry_after: int | None = None,
+        rate_limit_limit: int | None = None,
+        rate_limit_remaining: int | None = None,
+        rate_limit_reset: int | None = None,
     ):
         self.code = code
         self.status = status
         self.server_code = server_code
         self.retry_after = retry_after
+        self.rate_limit_limit = rate_limit_limit
+        self.rate_limit_remaining = rate_limit_remaining
+        self.rate_limit_reset = rate_limit_reset
         default = f"DriftMap {code}" + (f" ({status})" if status else "")
         super().__init__(message or default)
 
@@ -115,8 +121,12 @@ def _parse_retry_after(header_value: str | None) -> int | None:
         return None
 
 
-def _extract_error_details(error: HTTPError) -> tuple[str | None, str | None, int | None]:
-    retry_after = _parse_retry_after(error.headers.get("Retry-After") if error.headers else None)
+def _extract_error_details(error: HTTPError) -> tuple[str | None, str | None, int | None, int | None, int | None, int | None]:
+    headers = error.headers
+    retry_after = _parse_retry_after(headers.get("Retry-After") if headers else None)
+    rl_limit = _parse_retry_after(headers.get("RateLimit-Limit") if headers else None)
+    rl_remaining = _parse_retry_after(headers.get("RateLimit-Remaining") if headers else None)
+    rl_reset = _parse_retry_after(headers.get("RateLimit-Reset") if headers else None)
     message: str | None = None
     server_code: str | None = None
     try:
@@ -130,7 +140,7 @@ def _extract_error_details(error: HTTPError) -> tuple[str | None, str | None, in
                     server_code = parsed["code"].strip()
     except Exception:
         pass
-    return message, server_code, retry_after
+    return message, server_code, retry_after, rl_limit, rl_remaining, rl_reset
 
 
 def _detect_suffix(document: str) -> str:
@@ -192,7 +202,7 @@ class Workspace:
                         raise DriftError("response", message="Invalid JSON response object.")
                     return data
             except HTTPError as error:
-                message, server_code, retry_after = _extract_error_details(error)
+                message, server_code, retry_after, rl_limit, rl_remaining, rl_reset = _extract_error_details(error)
                 error.close()
                 if error.code not in (502, 503, 504) or attempt + 1 == attempts:
                     raise DriftError(
@@ -201,6 +211,9 @@ class Workspace:
                         message=message,
                         server_code=server_code,
                         retry_after=retry_after,
+                        rate_limit_limit=rl_limit,
+                        rate_limit_remaining=rl_remaining,
+                        rate_limit_reset=rl_reset,
                     ) from None
                 delay = min(float(retry_after), _MAX_RETRY_AFTER_SECONDS) if retry_after is not None else 0.25 * (2 ** attempt)
             except (URLError, OSError):
