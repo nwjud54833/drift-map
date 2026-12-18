@@ -1,0 +1,107 @@
+{
+  "info": {
+    "name": "DriftMap Public & Machine-to-Machine API",
+    "description": "Collection for DriftMap's supported public health probe and workspace-scoped bearer-token endpoints. Never store real tokens in exported collections.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "https://driftmap.in" },
+    { "key": "workspaceId", "value": "" },
+    { "key": "readToken", "value": "" },
+    { "key": "promoteToken", "value": "" },
+    { "key": "badgeToken", "value": "" },
+    { "key": "reviewToken", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Health check",
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "Accept", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/health",
+        "description": "Public readiness probe reporting database connectivity, commit SHA, and version."
+      },
+      "response": []
+    },
+    {
+      "name": "Read baseline",
+      "request": {
+        "method": "GET",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            { "key": "token", "type": "string", "value": "{{readToken}}" }
+          ]
+        },
+        "header": [
+          { "key": "Accept", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/v1/workspaces/{{workspaceId}}/baseline",
+        "description": "Reads the selected workspace baseline contract and samples using a read-scoped token."
+      },
+      "response": []
+    },
+    {
+      "name": "Promote baseline",
+      "request": {
+        "method": "POST",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            { "key": "token", "type": "string", "value": "{{promoteToken}}" }
+          ]
+        },
+        "header": [
+          { "key": "Accept", "value": "application/json" },
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Idempotency-Key", "value": "", "disabled": true }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"document\": \"{\\\"id\\\":1,\\\"currency\\\":\\\"USD\\\"}\",\n  \"versionLabel\": \"main 2026-12-19\"\n}"
+        },
+        "url": "{{baseUrl}}/api/v1/workspaces/{{workspaceId}}/baseline",
+        "description": "Atomically promotes a passing candidate document as the workspace baseline. Optional commitSha takes precedence over Idempotency-Key."
+      },
+      "response": []
+    },
+    {
+      "name": "Get contract badge SVG",
+      "request": {
+        "method": "GET",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            { "key": "token", "type": "string", "value": "{{badgeToken}}" }
+          ]
+        },
+        "header": [
+          { "key": "Accept", "value": "image/svg+xml" }
+        ],
+        "url": "{{baseUrl}}/api/v1/workspaces/{{workspaceId}}/badge",
+        "description": "Fetches the SVG contract path count badge using a badge- or read-scoped token."
+      },
+      "response": []
+    },
+    {
+      "name": "Get shared review",
+      "request": {
+        "method": "GET",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            { "key": "token", "type": "string", "value": "{{reviewToken}}" }
+          ]
+        },
+        "header": [
+          { "key": "Accept", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/v1/workspaces/{{workspaceId}}/review",
+        "description": "Reads a snapshot-bound review pair using a review-scoped bearer token."
+      },
+      "response": []
+    }
+  ]
+}

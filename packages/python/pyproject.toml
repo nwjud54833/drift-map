@@ -1,0 +1,14 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+[project]
+name = "driftmap-client-local"
+version = "0.1.0"
+description = "DriftMap scoped baseline client and offline comparison bridge"
+license = "MIT"
+requires-python = ">=3.10"
+readme = "README.md"
+[tool.setuptools]
+packages = ["driftmap"]
+[tool.setuptools.package-data]
+driftmap = ["py.typed"]

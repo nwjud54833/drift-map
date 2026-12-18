@@ -1,0 +1,352 @@
+[
+  {
+    "slug": "",
+    "title": "Introduction to DriftMap",
+    "group": "Getting started",
+    "lead": "DriftMap compares API contracts to show where a consumer could fail after a change. Use sample responses when you have traffic examples, or compare two OpenAPI 3.0 specifications when you own the schema.",
+    "detail": "Begin in the interactive playground with the payment webhook example. Removing currency changes what a checkout client can display. Formatting changes alone do not remove a field."
+  },
+  {
+    "slug": "detection",
+    "title": "How drift detection works",
+    "group": "Getting started",
+    "lead": "DriftMap turns each input into a contract, matches structural paths, then classifies changes in the selected direction.",
+    "detail": "Compare the same endpoint and status on both sides. A response from a failed payment can look incompatible with a successful payment even when your API has not changed."
+  },
+  {
+    "slug": "installation",
+    "title": "Installation",
+    "group": "Getting started",
+    "lead": "For browser use, open the playground or Workbench without an account. For CI and local scripting, install Node.js 20 or later and build the repository CLI from the checkout root.",
+    "detail": "The checkout CLI package in packages/driftmap is driftmap-cli 0.1.0. Keep the checkout and its frontend engine source together when rebuilding locally."
+  },
+  {
+    "slug": "quickstart",
+    "title": "Five-minute quickstart",
+    "group": "Getting started",
+    "lead": "Open the interactive playground, select Payment webhook and run the comparison. Inspect a finding to see the compatibility rule, pointer, and explanation.",
+    "detail": "Add currency back to the candidate and compare again. The removed-field finding clears. Export the remaining report as JSON or Markdown to share with your team."
+  },
+  {
+    "slug": "first-comparison",
+    "title": "First comparison",
+    "group": "Getting started",
+    "lead": "Use a previously accepted response as the baseline. Paste the proposed response into the candidate editor, then compare.",
+    "detail": "Check that IDs and amounts use the expected JSON types. Changing 1299 to a quoted string changes how clients deserialize the value."
+  },
+  {
+    "slug": "results",
+    "title": "Understanding results",
+    "group": "Getting started",
+    "lead": "The summary groups findings by breaking, warning, safe and info. Inspect each pointer and rule before changing the gate.",
+    "detail": "A clean comparison means the supplied evidence produced no findings. It cannot prove every possible runtime response is compatible."
+  },
+  {
+    "slug": "contracts",
+    "title": "API contracts",
+    "group": "Core concepts",
+    "lead": "A contract describes the paths and value shapes a caller sends or receives. Inferred requirements reflect observed samples.",
+    "detail": "If a receipt appears only in settled orders, include pending orders too. A single settled order can suggest that a receipt always exists."
+  },
+  {
+    "slug": "baselines",
+    "title": "Baselines and candidates",
+    "group": "Core concepts",
+    "lead": "The baseline captures behavior consumers already rely on. The candidate describes a proposed release.",
+    "detail": "Compare against the deployed contract. Promote only a reviewed candidate after your main branch passes checks."
+  },
+  {
+    "slug": "inference",
+    "title": "Schema inference",
+    "group": "Core concepts",
+    "lead": "DriftMap combines object samples into a structural contract. Array members share wildcard paths. Missing properties and explicit null values carry different evidence.",
+    "detail": "Compare an array of orders where one lacks tracking with a candidate where both supply it. Inspect requiredness separately from type."
+  },
+  {
+    "slug": "breaking",
+    "title": "Breaking changes",
+    "group": "Core concepts",
+    "lead": "Removing a required response property or changing its JSON type can break a client. Adding a required request field can invalidate existing calls.",
+    "detail": "Restore the original shape, support both versions during migration or coordinate a versioned change. Review consumers before downgrading severity."
+  },
+  {
+    "slug": "severity",
+    "title": "Warnings, safe changes and info",
+    "group": "Core concepts",
+    "lead": "A newly nullable response may require a null check. Optional additions are generally safe. Informational changes provide context for review.",
+    "detail": "Use the warning threshold when consumers are strict. Safe describes compatibility under these rules, not business correctness."
+  },
+  {
+    "slug": "pointers",
+    "title": "JSON pointers",
+    "group": "Core concepts",
+    "lead": "A path such as /items/*/sku addresses the SKU shared by array elements. The wildcard is an inference convention rather than a literal array index.",
+    "detail": "Read from left to right and inspect the parent before changing a leaf. A parent type change can explain several child differences."
+  },
+  {
+    "slug": "impact",
+    "title": "Consumer impact",
+    "group": "Core concepts",
+    "lead": "A finding describes structural evidence. Consumer impact depends on the assumptions in the code receiving the data.",
+    "detail": "Locate the reader for the reported pointer. Check null handling, required fields and enum parsing before deciding whether to block release."
+  },
+  {
+    "slug": "rules",
+    "title": "Compatibility rules",
+    "group": "Core concepts",
+    "lead": "Rule IDs describe the reason behind each classification. JSON output exposes the rule along with the pointer, before/after types, and severity.",
+    "detail": "Use a rule ID from the canonical catalog when configuring overrides. Unknown rule IDs fail validation in both the CLI and JS/TS SDK."
+  },
+  {
+    "slug": "direction",
+    "title": "Request and response direction",
+    "group": "Core concepts",
+    "lead": "A request describes what the server accepts. A response describes what clients receive. Event mode evaluates event payloads.",
+    "detail": "Choose request when validating input requirements. Select response for returned data. A newly required request field is breaking while a required response addition is a warning."
+  },
+  {
+    "slug": "rulesets",
+    "title": "Custom rulesets",
+    "group": "Core concepts",
+    "lead": "Pass a JSON configuration with a rules object. Keys are known CLI rule IDs and values are breaking, warning, safe or info.",
+    "detail": "Save the example as rules.json. The override applies to all matching paths. Unknown rule IDs fail CLI validation with exit 2."
+  },
+  {
+    "slug": "workspaces",
+    "title": "Local and cloud workspaces",
+    "group": "Workbench",
+    "lead": "Local workspaces use IndexedDB in this browser. Cloud workspaces use the authenticated account and persist server-side.",
+    "detail": "Use Local for private experiments. Sign in and choose Cloud only when the selected data may be stored on DriftMap."
+  },
+  {
+    "slug": "import",
+    "title": "Importing JSON",
+    "group": "Workbench",
+    "lead": "Paste a JSON object or a nonempty array of objects. Each document can be up to 2 MiB. JSON strings, numbers and arrays of primitives are invalid at the top level.",
+    "detail": "Remove comments and trailing commas. Import a representative sample set instead of a production log containing secrets."
+  },
+  {
+    "slug": "openapi",
+    "title": "OpenAPI 3.0",
+    "group": "Workbench",
+    "lead": "Import a 3.0.x document in JSON or YAML. Include HTTP operations and descriptions for response objects. DriftMap compares operations, parameters and supported schema changes.",
+    "detail": "External references, Swagger 2.0, AsyncAPI and OpenAPI 3.1 are unsupported. Resolve external definitions before import. Compare like formats."
+  },
+  {
+    "slug": "running",
+    "title": "Running comparisons",
+    "group": "Workbench",
+    "lead": "Select two documents and run Infer & Compare. Validation errors identify input problems before review.",
+    "detail": "Filter by severity or path to isolate a consumer. Use the same pair and direction when reproducing the result in CI."
+  },
+  {
+    "slug": "graph",
+    "title": "Interactive graph",
+    "group": "Workbench",
+    "lead": "Use the Workbench graph view to explore relationships between paths. Select nodes to inspect findings and use the camera controls to return to the overview.",
+    "detail": "Read the path and classified evidence for risk. Node position and distance are layout choices."
+  },
+  {
+    "slug": "exports",
+    "title": "Exporting reports",
+    "group": "Workbench",
+    "lead": "Copy Markdown for a review or export JSON for automation. The CLI can also write a file with --out.",
+    "detail": "Treat reports as sensitive. A generated Markdown review URL can carry compressed samples. Prefer a sanitized fixture when sharing publicly."
+  },
+  {
+    "slug": "sharing",
+    "title": "Sharing reviews",
+    "group": "Workbench",
+    "lead": "A local review link can encode the comparison in the URL. A hosted review uses a signed scope bound to the workspace and snapshots.",
+    "detail": "Anyone with the applicable link may inspect that review. Remove secrets before sharing. Revoke hosted grants in Billing. Copies of local URLs cannot be revoked there."
+  },
+  {
+    "slug": "management",
+    "title": "Workspace management",
+    "group": "Workbench",
+    "lead": "Use the workspace selector to reopen a saved comparison. Cloud data belongs to the signed-in account. Local data belongs to this browser profile.",
+    "detail": "Confirm the workspace and mode before saving. Export needed local reports before clearing site storage."
+  },
+  {
+    "slug": "plans",
+    "title": "Plans and access",
+    "group": "Account and billing",
+    "lead": "Pricing lists the currently published Free, Pro, Team and Enterprise offers when available. Plan limits and availability are server configured.",
+    "detail": "Check Billing for your effective allowances, including overrides. A Team label does not promise seats or collaborative editing."
+  },
+  {
+    "slug": "usage",
+    "title": "Usage accounting",
+    "group": "Account and billing",
+    "lead": "Billing shows cloud comparisons, hosted CI and metered API operations. Local comparisons, the docs playground, and offline CLI runs do not consume cloud allowances.",
+    "detail": "Observation mode records commercial overages. Access controls, suspension, technical size caps and anti-abuse limits still apply."
+  },
+  {
+    "slug": "storage",
+    "title": "Storage allowances",
+    "group": "Account and billing",
+    "lead": "The storage breakdown reflects stored workspace records, samples, snapshots and comparison data. A document upload cap is separate from the account total.",
+    "detail": "Check the storage summary and the fullest workspace before importing large fixtures. A new promotion saves a snapshot."
+  },
+  {
+    "slug": "periods",
+    "title": "Billing periods",
+    "group": "Account and billing",
+    "lead": "Usage periods have explicit start and reset dates. Annual plans still use monthly comparison allowances. Daily usage follows UTC.",
+    "detail": "Changing plans does not clear an open counter. Check the next reset and subscription expiry separately."
+  },
+  {
+    "slug": "subscriptions",
+    "title": "Subscription management",
+    "group": "Account and billing",
+    "lead": "Select a plan and term in Billing to submit a request. A request does not activate a plan or prove payment.",
+    "detail": "Check the subscription timeline for the decision. A cancellation scheduled at the end of a term differs from immediate suspension."
+  },
+  {
+    "slug": "credentials",
+    "title": "API credentials",
+    "group": "Account and billing",
+    "lead": "Open a synced workspace and use its CI export to obtain scoped credentials. Read, promote, badge, and review grants are separate.",
+    "detail": "Use the clean baseline URL with a bearer header. Manage active credentials in Billing. Never embed a signed URL in a public workflow."
+  },
+  {
+    "slug": "notifications",
+    "title": "Notifications",
+    "group": "Account and billing",
+    "lead": "The account bell shows unread notices for subscription changes, requests, announcements and allowance thresholds. Mark one or all as read.",
+    "detail": "Expiry checks run when the app synchronizes the inbox. Threshold levels are 80%, 90% and 100%. No email preference switch is available."
+  },
+  {
+    "slug": "security",
+    "title": "Security and authentication",
+    "group": "Security",
+    "lead": "Google and GitHub sign-in establish an application session. The browser uses this session for private workspace and billing operations.",
+    "detail": "Do not export session cookies to a CI runner. Use the baseline API with the required scoped credential."
+  },
+  {
+    "slug": "security/scopes",
+    "title": "Scopes and expiry",
+    "group": "Security",
+    "lead": "CI tokens are scoped to read, promote, badge, or review a specific workspace. Badge and review scopes cannot promote a baseline. Signed workspace tokens have a 90-day lifetime.",
+    "detail": "An expired or revoked grant will fail even if the endpoint URL is correct. Generate a replacement and update only the appropriate secret."
+  },
+  {
+    "slug": "security/revocation",
+    "title": "Revoking credentials",
+    "group": "Security",
+    "lead": "Open Billing and locate workspace credentials and shared reviews. Revoke the affected grant and replace the secret in CI.",
+    "detail": "Check that the old credential no longer authorizes access. Revocation cannot recall data already exported."
+  },
+  {
+    "slug": "security/data",
+    "title": "Data handling",
+    "group": "Security",
+    "lead": "Cloud sync and baseline promotions send selected documents to DriftMap. Local comparisons run on your device. Sharing reports can disclose field names and values.",
+    "detail": "Redact identifiers, keys and customer data. Use a synthetic document for issue reports."
+  },
+  {
+    "slug": "security/local",
+    "title": "Local-first processing",
+    "group": "Security",
+    "lead": "The docs playground and local Workbench compare in the browser. The checkout CLI compares local files without a cloud account.",
+    "detail": "Keep webhooks unset for offline CLI comparisons. Hosted URLs trigger network reads and promotion explicitly uploads a candidate."
+  },
+  {
+    "slug": "security/cloud",
+    "title": "Cloud storage",
+    "group": "Security",
+    "lead": "Synced workspaces store contracts and can include original sample values. A baseline read returns samples when available.",
+    "detail": "Grant read access only to trusted jobs. Use the badge-only link for README status instead of a baseline credential."
+  },
+  {
+    "slug": "security/ci",
+    "title": "Secure CI configuration",
+    "group": "Security",
+    "lead": "Keep promotion credentials in protected branch environments. Make review jobs read-only with respect to baselines.",
+    "detail": "Never expose secrets to untrusted pull request code. Pin DriftMap's GitHub Action by verified full commit SHA and review report visibility before posting."
+  },
+  {
+    "slug": "troubleshooting",
+    "title": "Troubleshooting",
+    "group": "Troubleshooting",
+    "lead": "Start with the exit code or HTTP status. A policy failure requires reviewing findings. Invalid documents and connectivity failures require a different response.",
+    "detail": "Reproduce the issue locally with sanitized samples and the same direction. Share the rule ID and pointer without credentials."
+  },
+  {
+    "slug": "errors/input",
+    "title": "Invalid input",
+    "group": "Troubleshooting",
+    "lead": "An empty array, malformed JSON or unsupported OpenAPI version cannot be compared. A file extension does not convert its content.",
+    "detail": "Validate both files separately. Include objects in sample arrays and keep each input within the 2 MiB import cap."
+  },
+  {
+    "slug": "errors/auth",
+    "title": "Authentication failures",
+    "group": "Troubleshooting",
+    "lead": "Check the account, workspace UUID, token scope, expiration and revocation state. A missing baseline can also produce a lookup error.",
+    "detail": "Regenerate the correct scoped credential. Avoid pasting signed URLs into tickets or terminal logs."
+  },
+  {
+    "slug": "errors/rate",
+    "title": "Rate limits",
+    "group": "Troubleshooting",
+    "lead": "HTTP 429 can indicate an account, burst or operation limit. Observation mode does not disable abuse protection.",
+    "detail": "Respect Retry-After when provided. Reduce concurrency and check Billing. Verify the baseline before manually retrying any uncertain write."
+  },
+  {
+    "slug": "errors/ci",
+    "title": "CI failures",
+    "group": "Troubleshooting",
+    "lead": "Exit 1 signals a threshold match. Exit 2 indicates an invocation, input or operational failure.",
+    "detail": "Compare the same files from the runner working directory. Check the config path and permissions if the comment failed."
+  },
+  {
+    "slug": "faq",
+    "title": "Frequently asked questions",
+    "group": "Troubleshooting",
+    "lead": "Do I need an account? No for local comparisons. Can I compare YAML? Yes for supported OpenAPI 3.0 documents. Can I manage billing with a read token? No.",
+    "detail": "Why are there no findings? Check both files and their direction. A clean comparison covers the observed structure only."
+  },
+  {
+    "slug": "cli",
+    "title": "Command line",
+    "group": "Tools",
+    "lead": "Build from the checkout with Node 20+. Run diff with two paths or use --baseline and --candidate. Quote globs for sample files. The compare alias remains supported.",
+    "detail": "Exit 0 passes, 1 meets the threshold and 2 indicates an error. Use --fail-on off to report without gating. Use --format json or markdown and --out to save a report."
+  },
+  {
+    "slug": "sdk/javascript",
+    "title": "JavaScript and TypeScript",
+    "group": "Tools",
+    "lead": "The private local SDK (driftmap-sdk-local) exports infer, compare, filter, render, DriftError, and Workspace. Pass objects or raw JSON / OpenAPI 3.0 strings.",
+    "detail": "Install dependencies in frontend and packages/driftmap before running npm test in packages/sdk. Keep the package private until npm release authorization."
+  },
+  {
+    "slug": "sdk/python",
+    "title": "Python",
+    "group": "Tools",
+    "lead": "The private Python 3.10+ client (driftmap-client-local) reads and promotes baselines over HTTPS. Local comparisons invoke the compiled Node CLI in a temporary directory.",
+    "detail": "Pass a trusted CLI bundle path. DriftError exposes code, status, server_code, and retry_after. Reads allow up to two opt-in retries; writes never retry automatically."
+  },
+  {
+    "slug": "api-reference",
+    "title": "Public & M2M API reference",
+    "group": "Tools",
+    "lead": "Reference for DriftMap's supported public health check and workspace-scoped bearer endpoints: baseline read/promote, contract badge SVG, and snapshot-bound review.",
+    "detail": "Session-only workspace, diff, billing, and admin endpoints require a browser session cookie and are excluded from the public OpenAPI spec."
+  },
+  {
+    "slug": "examples",
+    "title": "Example projects",
+    "group": "Tools",
+    "lead": "Download sanitized JSON and OpenAPI 3.0 fixture pairs or load them directly in the interactive playground.",
+    "detail": "Save both files in the same folder and compare them with the checkout CLI, JS/TS SDK, or Python SDK."
+  },
+  {
+    "slug": "integrations",
+    "title": "CI and webhook integrations",
+    "group": "Tools",
+    "lead": "Connect DriftMap to GitHub Actions (pinned by verified commit SHA), GitLab CI, Bitbucket Pipelines, Jenkins, Azure Pipelines, CircleCI, Slack, Discord, HTTPS webhooks, and Postman.",
+    "detail": "Keep promotion credentials in protected branch environments and route best-effort notifications only to public HTTPS endpoints on port 443."
+  }
+]

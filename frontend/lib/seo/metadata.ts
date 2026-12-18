@@ -87,4 +87,24 @@ export const SEO_METADATA = {
     description: "Read the terms for using DriftMap API contract review and team CI services.",
     canonical: "/terms",
   }),
-} satisfies Record<"home" | "pricing" | "workbench" | "onboarding" | "contractAtlas" | "signIn" | "signUp" | "privacy" | "terms", Metadata>;
+  docs: pageMetadata({
+    title: "Developer Documentation | DriftMap",
+    description: "Guides, CLI reference, private SDK documentation, API contracts, and CI integrations for DriftMap.",
+    canonical: "/docs",
+  }),
+  docsPlayground: pageMetadata({
+    title: "Contract Diff Playground | DriftMap Docs",
+    description: "Compare JSON samples and OpenAPI 3.0 YAML directly in your browser with custom rule overrides.",
+    canonical: "/docs/playground",
+  }),
+  docsApiReference: pageMetadata({
+    title: "Public & M2M API Reference | DriftMap Docs",
+    description: "OpenAPI 3.0.3 reference and Postman collection for DriftMap public health and bearer-token endpoints.",
+    canonical: "/docs/api-reference",
+  }),
+  docsIntegrations: pageMetadata({
+    title: "CI & Webhook Integrations | DriftMap Docs",
+    description: "Integrate DriftMap with GitHub Actions, GitLab CI, Bitbucket, Jenkins, Azure, CircleCI, Slack, and Discord.",
+    canonical: "/docs/integrations",
+  }),
+} satisfies Record<"home" | "pricing" | "workbench" | "onboarding" | "contractAtlas" | "signIn" | "signUp" | "privacy" | "terms" | "docs" | "docsPlayground" | "docsApiReference" | "docsIntegrations", Metadata>;

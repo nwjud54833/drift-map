@@ -3,7 +3,7 @@
  * `driftmap` — diff JSON payloads or OpenAPI 3.0 documents from the
  * command line, wrapping the same contract engine the web workbench uses.
  *
- * Run from a checkout with tsx (the package is not published to npm yet):
+ * Run the checkout version with tsx:
  *
  *   npx tsx frontend/bin/driftmap.ts diff baseline.json candidate.json
  *
@@ -23,6 +23,7 @@ import { inferContract } from "@/lib/contract/infer";
 import { MAX_IMPORT_BYTES } from "@/lib/contract/parse";
 import type { ChangeSeverity, ContractChange, ContractDirection, ContractNode, DiffSummary, PayloadSample, StoredContract } from "@/lib/contract/types";
 import { ruleIdFor } from "@/lib/driftmap/rules";
+import { CLI_VERSION, RULE_LABELS, ruleLabel } from "@/lib/driftmap/rule-catalog";
 import { parseImportArtifact } from "@/lib/workbench/import-artifact";
 import { dispatchDriftWebhook } from "@/lib/webhook";
 
@@ -48,7 +49,7 @@ export interface CompareOptions {
 }
 
 export type ParseResult =
-  | { ok: true; options: CompareOptions; help: boolean }
+  | { ok: true; options: CompareOptions; help: boolean; version?: boolean }
   | { ok: false; message: string };
 
 export const USAGE = `Usage: driftmap diff <baseline> <candidate> [options]
@@ -71,6 +72,15 @@ Options:
   --color <auto|always|never>           When to colorize (default: auto; colors need a TTY and NO_COLOR unset)
   --webhook-url <https-url>               Best-effort notification for breaking drift and baseline promotion
   --help                                Show this help
+  --version                             Print the checkout CLI package version
+
+Examples:
+  driftmap diff main.json candidate.json --format markdown --out report.md
+  driftmap diff old.yaml new.yaml --fail-on warning
+  driftmap diff --baseline "$DRIFTMAP_BASELINE_URL" --candidate candidate.json
+
+Use DRIFTMAP_BASELINE_TOKEN for hosted reads. Keep tokens out of arguments.
+Markdown review URLs can contain sample data. Use JSON for private reports.
 
 promote saves a candidate as the selected workspace baseline. Set
 DRIFTMAP_PROMOTE_TOKEN to a workspace-scoped promotion token.
@@ -95,37 +105,7 @@ const COLOR_MODES: readonly ColorMode[] = ["auto", "always", "never"];
  * the UI describe the same change with the same words; the CLI keeps them
  * column-length short. Unknown IDs fall back to the raw ID and log nothing.
  */
-export const RULE_LABELS: Readonly<Record<string, string>> = {
-  RULE_REQUIRED_FIELD_REMOVED: "Required field removed",
-  RULE_NULLABLE_FIELD_REMOVED: "Nullable field removed",
-  RULE_OPTIONAL_FIELD_REMOVED: "Optional field removed",
-  RULE_OPTIONAL_FIELD_ADDED: "Optional field added",
-  RULE_NULLABLE_ADDED: "Nullable field added",
-  RULE_NULL_INTRODUCED: "Null introduced",
-  RULE_FIELD_BECAME_NULLABLE: "Field became nullable",
-  RULE_NULLABILITY_REMOVED: "Nullability removed",
-  RULE_WIRE_TYPE_CHANGED: "Type changed",
-  RULE_STRING_FORMAT_CHANGED: "String format changed",
-  RULE_REQUIREDNESS_NARROWED: "Field became required",
-  RULE_REQUIRED_TO_OPTIONAL: "Required became optional",
-  RULE_ENUM_VALUE_SET_CHANGED: "Enum changed",
-  RULE_CONSTRAINT_TIGHTENED: "Constraint tightened",
-  RULE_ENDPOINT_ADDED: "Endpoint added",
-  RULE_ENDPOINT_REMOVED: "Endpoint removed",
-  RULE_PARAMETER_ADDED: "Parameter added",
-  RULE_PARAMETER_REMOVED: "Parameter removed",
-  RULE_PARAMETER_CHANGED: "Parameter changed",
-  RULE_REQUEST_SCHEMA_CHANGED: "Request schema changed",
-  RULE_RESPONSE_SCHEMA_CHANGED: "Response schema changed",
-  RULE_RESPONSE_STATUS_ADDED: "Response status added",
-  RULE_RESPONSE_STATUS_REMOVED: "Response status removed",
-  RULE_ADDITIONAL_PROPERTIES_CHANGED: "addl. properties changed",
-  RULE_CONTRACT_FORMAT_CHANGED: "Contract format changed",
-};
-
-export function ruleLabel(ruleId: string): string {
-  return RULE_LABELS[ruleId] ?? ruleId;
-}
+export { RULE_LABELS, ruleLabel };
 
 function oneOf<T extends string>(value: string, allowed: readonly T[], label: string): T | { error: string } {
   const match = allowed.find((candidate) => candidate === value);
@@ -151,11 +131,16 @@ export function parseCliArguments(argv: string[]): ParseResult {
         verbose: { type: "boolean" },
         color: { type: "string" },
         "webhook-url": { type: "string" },
-        help: { type: "boolean" },
+        help: { type: "boolean", short: "h" },
+        version: { type: "boolean", short: "v" },
       },
     });
   } catch (error) {
     return { ok: false, message: error instanceof Error ? error.message : "Unable to parse arguments." };
+  }
+
+  if (parsed.values.version) {
+    return { ok: true, options: emptyOptions(), help: false, version: true };
   }
 
   if (parsed.values.help) {
@@ -938,11 +923,23 @@ async function runPromoteCommand(argv: string[]): Promise<number> {
 
 async function main(): Promise<number> {
   const argv = process.argv.slice(2);
+  if (argv.length === 1 && argv[0] === "version") {
+    process.stdout.write(`driftmap-cli ${CLI_VERSION} (checkout)\n`);
+    return 0;
+  }
+  if (argv[0] === "help") {
+    process.stdout.write(USAGE + "\n");
+    return 0;
+  }
   if (argv[0] === "promote") return runPromoteCommand(argv.slice(1));
   const parsed = parseCliArguments(argv);
   if (!parsed.ok) {
     process.stderr.write(`${errorBlock(parsed.message)}\n\n${USAGE}\n`);
     return 2;
+  }
+  if (parsed.version) {
+    process.stdout.write(`driftmap-cli ${CLI_VERSION} (checkout)\n`);
+    return 0;
   }
   if (parsed.help) {
     process.stdout.write(`${USAGE}\n`);

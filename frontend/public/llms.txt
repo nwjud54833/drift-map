@@ -17,5 +17,6 @@ Local Workbench comparisons run in the browser and local workspaces are saved in
 
 - [DriftMap home](https://driftmap.in/)
 - [API contract Workbench](https://driftmap.in/workbench)
+- [Developer Documentation](https://driftmap.in/docs)
 - [Privacy Policy](https://driftmap.in/privacy)
 - [Terms of Service](https://driftmap.in/terms)
