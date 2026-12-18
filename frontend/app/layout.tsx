@@ -11,6 +11,7 @@ import "./landing-v4.css";
 import "./product.css";
 import "./studio.css";
 import "./commercial.css";
+import "./developer.css";
 import { Providers } from "./providers";
 import { ThemeProvider } from "@/components/theme/theme-provider";
 import { dashboardEnabled } from "@/lib/saas/rollout";

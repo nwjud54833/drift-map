@@ -115,6 +115,7 @@ export function SiteFooter({ onOpenWorkbench, onLaunchGraph }: {
         <button type="button" className={SECTION_LINK_CLASS} style={FOOTER_BUTTON_STYLE} onClick={onLaunchGraph}>3D force graph</button>
         <button type="button" className={SECTION_LINK_CLASS} style={FOOTER_BUTTON_STYLE} onClick={openCommandPalette}>Command (⌘K)</button>
         <button type="button" className={SECTION_LINK_CLASS} style={FOOTER_BUTTON_STYLE} onClick={() => openModal("tokens")}>Design tokens</button>
+        <Link className={SECTION_LINK_CLASS} href="/docs">Docs</Link>
         <Link className={SECTION_LINK_CLASS} href="/privacy">Privacy</Link>
         <Link className={SECTION_LINK_CLASS} href="/terms">Terms</Link>
       </nav>

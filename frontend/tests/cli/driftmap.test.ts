@@ -86,6 +86,16 @@ describe("parseCliArguments", () => {
     expect(parsed.help).toBe(true);
   });
 
+  it("treats --version and -v as version invocations", () => {
+    for (const flag of ["--version", "-v"]) {
+      const parsed = parseCliArguments([flag]);
+      expect(parsed.ok).toBe(true);
+      if (!parsed.ok) continue;
+      expect(parsed.version).toBe(true);
+      expect(parsed.help).toBe(false);
+    }
+  });
+
   it("rejects missing file paths", () => {
     expect(parseCliArguments(["compare", "a.json"]).ok).toBe(false);
     expect(parseCliArguments(["compare"]).ok).toBe(false);

@@ -1,0 +1,560 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "DriftMap Public & Machine-to-Machine API",
+    "version": "1.0.0",
+    "license": {
+      "name": "MIT",
+      "url": "https://opensource.org/licenses/MIT"
+    },
+    "description": "Supported public health and workspace-scoped bearer-token endpoints for DriftMap CI/CD integrations. Browser-session endpoints (workspace listing, saved diffs, billing, account notifications, and administration) require an authenticated application session and are intentionally excluded from this machine-to-machine contract."
+  },
+  "servers": [
+    {
+      "url": "https://driftmap.in",
+      "description": "Production DriftMap API"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Health",
+      "description": "Public service readiness probe."
+    },
+    {
+      "name": "Baselines",
+      "description": "Read or promote a workspace baseline using scoped bearer tokens."
+    },
+    {
+      "name": "Sharing",
+      "description": "Read-only badge and snapshot-bound review capabilities."
+    }
+  ],
+  "paths": {
+    "/api/health": {
+      "get": {
+        "tags": ["Health"],
+        "summary": "Check service health",
+        "description": "Lightweight public readiness probe reporting database connectivity, commit SHA, and running app version. Consumes no commercial quota.",
+        "operationId": "getHealth",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Service and database are reachable.",
+            "headers": {
+              "Cache-Control": {
+                "description": "Prevents proxy caching of live probe status.",
+                "schema": { "type": "string", "example": "no-store" }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/HealthStatus" },
+                "example": {
+                  "status": "ok",
+                  "db": "connected",
+                  "commit": "030827cd10ddd06d04b6f8f37a2f295df30298a9",
+                  "version": "2.5.13"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database check failed; service is degraded.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/HealthStatus" },
+                "example": {
+                  "status": "degraded",
+                  "db": "error",
+                  "commit": "unknown",
+                  "version": "2.5.13"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/baseline": {
+      "parameters": [
+        { "$ref": "#/components/parameters/WorkspaceId" }
+      ],
+      "get": {
+        "tags": ["Baselines"],
+        "summary": "Read workspace baseline",
+        "description": "Returns the selected baseline snapshot contract and stored payload samples (when available) for a single workspace. Prefer sending the scoped read token in the `Authorization: Bearer <token>` header. A legacy `?token=` query parameter is accepted for compatibility, and browser sessions may authenticate via cookie. Consumes one hosted CI operation per successful read.",
+        "operationId": "readBaseline",
+        "security": [
+          { "readToken": [] }
+        ],
+        "parameters": [
+          {
+            "name": "token",
+            "in": "query",
+            "required": false,
+            "deprecated": true,
+            "description": "Legacy query-string read token (used only when Authorization header is absent). Prefer Authorization: Bearer <token> so credentials stay out of URLs and logs.",
+            "schema": { "type": "string", "minLength": 1, "maxLength": 4096 }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Selected workspace baseline contract and samples.",
+            "headers": {
+              "Cache-Control": { "schema": { "type": "string", "example": "private, no-store" } },
+              "Referrer-Policy": { "schema": { "type": "string", "example": "no-referrer" } },
+              "Vary": { "schema": { "type": "string", "example": "Authorization, Cookie" } }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/BaselineResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "413": { "$ref": "#/components/responses/PayloadTooLarge" },
+          "429": { "$ref": "#/components/responses/RateOrQuotaLimited" },
+          "500": { "$ref": "#/components/responses/InternalError" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      },
+      "post": {
+        "tags": ["Baselines"],
+        "summary": "Promote workspace baseline",
+        "description": "Atomically saves a passing JSON sample, sample array, or OpenAPI 3.0 document as the workspace's new selected baseline snapshot. Requires a workspace-scoped `promote` bearer token (read, badge, and review tokens are rejected). Consumes one hosted CI operation and one snapshot slot toward workspace allowances. When `commitSha` is supplied, its lowercase value serves as the idempotency key and takes precedence over the `Idempotency-Key` header. Never retry uncertain writes automatically without verifying the active baseline.",
+        "operationId": "promoteBaseline",
+        "security": [
+          { "promoteToken": [] }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Optional retry key (1–256 printable non-space ASCII characters). Ignored when `commitSha` is provided in the JSON body. Completed duplicates return HTTP 409.",
+            "schema": { "type": "string", "pattern": "^[\\x21-\\x7e]{1,256}$" }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/PromoteRequest" },
+              "example": {
+                "document": "{\"id\":1,\"currency\":\"USD\"}",
+                "versionLabel": "main 2026-12-19",
+                "commitSha": "030827cd10ddd06d04b6f8f37a2f295df30298a9",
+                "actor": "github-actions[bot]"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Baseline snapshot created and promoted.",
+            "headers": {
+              "Cache-Control": { "schema": { "type": "string", "example": "no-store" } }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/PromoteResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "413": { "$ref": "#/components/responses/PayloadTooLarge" },
+          "429": { "$ref": "#/components/responses/RateOrQuotaLimited" },
+          "500": { "$ref": "#/components/responses/InternalError" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/badge": {
+      "parameters": [
+        { "$ref": "#/components/parameters/WorkspaceId" }
+      ],
+      "get": {
+        "tags": ["Sharing"],
+        "summary": "Render workspace contract badge SVG",
+        "description": "Returns an SVG status badge showing the selected baseline's contract path count. Accepts a `badge`-scoped token (preferred for README embeds) or a `read`-scoped token via `Authorization: Bearer <token>` or `?token=` query parameter. Consumes no hosted CI debit, though rate limits still apply.",
+        "operationId": "getWorkspaceBadge",
+        "security": [
+          { "badgeToken": [] },
+          { "readToken": [] }
+        ],
+        "parameters": [
+          {
+            "name": "token",
+            "in": "query",
+            "required": false,
+            "description": "Badge-scoped token for Markdown image embeds where custom Authorization headers cannot be set.",
+            "schema": { "type": "string", "minLength": 1, "maxLength": 4096 }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "SVG contract path count badge.",
+            "headers": {
+              "Cache-Control": { "schema": { "type": "string", "example": "private, no-store" } },
+              "Referrer-Policy": { "schema": { "type": "string", "example": "no-referrer" } },
+              "X-Content-Type-Options": { "schema": { "type": "string", "example": "nosniff" } },
+              "Vary": { "schema": { "type": "string", "example": "Authorization" } }
+            },
+            "content": {
+              "image/svg+xml": {
+                "schema": { "type": "string" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": {
+            "description": "Missing, malformed, expired, revoked, or wrong-scope badge token. Returns text/plain for header/signature failures and application/json for revoked or expired database grants.",
+            "content": {
+              "text/plain": {
+                "schema": { "type": "string", "example": "A valid workspace badge token is required." }
+              },
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ErrorResponse" }
+              }
+            }
+          },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "429": { "$ref": "#/components/responses/RateOrQuotaLimited" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    },
+    "/api/v1/workspaces/{workspaceId}/review": {
+      "parameters": [
+        { "$ref": "#/components/parameters/WorkspaceId" }
+      ],
+      "get": {
+        "tags": ["Sharing"],
+        "summary": "Fetch snapshot-bound shared review",
+        "description": "Returns the immutable baseline and candidate pair bound to a `review`-scoped bearer token. Query-string tokens are not accepted. Consumes no hosted CI debit, though rate limits still apply. Revoking the grant or deleting either snapshot invalidates the link.",
+        "operationId": "getWorkspaceReview",
+        "security": [
+          { "reviewToken": [] }
+        ],
+        "responses": {
+          "200": {
+            "description": "Review payload containing bound baseline and candidate documents.",
+            "headers": {
+              "Cache-Control": { "schema": { "type": "string", "example": "private, no-store" } },
+              "Referrer-Policy": { "schema": { "type": "string", "example": "no-referrer" } },
+              "Vary": { "schema": { "type": "string", "example": "Authorization" } }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ReviewResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "413": { "$ref": "#/components/responses/PayloadTooLarge" },
+          "429": { "$ref": "#/components/responses/RateOrQuotaLimited" },
+          "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "readToken": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "DriftMap HMAC v1",
+        "description": "Workspace-scoped read token (90-day lifetime). Issued via the signed-in Workbench CI export dialog. Grants read access to one workspace's selected baseline (and badge)."
+      },
+      "promoteToken": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "DriftMap HMAC v1",
+        "description": "Workspace-scoped promote token (90-day lifetime). Grants atomic baseline promotion via POST /baseline only. Keep in protected branch CI environments."
+      },
+      "badgeToken": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "DriftMap HMAC v1",
+        "description": "Workspace-scoped badge token (90-day lifetime). Exposes only the SVG contract path count badge."
+      },
+      "reviewToken": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "DriftMap HMAC v1",
+        "description": "Snapshot-bound review token (90-day lifetime). Grants read-only access to the specific baseline and candidate snapshot pair encoded in the token."
+      }
+    },
+    "parameters": {
+      "WorkspaceId": {
+        "name": "workspaceId",
+        "in": "path",
+        "required": true,
+        "description": "UUID of the target DriftMap workspace.",
+        "schema": { "type": "string", "format": "uuid" }
+      }
+    },
+    "headers": {
+      "RetryAfter": {
+        "description": "Seconds until the caller may retry after a rate or quota limit.",
+        "schema": { "type": "integer", "minimum": 1 }
+      },
+      "RateLimitReset": {
+        "description": "Seconds until the current fixed rate-limit window resets.",
+        "schema": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "responses": {
+      "BadRequest": {
+        "description": "Malformed workspace ID, invalid JSON body, or unsupported document format.",
+        "content": {
+          "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+        }
+      },
+      "Unauthorized": {
+        "description": "Missing, malformed, expired, revoked, or wrong-scope bearer token.",
+        "content": {
+          "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+        }
+      },
+      "Forbidden": {
+        "description": "Feature unavailable on the account plan or account suspended.",
+        "content": {
+          "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+        }
+      },
+      "NotFound": {
+        "description": "Workspace, baseline snapshot, or bound review snapshot not found.",
+        "content": {
+          "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+        }
+      },
+      "Conflict": {
+        "description": "Duplicate idempotency key/commit SHA or invalid idempotency key (`code: \"key\"`).",
+        "content": {
+          "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+        }
+      },
+      "PayloadTooLarge": {
+        "description": "Request body exceeds 4 MiB, document exceeds 2 MiB, or serialized baseline/review exceeds response cap.",
+        "content": {
+          "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+        }
+      },
+      "RateOrQuotaLimited": {
+        "description": "Account burst/rate limit or commercial quota exhausted.",
+        "headers": {
+          "Retry-After": { "$ref": "#/components/headers/RetryAfter" },
+          "RateLimit-Reset": { "$ref": "#/components/headers/RateLimitReset" }
+        },
+        "content": {
+          "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+        }
+      },
+      "InternalError": {
+        "description": "Unexpected server error while loading or promoting the baseline.",
+        "content": {
+          "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+        }
+      },
+      "ServiceUnavailable": {
+        "description": "Metering/accounting subsystem or database unavailable.",
+        "content": {
+          "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
+        }
+      }
+    },
+    "schemas": {
+      "ContractDirection": {
+        "type": "string",
+        "enum": ["response", "request", "event"]
+      },
+      "HealthStatus": {
+        "type": "object",
+        "required": ["status", "db", "commit", "version"],
+        "properties": {
+          "status": { "type": "string", "enum": ["ok", "degraded"] },
+          "db": { "type": "string", "enum": ["connected", "error"] },
+          "commit": { "type": "string" },
+          "version": { "type": "string" }
+        }
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "required": ["error"],
+        "properties": {
+          "error": { "type": "string", "description": "Human-readable failure summary without secrets or customer usage internals." },
+          "code": { "type": "string", "description": "Optional machine-readable policy/meter error code (`token`, `feature`, `suspended`, `key`, `already_completed`, `limit`, `unavailable`). Bearer HTTP 429 responses are normalized to `limit` to conceal account quota internals." }
+        }
+      },
+      "ContractNode": {
+        "type": "object",
+        "required": ["pointer", "label", "kinds", "presentInSamples", "totalSamples", "required", "examples"],
+        "properties": {
+          "pointer": { "type": "string" },
+          "label": { "type": "string" },
+          "kinds": {
+            "type": "array",
+            "items": { "type": "string", "enum": ["string", "number", "boolean", "null", "object", "array"] }
+          },
+          "presentInSamples": { "type": "integer", "minimum": 0 },
+          "totalSamples": { "type": "integer", "minimum": 0 },
+          "required": { "type": "boolean" },
+          "examples": { "type": "array", "items": {} },
+          "presentInItems": { "type": "integer", "minimum": 0 },
+          "totalItems": { "type": "integer", "minimum": 0 },
+          "itemCount": { "type": "integer", "minimum": 0 },
+          "sampleFormat": { "type": "string", "enum": ["iso-date", "day-first-date", "email", "uuid", "jwt", "mixed", "plain"] },
+          "sampleFormats": {
+            "type": "array",
+            "items": { "type": "string", "enum": ["iso-date", "day-first-date", "email", "uuid", "jwt", "plain"] }
+          }
+        }
+      },
+      "InferredContract": {
+        "type": "object",
+        "required": ["rootKinds", "nodes", "fingerprint", "generatedAt", "inferenceVersion"],
+        "properties": {
+          "rootKinds": { "type": "array", "items": { "type": "string" } },
+          "nodes": { "type": "array", "items": { "$ref": "#/components/schemas/ContractNode" } },
+          "fingerprint": { "type": "string" },
+          "generatedAt": { "type": "string", "format": "date-time" },
+          "inferenceVersion": { "type": "integer", "enum": [1] }
+        }
+      },
+      "OpenApiContract": {
+        "type": "object",
+        "required": ["kind", "version", "title", "document", "operations", "nodes"],
+        "properties": {
+          "kind": { "type": "string", "enum": ["openapi"] },
+          "version": { "type": "string", "enum": ["3.0"] },
+          "title": { "type": "string" },
+          "document": { "type": "object", "additionalProperties": true },
+          "operations": { "type": "array", "items": { "type": "object", "additionalProperties": true } },
+          "nodes": { "type": "array", "items": { "$ref": "#/components/schemas/ContractNode" } }
+        }
+      },
+      "StoredContract": {
+        "oneOf": [
+          { "$ref": "#/components/schemas/InferredContract" },
+          { "$ref": "#/components/schemas/OpenApiContract" }
+        ]
+      },
+      "Baseline": {
+        "type": "object",
+        "required": ["workspaceId", "workspaceName", "direction", "snapshotId", "versionLabel", "contract", "samples"],
+        "properties": {
+          "workspaceId": { "type": "string", "format": "uuid" },
+          "workspaceName": { "type": "string" },
+          "direction": { "$ref": "#/components/schemas/ContractDirection" },
+          "snapshotId": { "type": "string", "format": "uuid" },
+          "versionLabel": { "type": "string" },
+          "contract": { "$ref": "#/components/schemas/StoredContract" },
+          "samples": {
+            "type": "array",
+            "description": "Original payload sample values when available (empty for OpenAPI baselines).",
+            "items": {}
+          }
+        }
+      },
+      "BaselineResponse": {
+        "type": "object",
+        "required": ["baseline"],
+        "properties": {
+          "baseline": { "$ref": "#/components/schemas/Baseline" }
+        }
+      },
+      "PromoteRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["document"],
+        "properties": {
+          "document": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2097152,
+            "description": "Raw JSON object, nonempty JSON object array, or OpenAPI 3.0 JSON/YAML document (max 2 MiB)."
+          },
+          "versionLabel": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "Optional display label for the new snapshot. Defaults to `main YYYY-MM-DD`."
+          },
+          "commitSha": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{7,64}$",
+            "description": "Optional commit SHA recorded in promotion audit notes and used as the lowercase idempotency key."
+          },
+          "actor": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.\\[\\]-]{1,100}$",
+            "description": "Optional CI actor recorded in promotion audit notes."
+          }
+        }
+      },
+      "PromoteResponse": {
+        "type": "object",
+        "required": ["status", "snapshot"],
+        "properties": {
+          "status": { "type": "string", "enum": ["promoted"] },
+          "snapshot": {
+            "type": "object",
+            "required": ["id", "versionLabel", "createdAt"],
+            "properties": {
+              "id": { "type": "string", "format": "uuid" },
+              "versionLabel": { "type": "string" },
+              "createdAt": { "type": "string", "format": "date-time" }
+            }
+          }
+        }
+      },
+      "ReviewSnapshotDocument": {
+        "type": "object",
+        "required": ["id", "versionLabel", "document"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "versionLabel": { "type": "string" },
+          "document": {
+            "description": "OpenAPI document object for OpenAPI snapshots, a single sample object, or an array of sample objects."
+          }
+        }
+      },
+      "ReviewResponse": {
+        "type": "object",
+        "required": ["review"],
+        "properties": {
+          "review": {
+            "type": "object",
+            "required": ["version", "workspace", "baseline", "candidate"],
+            "properties": {
+              "version": { "type": "integer", "enum": [1] },
+              "workspace": {
+                "type": "object",
+                "required": ["id", "name", "direction"],
+                "properties": {
+                  "id": { "type": "string", "format": "uuid" },
+                  "name": { "type": "string" },
+                  "direction": { "$ref": "#/components/schemas/ContractDirection" }
+                }
+              },
+              "baseline": { "$ref": "#/components/schemas/ReviewSnapshotDocument" },
+              "candidate": { "$ref": "#/components/schemas/ReviewSnapshotDocument" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

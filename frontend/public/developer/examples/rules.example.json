@@ -1,0 +1,7 @@
+{
+  "rules": {
+    "RULE_REQUIRED_FIELD_REMOVED": "breaking",
+    "RULE_FIELD_BECAME_NULLABLE": "warning",
+    "RULE_OPTIONAL_FIELD_ADDED": "safe"
+  }
+}

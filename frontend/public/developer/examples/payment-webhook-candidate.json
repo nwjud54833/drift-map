@@ -1,0 +1,10 @@
+{
+  "id": "evt_2048",
+  "type": "payment.succeeded",
+  "data": {
+    "payment_id": "pay_91",
+    "total": {
+      "amount": 1299
+    }
+  }
+}

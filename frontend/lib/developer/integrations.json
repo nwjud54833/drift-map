@@ -1,0 +1,82 @@
+[
+  {
+    "id": "github-actions",
+    "name": "GitHub Actions",
+    "type": "Native",
+    "description": "Gate pull requests, update one sticky Markdown report, and optionally promote passing main baselines using a verified immutable commit SHA.",
+    "file": ".github/workflows/driftmap.yml",
+    "code": "name: Contract check\non:\n  pull_request:\n  push:\n    branches: [main]\npermissions:\n  contents: read\n  pull-requests: write\njobs:\n  contract:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      # Pinned to verified DriftMap commit SHA (contains action.yml)\n      - uses: nwjud54833/drift-map@dbb47b4fab879e3707e201c4e0b843b86c42ddd8\n        with:\n          baseline-path: main.json\n          candidate-path: candidate.json\n          github-token: ${{ secrets.GITHUB_TOKEN }}\n          fail-on: breaking"
+  },
+  {
+    "id": "gitlab",
+    "name": "GitLab CI",
+    "type": "CI template",
+    "description": "Fail a merge request job on breaking drift and archive the Markdown report artifact.",
+    "file": ".gitlab-ci.yml",
+    "code": "contract_diff:\n  image: node:22\n  script:\n    - npm ci --prefix packages/driftmap\n    - npm run build --prefix packages/driftmap\n    - node packages/driftmap/dist/cli.js diff main.json candidate.json --fail-on breaking --format markdown --out drift-report.md\n  artifacts:\n    when: always\n    paths:\n      - drift-report.md"
+  },
+  {
+    "id": "bitbucket",
+    "name": "Bitbucket Pipelines",
+    "type": "CI template",
+    "description": "Run a contract check on each pull request or default pipeline.",
+    "file": "bitbucket-pipelines.yml",
+    "code": "image: node:22\npipelines:\n  default:\n    - step:\n        name: DriftMap contract gate\n        script:\n          - npm ci --prefix packages/driftmap\n          - npm run build --prefix packages/driftmap\n          - node packages/driftmap/dist/cli.js diff main.json candidate.json --fail-on breaking --format text"
+  },
+  {
+    "id": "jenkins",
+    "name": "Jenkins",
+    "type": "CI template",
+    "description": "Propagate DriftMap exit codes (0 pass, 1 drift, 2 error) from a Unix build agent.",
+    "file": "Jenkinsfile",
+    "code": "pipeline {\n  agent any\n  stages {\n    stage('Contract Check') {\n      steps {\n        sh 'npm ci --prefix packages/driftmap'\n        sh 'npm run build --prefix packages/driftmap'\n        sh 'node packages/driftmap/dist/cli.js diff main.json candidate.json --fail-on breaking'\n      }\n    }\n  }\n}"
+  },
+  {
+    "id": "azure",
+    "name": "Azure Pipelines",
+    "type": "CI template",
+    "description": "Check contract drift on main pushes and pull requests using Node.js 22.",
+    "file": "azure-pipelines.yml",
+    "code": "trigger: [main]\npool:\n  vmImage: ubuntu-latest\nsteps:\n  - task: NodeTool@0\n    inputs:\n      versionSpec: '22.x'\n  - script: |\n      npm ci --prefix packages/driftmap\n      npm run build --prefix packages/driftmap\n      node packages/driftmap/dist/cli.js diff main.json candidate.json --fail-on breaking"
+  },
+  {
+    "id": "circleci",
+    "name": "CircleCI",
+    "type": "CI template",
+    "description": "Run an isolated contract comparison inside a pinned Node container.",
+    "file": ".circleci/config.yml",
+    "code": "version: 2.1\njobs:\n  contract-check:\n    docker:\n      - image: cimg/node:22.14\n    steps:\n      - checkout\n      - run: npm ci --prefix packages/driftmap\n      - run: npm run build --prefix packages/driftmap\n      - run: node packages/driftmap/dist/cli.js diff main.json candidate.json --fail-on breaking\nworkflows:\n  contracts:\n    jobs: [contract-check]"
+  },
+  {
+    "id": "slack",
+    "name": "Slack",
+    "type": "Webhook",
+    "description": "Send Block Kit breaking-drift and promotion notices to hooks.slack.com (SSRF-safe HTTPS only).",
+    "file": "Protected CI shell step",
+    "code": "# Store SLACK_WEBHOOK_URL (https://hooks.slack.com/...) in your CI secret manager.\n# Best-effort delivery: webhook failures never override the CLI exit code.\nnode packages/driftmap/dist/cli.js diff main.json candidate.json \\\n  --fail-on breaking \\\n  --webhook-url \"$SLACK_WEBHOOK_URL\""
+  },
+  {
+    "id": "discord",
+    "name": "Discord",
+    "type": "Webhook",
+    "description": "Post rich embed summaries with allowed_mentions disabled to discord.com/api/webhooks/*.",
+    "file": "Protected CI shell step",
+    "code": "# Store DISCORD_WEBHOOK_URL (https://discord.com/api/webhooks/...) in your CI secret manager.\nnode packages/driftmap/dist/cli.js diff main.json candidate.json \\\n  --fail-on breaking \\\n  --webhook-url \"$DISCORD_WEBHOOK_URL\""
+  },
+  {
+    "id": "webhook",
+    "name": "HTTPS webhook",
+    "type": "Webhook",
+    "description": "Deliver structured JSON ({ text, blocks, embeds }) to any public HTTPS endpoint on port 443. Private IPs, localhost, and credentials in URLs are rejected.",
+    "file": "Protected CI shell step",
+    "code": "# Store DRIFTMAP_WEBHOOK_URL (public HTTPS endpoint on port 443) in your secret manager.\n# For baseline promotions, pass --webhook-url to `promote` as well.\nnode packages/driftmap/dist/cli.js diff main.json candidate.json \\\n  --fail-on breaking \\\n  --webhook-url \"$DRIFTMAP_WEBHOOK_URL\""
+  },
+  {
+    "id": "postman",
+    "name": "Postman",
+    "type": "Collection",
+    "description": "Import the collection for /api/health, baseline read/promote, badge SVG, and snapshot-bound review endpoints.",
+    "file": "Import collection URL",
+    "code": "https://driftmap.in/developer/postman.json"
+  }
+]

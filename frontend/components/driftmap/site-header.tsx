@@ -91,6 +91,7 @@ export function SiteHeader({ billing = true }: { billing?: boolean } = {}) {
       <nav className="dm-switch" aria-label="Application">
         <Link href="/" aria-current={pathname === "/" ? "page" : undefined}><PanelsTopLeft aria-hidden size={14} />Home</Link>
         <Link href="/workbench" aria-current={pathname === "/workbench" ? "page" : undefined}><Terminal aria-hidden size={14} /><span>Workbench</span></Link>
+        <Link href="/docs" aria-current={pathname?.startsWith("/docs") ? "page" : undefined}>Docs</Link>
         <Link href="/pricing" aria-current={pathname === "/pricing" ? "page" : undefined}>Pricing</Link>
       </nav>
       <div className="dm-nav-tools">
