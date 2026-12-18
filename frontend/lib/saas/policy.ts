@@ -79,7 +79,7 @@ export function windowFor(now: Date, anchor?: Date) {
 export class Denied extends Error {
   constructor(
     message: string,
-    readonly status: 401 | 403 | 409 | 429 | 503,
+    readonly status: 401 | 403 | 409 | 413 | 429 | 503,
     readonly code: string,
     readonly retry?: number,
     readonly limit?: number,

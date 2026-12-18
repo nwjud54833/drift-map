@@ -311,7 +311,15 @@
         "schema": { "type": "integer", "minimum": 1 }
       },
       "RateLimitReset": {
-        "description": "Seconds until the current fixed rate-limit window resets.",
+        "description": "Seconds until the current fixed rate-limit or quota window resets.",
+        "schema": { "type": "integer", "minimum": 0 }
+      },
+      "RateLimitLimit": {
+        "description": "Maximum requests permitted in the active window (emitted on session responses and rate-limit denials; suppressed on successful bearer calls to avoid exposing account tier internals).",
+        "schema": { "type": "integer", "minimum": 0 }
+      },
+      "RateLimitRemaining": {
+        "description": "Remaining requests in the active window (emitted on session responses and rate-limit denials).",
         "schema": { "type": "integer", "minimum": 0 }
       }
     },
@@ -347,16 +355,18 @@
         }
       },
       "PayloadTooLarge": {
-        "description": "Request body exceeds 4 MiB, document exceeds 2 MiB, or serialized baseline/review exceeds response cap.",
+        "description": "Request body exceeds 4 MiB, document exceeds the 2 MiB transport cap or plan `documentBytes` allowance (`code: \"documentBytes\"`), or serialized baseline/review exceeds response cap.",
         "content": {
           "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
         }
       },
       "RateOrQuotaLimited": {
-        "description": "Account burst/rate limit or commercial quota exhausted.",
+        "description": "Account burst/rate limit or commercial quota exhausted. Bearer-token 429 responses normalize `code` to `\"limit\"` to conceal internal usage counts.",
         "headers": {
           "Retry-After": { "$ref": "#/components/headers/RetryAfter" },
-          "RateLimit-Reset": { "$ref": "#/components/headers/RateLimitReset" }
+          "RateLimit-Reset": { "$ref": "#/components/headers/RateLimitReset" },
+          "RateLimit-Limit": { "$ref": "#/components/headers/RateLimitLimit" },
+          "RateLimit-Remaining": { "$ref": "#/components/headers/RateLimitRemaining" }
         },
         "content": {
           "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } }
@@ -395,7 +405,7 @@
         "required": ["error"],
         "properties": {
           "error": { "type": "string", "description": "Human-readable failure summary without secrets or customer usage internals." },
-          "code": { "type": "string", "description": "Optional machine-readable policy/meter error code (`token`, `feature`, `suspended`, `key`, `already_completed`, `limit`, `unavailable`). Bearer HTTP 429 responses are normalized to `limit` to conceal account quota internals." }
+          "code": { "type": "string", "description": "Optional machine-readable policy/meter error code (`token`, `feature`, `suspended`, `key`, `already_completed`, `documentBytes`, `limit`, `unavailable`). Bearer HTTP 429 responses are normalized to `limit` to conceal account quota internals; oversized plan documents return HTTP 413 with `documentBytes`." }
         }
       },
       "ContractNode": {

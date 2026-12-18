@@ -477,7 +477,7 @@ it("rejects oversized documents without consuming API or comparison allowances",
     candidate: { label: "v2", payloads: [{}] },
   };
   await override({ documentBytes: 12, apiRequests: 1 });
-  expect((await diff.POST(post(payload))).status).toBe(429);
+  expect((await diff.POST(post(payload))).status).toBe(413);
   expect(await used()).toBe(0);
   expect(await db.usageCounter.count({ where: { period: { userId } } })).toBe(0);
   await override({ documentBytes: "unlimited", apiRequests: 1 });
@@ -1015,4 +1015,49 @@ it("uses the same expiry instant as the entitlement engine for trials, cancellat
     expect(access.state).toBe(expected);
     expect(access.plan.id).toBe("free");
   }
+});
+
+it("emits inline transactional threshold notifications for all resource writes and admin adjust without sync", async () => {
+  await override({ workspaces: 1, snapshots: 2, tokens: 1, reviews: 1, ci: 10, bytes: 1000000 });
+  const createdRes = await diff.POST(
+    post({
+      direction: "response",
+      workspaceName: "Inline notice workspace",
+      baseline: { label: "v1", payloads: [{ id: 1, currency: "USD" }] },
+      candidate: { label: "v2", payloads: [{ id: 1 }] },
+    }),
+  );
+  expect(createdRes.status).toBe(201);
+  const createdBody = await createdRes.json();
+  const wsId: string = createdBody.workspaceId;
+
+  // Trigger inline bytes notification by tightening limit just above current logical storage
+  const usedBytes = await inTransaction((tx) => storage(tx, userId));
+  await override({ workspaces: 1, snapshots: 2, tokens: 1, reviews: 1, ci: 10, bytes: usedBytes + 600 });
+  const wsPatch = await workspaces.POST(post({ name: "Overbytes", direction: "response" }));
+  expect(wsPatch.status).toBe(429);
+  await override({ workspaces: 2, snapshots: 2, tokens: 1, reviews: 1, ci: 10, bytes: usedBytes + 500 });
+  const ws2Res = await workspaces.POST(post({ name: "Second", direction: "response" }));
+  expect(ws2Res.status).toBe(201);
+
+  // Trigger inline CI token and review link notifications (1/1 each)
+  const ciRes = await token.POST(post({ scope: "read" }), { params: Promise.resolve({ workspaceId: wsId }) });
+  expect(ciRes.status).toBe(200);
+  const reviewRes = await token.POST(post({ scope: "review" }), { params: Promise.resolve({ workspaceId: wsId }) });
+  expect(reviewRes.status).toBe(200);
+
+  // Trigger inline admin adjust notification (8/10 = 80%)
+  await adminAction({ action: "adjust", resource: "ci", delta: 8 });
+
+  // Rejected third workspace must roll back without duplicating or adding phantom notices
+  expect((await workspaces.POST(post({ name: "Blocked", direction: "response" }))).status).toBe(429);
+
+  // Inspect DB directly — NO notifications { action: "sync" } called!
+  const keys = (await db.notification.findMany({ where: { userId }, select: { key: true } })).map((n) => n.key);
+  expect(keys.some((k) => /^limit:workspaces:.*:100$/.test(k))).toBe(true);
+  expect(keys.some((k) => /^limit:snapshots:.*:100$/.test(k))).toBe(true);
+  expect(keys.some((k) => /^limit:bytes:.*:(80|90|100)$/.test(k))).toBe(true);
+  expect(keys.some((k) => /^limit:tokens:.*:100$/.test(k))).toBe(true);
+  expect(keys.some((k) => /^limit:reviews:.*:100$/.test(k))).toBe(true);
+  expect(keys.some((k) => /^limit:ci:.*:80$/.test(k))).toBe(true);
 });

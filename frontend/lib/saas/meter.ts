@@ -6,11 +6,13 @@ import {
   entitlement,
   inTransaction,
   lockCustomer,
+  periodFor,
   reserve,
   storage,
   type Access,
   type Tx,
 } from "./ledger";
+import { notify, thresholds } from "./notifications";
 import { recording } from "./rollout";
 import { Denied, problem, type Features } from "./policy";
 
@@ -56,9 +58,15 @@ export async function issueGrant(
         reference: workspaceId,
       },
     });
-  return tx.accessGrant.create({
+  const grant = await tx.accessGrant.create({
     data: { userId: a.userId, kind, workspaceId, binding, expiresAt: expiry ?? new Date(+a.now + 90 * 86400000) },
   });
+  if (recording()) {
+    const resource = kind === "ci" ? "tokens" : "reviews";
+    const period = await periodFor(tx, a);
+    await notify(tx, a.userId, thresholds(resource, count + 1, a.limits[resource], period.start.toISOString()));
+  }
+  return grant;
 }
 
 async function verifyGrant(tx: Tx, a: Access, c: BaselineTokenClaims) {
@@ -169,9 +177,35 @@ export async function metered(
       const before = writes ? await storage(tx, userId) : 0;
       const response = await work(tx, a);
       if (!response.ok) throw new AbortResponse(response);
-      if (writes) {
-        const after = await storage(tx, userId);
-        if (after > before) await checkLimit(tx, a, "bytes", after);
+      const after = writes ? await storage(tx, userId) : 0;
+      if (writes && after > before) await checkLimit(tx, a, "bytes", after);
+      if (recording() && (createWorkspace || snapshots || (writes && after > before))) {
+        const period = await periodFor(tx, a);
+        const windowKey = period.start.toISOString();
+        const notices = [];
+        if (createWorkspace) {
+          const totalWorkspaces = await tx.workspace.count({ where: { userId } });
+          notices.push(...thresholds("workspaces", totalWorkspaces, a.limits.workspaces, windowKey));
+        }
+        if (snapshots) {
+          let totalSnapshots: number;
+          if (workspaceId) {
+            totalSnapshots = await tx.contractSnapshot.count({ where: { workspaceId, workspace: { userId } } });
+          } else {
+            // Covers routes like POST /api/v1/diffs that create a workspace and snapshots in one call.
+            const counts = await tx.contractSnapshot.groupBy({
+              by: ["workspaceId"],
+              where: { workspace: { userId } },
+              _count: { _all: true },
+            });
+            totalSnapshots = counts.reduce((max, row) => Math.max(max, row._count._all), 0);
+          }
+          notices.push(...thresholds("snapshots", totalSnapshots, a.limits.snapshots, windowKey));
+        }
+        if (writes && after > before) {
+          notices.push(...thresholds("bytes", after, a.limits.bytes, windowKey));
+        }
+        await notify(tx, userId, notices);
       }
       if (recording() || requestHash)
         await tx.usageEvent.create({

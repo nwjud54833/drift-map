@@ -41,7 +41,16 @@ class _StubHandler(BaseHTTPRequestHandler):
             self._send_json(503, {"error": "Transient", "code": "unavailable"}, {"Retry-After": "0"})
             return
         if type(self).mode == "rate_limit":
-            self._send_json(429, {"error": "Quota exhausted", "code": "quota"}, {"Retry-After": "15"})
+            self._send_json(
+                429,
+                {"error": "Quota exhausted", "code": "quota"},
+                {
+                    "Retry-After": "15",
+                    "RateLimit-Limit": "30",
+                    "RateLimit-Remaining": "0",
+                    "RateLimit-Reset": "15",
+                },
+            )
             return
         self._send_json(200, {
             "baseline": {
@@ -127,6 +136,9 @@ class DriftMapPythonSdkTests(unittest.TestCase):
         self.assertEqual(ctx.exception.status, 429)
         self.assertEqual(ctx.exception.server_code, "quota")
         self.assertEqual(ctx.exception.retry_after, 15)
+        self.assertEqual(ctx.exception.rate_limit_limit, 30)
+        self.assertEqual(ctx.exception.rate_limit_remaining, 0)
+        self.assertEqual(ctx.exception.rate_limit_reset, 15)
         self.assertEqual(len(_StubHandler.calls), 1)
 
     def test_promote_sends_metadata_and_never_retries(self):

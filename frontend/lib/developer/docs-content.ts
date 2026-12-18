@@ -651,9 +651,9 @@ const ENRICHMENTS: Record<string, ArticleEnrichment> = {
         id: "alerts",
         heading: "Account inbox events",
         bullets: [
-          "Usage allowance thresholds at 80%, 90%, and 100%.",
-          "Subscription assignments, pending request decisions, and expiry reminders.",
-          "Operator announcements. Mark individual notices or the entire inbox as read from the header bell.",
+          "Usage allowance thresholds at 80%, 90%, and 100% emitted transactionally for all nine metered resources (comparisons, daily, ci, apiRequests, workspaces, snapshots, bytes, tokens, and reviews) and deduplicated per billing window.",
+          "Administrative quota adjustments above a threshold also emit deduplicated notifications.",
+          "Subscription assignments, pending request decisions, and expiry reminders (reconciled on inbox sync). Mark individual notices or the entire inbox as read from the header bell.",
         ],
       },
     ],
@@ -825,7 +825,8 @@ const ENRICHMENTS: Record<string, ArticleEnrichment> = {
         id: "backoff",
         heading: "Handling HTTP 429 responses",
         bullets: [
-          "Read the Retry-After and RateLimit-Reset response headers (seconds).",
+          "Read Retry-After, RateLimit-Reset, RateLimit-Limit, and RateLimit-Remaining response headers when provided (session routes always emit window counts; bearer 429s normalize code to \"limit\").",
+          "Plan documentBytes violations return HTTP 413 (code: \"documentBytes\"), distinct from rate/quota HTTP 429 responses.",
           "Reduce parallel CI jobs hitting the same account or grant.",
           "Remember observation mode still enforces abuse protection rate ceilings.",
           "In the Python SDK, opt-in retries apply only to GET 502–504; HTTP 429 and POST writes never retry automatically.",

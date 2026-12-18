@@ -22,10 +22,12 @@ function amount(n: number | "unlimited", key: Metric) {
 
 export function UsageMetric({ label, resource, data }: { label: string; resource: Metric; data: Meter }) {
   const used = data.used[resource], limit = data.limits[resource], remaining = data.remaining[resource];
-  return <div className="dm-usage-value">
+  const ratio = limit === "unlimited" ? 0 : limit > 0 ? used / limit : 1;
+  const level = limit === "unlimited" ? "normal" : ratio >= 1 ? "limit" : ratio >= 0.8 ? "warning" : "normal";
+  return <div className="dm-usage-value" data-level={level}>
     <span>{label} <strong>{amount(used, resource)} / {amount(limit, resource)}</strong></span>
     {limit !== "unlimited" && <progress aria-label={label} max={limit || 1} value={limit ? Math.min(used, limit) : 1} />}
-    <span>{remaining === "unlimited" ? "No plan limit" : amount(remaining, resource) + " left"}</span>
+    <span>{remaining === "unlimited" ? "No plan limit" : level === "limit" ? "Limit reached" : amount(remaining, resource) + " left"}</span>
   </div>;
 }
 
@@ -76,7 +78,9 @@ export function WorkbenchUsage({ signedIn, revision, comparison, waiting }: {
           <p>Monthly reset · {data.monthlyReset.slice(0, 16).replace("T", " ")} UTC</p>
           <p>Daily reset · {data.dailyReset.slice(0, 16).replace("T", " ")} UTC</p>
           <p>Storage and workspace counts persist.</p>
-          {data.quotas === "observe" && <p>Usage limits are advisory during rollout.</p>}
+          {data.quotas === "observe" && <p>Mode: observe — usage limits are advisory during rollout.</p>}
+          {data.quotas === "enforce" && <p>Mode: enforce — plan quotas are actively enforced.</p>}
+          {data.quotas === "off" && <p>Mode: off — usage recording is paused.</p>}
           <Link href="/billing">Usage and billing →</Link>
         </div>
       </details>

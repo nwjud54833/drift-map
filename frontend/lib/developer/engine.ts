@@ -11,17 +11,24 @@ import type {
   StoredContract,
 } from "@/lib/contract/types";
 
+export interface RateLimitInfo {
+  limit?: number;
+  remaining?: number;
+  reset?: number;
+}
+
 export class DriftError extends Error {
   public readonly code: string;
   public readonly status?: number;
   public readonly serverCode?: string;
   public readonly retryAfter?: number;
+  public readonly rateLimit?: RateLimitInfo;
 
   constructor(
     code: string,
     message: string,
     status?: number,
-    details?: { serverCode?: string; retryAfter?: number },
+    details?: { serverCode?: string; retryAfter?: number; rateLimit?: RateLimitInfo },
   ) {
     super(message);
     this.name = "DriftError";
@@ -29,6 +36,7 @@ export class DriftError extends Error {
     this.status = status;
     this.serverCode = details?.serverCode;
     this.retryAfter = details?.retryAfter;
+    this.rateLimit = details?.rateLimit;
   }
 }
 

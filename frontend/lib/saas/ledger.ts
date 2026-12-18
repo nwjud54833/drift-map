@@ -93,13 +93,16 @@ export async function checkLimit(tx: Tx, a: Access, resource: Resource, total: n
     return;
   }
   const retry = reset ? Math.max(1, Math.ceil((+reset - +a.now) / 1000)) : undefined;
-  throw new Denied(
-    labels[resource] +
-      " limit reached. " +
-      (reset
+  const status = resource === "documentBytes" ? 413 : 429;
+  const guidance =
+    resource === "documentBytes"
+      ? "Reduce document size or change plan."
+      : reset
         ? "Try after the quota resets or change plan."
-        : "Reduce usage or change plan. Existing data is preserved."),
-    429,
+        : "Reduce usage or change plan. Existing data is preserved.";
+  throw new Denied(
+    labels[resource] + " limit reached. " + guidance,
+    status,
     resource,
     retry,
     max,
