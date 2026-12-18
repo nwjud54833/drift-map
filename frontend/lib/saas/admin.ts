@@ -1,5 +1,10 @@
+import { Prisma } from "@/generated/prisma/client";
+import { staff } from "./staff";
+export { staff } from "./staff";
+import { subscriptionState } from "./analytics";
+import { notify } from "./notifications";
 import { z } from "zod";
-import type { Prisma, StaffRole } from "@/generated/prisma/client";
+import type { StaffRole } from "@/generated/prisma/client";
 import { maskEmail } from "@/lib/admin/helpers";
 import { changeCounter, entitlement, lockCustomer, periodFor, type Tx } from "./ledger";
 import { Denied, featuresSchema, limitsSchema, monthBoundary } from "./policy";
@@ -14,6 +19,13 @@ const cycle = z.enum(["monthly", "annual"]);
 const confirmed = { confirm: z.literal(true), reason: z.string().trim().min(5).max(240) };
 const money = z.number().int().min(0).max(100000000);
 export const adminCommand = z.discriminatedUnion("action", [
+  z
+    .object({ ...confirmed, action: z.literal("announce"), message: z.string().trim().min(1).max(500) })
+    .strict(),
+  z
+    .object({ ...confirmed, action: z.literal("note"), userId: id, note: z.string().trim().min(1).max(1000) })
+    .strict(),
+  z.object({ ...confirmed, action: z.literal("reject"), userId: id, requestId: id }).strict(),
   z
     .object({
       ...confirmed,
@@ -34,6 +46,7 @@ export const adminCommand = z.discriminatedUnion("action", [
     .object({
       ...confirmed,
       action: z.literal("assign"),
+      requestId: id.optional(),
       userId: id,
       planId: plan,
       cycle,
@@ -75,15 +88,6 @@ type Command = z.infer<typeof adminCommand>;
 export function permitted(role: StaffRole, action: Command["action"]) {
   return role === "owner" || (role === "billing" && ["adjust", "reconcile"].includes(action));
 }
-export async function staff(tx: Tx, userId: string) {
-  const [row] = await tx.$queryRaw<
-    { role: StaffRole }[]
-  >`SELECT role::text FROM "AdminRole" WHERE "userId"=${userId} FOR SHARE`;
-  const s = await tx.subscription.findUnique({ where: { userId } });
-  if (!row || !s || s.suspended || s.status === "suspended")
-    throw new Denied("Administrative role required.", 403, "role");
-  return row.role;
-}
 
 export async function audit(tx: Tx, actorId: string, action: string, target: string, details: unknown) {
   const json = JSON.parse(JSON.stringify(details)) as Prisma.InputJsonValue;
@@ -93,8 +97,20 @@ export async function audit(tx: Tx, actorId: string, action: string, target: str
 export async function administer(tx: Tx, actorId: string, cmd: Command) {
   const role = await staff(tx, actorId);
   if (!permitted(role, cmd.action)) throw new Denied("Owner approval required.", 403, "role");
-  if (!manualEnabled() && ["assign", "override", "expiry"].includes(cmd.action))
+  if (!manualEnabled() && ["assign", "override", "expiry", "reject"].includes(cmd.action))
     throw new Denied("Manual changes are paused.", 403, "manual");
+  if (cmd.action === "announce") {
+    const entry = await tx.adminAudit.create({
+      data: {
+        action: "announce",
+        actorId,
+        target: "all",
+        details: { message: cmd.message, reason: cmd.reason },
+      },
+    });
+    await tx.$executeRaw`INSERT INTO "Notification" ("userId",key,kind,message) SELECT id,${"announce:" + entry.id},'Announcement',${cmd.message} FROM "User" ON CONFLICT DO NOTHING`;
+    return;
+  }
   if (cmd.action === "plan") {
     const { id, name, features, limits, monthlyPaise, annualPaise, available, selfServe } = cmd;
     if (id === "free" && (monthlyPaise || annualPaise || !available || selfServe || cmd.durationDays))
@@ -120,6 +136,11 @@ export async function administer(tx: Tx, actorId: string, cmd: Command) {
     return;
   }
   const { userId } = cmd;
+  if (cmd.action === "note") {
+    await lockCustomer(tx, userId);
+    await audit(tx, actorId, "note", userId, { note: cmd.note, reason: cmd.reason });
+    return;
+  }
   if (userId === actorId) throw new Denied("Self-management is disabled.", 403, "self");
   if (role !== "owner" && (await tx.adminRole.findUnique({ where: { userId } })))
     throw new Denied("Staff account changes require an owner.", 403, "role");
@@ -129,14 +150,46 @@ export async function administer(tx: Tx, actorId: string, cmd: Command) {
   const s = a.subscription;
   const where = { userId };
   const details: Record<string, unknown> = { ...cmd };
-  if (cmd.action === "assign") {
+  let notice = "";
+  if (cmd.action === "assign" || cmd.action === "reject") {
+    const recent = await tx.subscriptionHistory.findFirst({
+      where: { userId, action: { in: ["assign", "request_plan", "stripe_test.sync", "reject"] } },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    });
+    const pending = recent?.action === "request_plan" ? recent : null;
+    if (cmd.requestId && cmd.requestId !== pending?.id)
+      throw new Denied("Request changed. Refresh the customer.", 409, "stale_request");
+    if (cmd.action === "reject") {
+      notice = "Your upgrade request was declined. Your current plan is unchanged.";
+    } else if (pending) {
+      const choice = pending.details as { plan: string; cycle: string };
+      if (
+        choice.plan === cmd.planId &&
+        choice.cycle === cmd.cycle &&
+        ["active", "trialing"].includes(cmd.status)
+      )
+        notice = "Your plan request was approved. ";
+      else if (cmd.requestId)
+        throw new Denied("The selected plan or term does not match the request.", 409, "plan");
+      else notice = "Your pending request was replaced by a manual plan change. ";
+    }
+  }
+  if (cmd.action === "reject") {
+    details.requestId = cmd.requestId;
+  } else if (cmd.action === "assign") {
     if (s.providerRef && s.status !== "canceled")
       throw new Denied("Cancel and reconcile the managed subscription first.", 409, "managed");
     await tx.$queryRaw`SELECT id FROM "Plan" WHERE id=${cmd.planId} FOR SHARE`;
     const next = await tx.plan.findUnique({ where: { id: cmd.planId } });
     if (!next?.available) throw new Denied("Plan unavailable.", 409, "plan");
     if (cmd.status === "trialing" && !cmd.days) throw new Denied("Choose a trial duration.", 409, "duration");
+    notice += `Your subscription changed to ${next.name} (${cmd.status}).`;
+    // Preserve the quote at the time of assignment. Later catalog edits must not rewrite it.
+    if (!cmd.days && !next.durationDays)
+      details.quotedMinor = cmd.cycle === "monthly" ? next.monthlyPaise : next.annualPaise;
+    details.currency = next.currency;
     const duration = cmd.days ?? next.durationDays;
+    if (duration) details.fixedDays = duration;
     const endsAt = duration
       ? new Date(+now + duration * 86400000)
       : cmd.planId === "free" || cmd.complimentary
@@ -154,7 +207,9 @@ export async function administer(tx: Tx, actorId: string, cmd: Command) {
       // Renew from the later of the paid-through date and today.
       if (s.endsAt > now && ["active", "past_due"].includes(s.status))
         endsAt?.setTime(
-          duration ? +s.endsAt + duration * 86400000 : +monthBoundary(s.endsAt, cmd.cycle === "monthly" ? 1 : 12),
+          duration
+            ? +s.endsAt + duration * 86400000
+            : +monthBoundary(s.endsAt, cmd.cycle === "monthly" ? 1 : 12),
         );
     }
     await tx.subscription.update({
@@ -179,6 +234,7 @@ export async function administer(tx: Tx, actorId: string, cmd: Command) {
       throw new Denied("Choose a future end for an active manual plan or trial.", 409, "expiry");
     details.previous = s.endsAt;
     await tx.subscription.update({ where, data: { endsAt: end } });
+    notice = "Your subscription expiration changed to " + end.toISOString().slice(0, 10) + " UTC.";
   } else if (cmd.action === "revoke") {
     const result = await tx.accessGrant.updateMany({
       where: { userId, id: cmd.grantId, revokedAt: null },
@@ -187,12 +243,14 @@ export async function administer(tx: Tx, actorId: string, cmd: Command) {
     if (!result.count) throw new Denied("Credential unavailable.", 409, "grant");
   } else if (cmd.action === "suspend") {
     await tx.subscription.update({ where, data: { suspended: cmd.suspended } });
+    notice = cmd.suspended ? "Your account was suspended." : "Your account was reactivated.";
   } else if (cmd.action === "override") {
     const data = {
       limits: cmd.limits,
       features: cmd.features,
       expiresAt: cmd.days ? new Date(+now + cmd.days * 86400000) : null,
     };
+    notice = "Your individual plan allowances changed. Review your current limits in Billing.";
     details.previous = await tx.customerOverride.findUnique({ where });
     await tx.customerOverride.upsert({ where, create: { userId, ...data }, update: data });
   } else if (cmd.action === "adjust") {
@@ -210,9 +268,17 @@ export async function administer(tx: Tx, actorId: string, cmd: Command) {
     details.result = await reconcile(tx, order);
   }
   await audit(tx, actorId, cmd.action, userId, details);
-  await tx.subscriptionHistory.create({
+  const event = await tx.subscriptionHistory.create({
     data: { userId, action: cmd.action, details: JSON.parse(JSON.stringify(details)) },
   });
+  if (notice)
+    await notify(tx, userId, [
+      {
+        key: "change:" + event.id,
+        kind: cmd.action === "reject" ? "Request" : "Subscription",
+        message: notice,
+      },
+    ]);
 }
 
 export async function administration(tx: Tx, actorId: string, params: URLSearchParams) {
@@ -221,33 +287,49 @@ export async function administration(tx: Tx, actorId: string, params: URLSearchP
   const query = params.get("q")?.trim().slice(0, 100);
   const filter = params.get("plan")?.slice(0, 48);
   const page = Math.max(0, Math.min(100000, Number.parseInt(params.get("page") ?? "0") || 0));
-  const customerFilter: Prisma.UserWhereInput = {
-    ...(filter ? { subscription: { planId: filter } } : {}),
-    ...(query ? { OR: [{ email: { contains: query, mode: "insensitive" } }, { id: query }] } : {}),
-  };
-  const users = await tx.user.findMany({
-    where: customerFilter,
-    select: { id: true, email: true, subscription: { select: { planId: true, status: true, suspended: true } } },
-    orderBy: { id: "asc" },
-    take: 26,
-    skip: page * 25,
-  });
+  const status = params.get("state");
+  const sort = params.get("sort");
+  const order =
+    sort === "activity"
+      ? Prisma.sql`activity DESC NULLS LAST`
+      : sort === "plan"
+        ? Prisma.sql`s."planId"`
+        : sort === "oldest"
+          ? Prisma.sql`u."registeredAt" ASC NULLS LAST`
+          : Prisma.sql`u."registeredAt" DESC NULLS LAST`;
+  const rows = await tx.$queryRaw<
+    {
+      id: string;
+      email: string | null;
+      registeredAt: Date | null;
+      activity: Date | null;
+      state: string;
+      planId: string;
+      suspended: boolean;
+    }[]
+  >`
+ SELECT u.id,u.email,u."registeredAt",s."planId",s.suspended,${subscriptionState} AS state,
+ (SELECT max(e."createdAt") FROM "UsageEvent" e WHERE e."userId"=u.id AND e.outcome='ok') AS activity
+ FROM "User" u JOIN "Subscription" s ON s."userId"=u.id
+ WHERE TRUE
+ ${filter ? Prisma.sql`AND s."planId"=${filter}` : Prisma.empty}
+ ${status ? Prisma.sql`AND (${subscriptionState})=${status}` : Prisma.empty}
+ ${query ? Prisma.sql`AND (strpos(lower(u.email),lower(${query}))>0 OR u.id=${query})` : Prisma.empty}
+ ORDER BY ${order},u.id LIMIT 26 OFFSET ${page * 25}`;
+  const users = rows.map(({ planId, state, suspended, ...u }) => ({
+    ...u,
+    subscription: { planId, status: state, suspended },
+  }));
   const plans = await tx.plan.findMany({ orderBy: { monthlyPaise: "asc" } });
   const distribution = await tx.$queryRaw<
     { planId: string; status: string; suspended: boolean; complimentary: boolean; _count: number }[]
   >`
-    WITH states AS (
-      SELECT "planId",suspended,complimentary,
-        CASE WHEN suspended THEN 'suspended'
-          WHEN status='past_due' AND "graceUntil">now() THEN 'past_due'
-          WHEN status='past_due' OR "endsAt"<=now() THEN CASE WHEN "cancelAtEnd" THEN 'canceled' ELSE 'expired' END
-          ELSE status::text END AS state
-      FROM "Subscription"
-    )
+    WITH states AS (SELECT "planId",suspended,complimentary,${subscriptionState} AS state FROM "Subscription" s)
     SELECT CASE WHEN state IN ('canceled','expired') THEN 'free' ELSE "planId" END AS "planId",
       state AS status,suspended,complimentary,count(*)::int AS "_count"
       FROM states GROUP BY 1,2,3,4`;
-  const since = new Date(Date.now() - 30 * 86400000);
+  const since = new Date(Date.now() - 29 * 86400000);
+  since.setUTCHours(0, 0, 0, 0);
   const eventRows = await tx.usageEvent.groupBy({
     by: ["outcome", "resource"],
     where: { createdAt: { gte: since } },
@@ -260,10 +342,37 @@ export async function administration(tx: Tx, actorId: string, params: URLSearchP
     { count: number }[]
   >`SELECT count(distinct "userId")::int FROM "UsageEvent" WHERE outcome='ok' AND "createdAt">=${since}`;
   const bytes = Number((await tx.storageEntry.aggregate({ _sum: { bytes: true } }))._sum.bytes ?? 0);
+  const cursor = params.get("before");
+  const auditBefore = cursor
+    ? await tx.adminAudit.findUnique({
+        where: { id: cursor.slice(0, 80) },
+        select: { id: true, createdAt: true },
+      })
+    : null;
+  const auditPage = Math.max(0, Math.min(100000, parseInt(params.get("audit") ?? "0", 10) || 0));
   const auditLog = await tx.adminAudit.findMany({
-    orderBy: { createdAt: "desc" },
-    take: 20,
-    select: { createdAt: true, actorId: true, action: true, target: true, details: role === "owner" },
+    where: {
+      ...(target ? { target } : {}),
+      ...(auditBefore
+        ? {
+            OR: [
+              { createdAt: { lt: auditBefore.createdAt } },
+              { createdAt: auditBefore.createdAt, id: { lte: auditBefore.id } },
+            ],
+          }
+        : {}),
+    },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    skip: auditPage * 25,
+    take: 26,
+    select: {
+      id: true,
+      createdAt: true,
+      actorId: true,
+      action: true,
+      target: true,
+      details: role === "owner",
+    },
   });
   const payments =
     role === "analyst"
@@ -279,23 +388,36 @@ export async function administration(tx: Tx, actorId: string, params: URLSearchP
             amountPaise: true,
           },
         });
+  const requestPage = Math.max(0, Math.min(100000, parseInt(params.get("pending") ?? "0") || 0));
   const requests =
     role !== "owner"
       ? []
       : await tx.$queryRaw<{ userId: string; plan: string; cycle: string; createdAt: Date }[]>`
     SELECT "userId", details->>'plan' AS plan, details->>'cycle' AS cycle, "createdAt"
     FROM (SELECT DISTINCT ON ("userId") "userId", details, action, "createdAt"
-      FROM "SubscriptionHistory" WHERE action IN ('assign','stripe_test.sync','request_plan')
-      ORDER BY "userId","createdAt" DESC) latest
-    WHERE action='request_plan' ORDER BY "createdAt" DESC LIMIT 50`;
+      FROM "SubscriptionHistory" WHERE action IN ('assign','stripe_test.sync','request_plan','reject')
+      ORDER BY "userId","createdAt" DESC,id DESC) latest
+    WHERE action='request_plan' ORDER BY "createdAt" DESC,"userId" LIMIT 21 OFFSET ${requestPage * 20}`;
   let customer = null;
   if (target) {
     await lockCustomer(tx, target);
-    const data = await report(tx, await entitlement(tx, target));
+    const data = await report(tx, await entitlement(tx, target), true);
+    const last = await tx.usageEvent.findFirst({
+      where: { userId: target, outcome: "ok" },
+      orderBy: { createdAt: "desc" },
+      select: { createdAt: true },
+    });
+    const profile = await tx.user.findUniqueOrThrow({
+      where: { id: target },
+      select: { registeredAt: true, email: true },
+    });
     const overrides = await tx.customerOverride.findUnique({ where: { userId: target } });
     customer = {
       ...data,
       overrides,
+      lastActivity: last?.createdAt ?? null,
+      registeredAt: profile.registeredAt,
+      email: maskEmail(profile.email),
       id: target,
       invoices: role === "analyst" ? [] : data.invoices,
       comparisons: [],
@@ -314,11 +436,25 @@ export async function administration(tx: Tx, actorId: string, params: URLSearchP
     distribution,
     events,
     bytes,
-    requests,
+    requests: requests.slice(0, 20),
+    requestPage,
+    moreRequests: requests.length > 20,
     manual: manualEnabled(),
     quotaMode: quotaMode(),
     recording: recording(),
-    auditLog: auditLog.map(({ details, ...row }) => ({
+    auditPage,
+    auditCursor: auditBefore?.id ?? auditLog[0]?.id,
+    moreAudit: auditLog.length > 25,
+    auditLog: auditLog.slice(0, 25).map(({ details, ...row }) => ({
+      note:
+        role === "owner" &&
+        row.action === "note" &&
+        details &&
+        typeof details === "object" &&
+        "note" in details &&
+        typeof details.note === "string"
+          ? details.note
+          : null,
       ...row,
       reason:
         role === "owner" &&
@@ -329,7 +465,10 @@ export async function administration(tx: Tx, actorId: string, params: URLSearchP
           ? details.reason
           : null,
     })),
-    payments: payments.map((p) => ({ ...p, amountPaise: p.amountPaise === null ? null : Number(p.amountPaise) })),
+    payments: payments.map((p) => ({
+      ...p,
+      amountPaise: p.amountPaise === null ? null : Number(p.amountPaise),
+    })),
     users: users.slice(0, 25).map((u) => ({ ...u, email: maskEmail(u.email) })),
   };
 }

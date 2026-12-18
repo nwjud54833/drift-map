@@ -6,7 +6,7 @@ import { price } from "@/lib/saas/prices";
 export type { Offer as PlanView } from "@/lib/saas/catalog";
 import { labels, type Resource } from "@/lib/saas/policy";
 
-export const panel = "rounded-xl border border-white/15 bg-[#090909] p-5 min-w-0 space-y-4";
+export const panel = "dm-account-panel rounded-xl border border-white/15 bg-[#090909] p-5 min-w-0 space-y-4";
 export const field = "rounded-md bg-black px-3 py-2 text-sm border border-white/20 min-w-0 max-w-full";
 export const button =
   "rounded-md border border-white/25 bg-[#181818] px-3 py-2 text-sm font-medium text-white hover:bg-[#242424] disabled:opacity-50";
@@ -22,7 +22,8 @@ async function request(path: string, options: RequestInit) {
   return body;
 }
 export function useDashboard<T>(path: string) {
-  const [data, setData] = useState<T>();
+  const [loaded, setData] = useState<{ path: string; value: T }>();
+  const data = loaded?.path === path ? loaded.value : undefined;
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [version, refresh] = useState(0);
@@ -31,7 +32,7 @@ export function useDashboard<T>(path: string) {
     request(path, { signal: controller.signal })
       .then((result) => {
         if (!controller.signal.aborted) {
-          setData(result);
+          setData({ path, value: result });
           setError("");
         }
       })
@@ -143,9 +144,10 @@ export function Activity({ data }: { data: Pick<Report, "history" | "invoices" |
           {i.amountPaise !== null && price(i.amountPaise)}
         </p>
       ))}
+      {data.changes.length > 0 && <h3>Subscription timeline · latest 20 changes</h3>}
       {data.changes.map((e, i) => (
         <p key={i} className="text-sm">
-          {date(e.createdAt)} · {e.action}
+          {date(e.createdAt)} · {e.action.replaceAll("_", " ")} {e.info}
         </p>
       ))}
       <details>

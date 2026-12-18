@@ -12,12 +12,12 @@ export const metadata: Metadata = {
 
 const ADMIN_NAV_ITEMS = [
   { href: "/admin", label: "Overview" },
+  { href: "/admin/analytics", label: "Analytics" },
   { href: "/admin/commerce", label: "Subscriptions" },
   { href: "/admin/users", label: "Users" },
   { href: "/admin/workspaces", label: "Workspaces" },
   { href: "/admin/early-access", label: "Early access" },
   { href: "/admin/health", label: "Health" },
-  { href: "/admin/analytics", label: "Analytics" },
 ] as const;
 
 export default async function AdminLayout({
@@ -26,12 +26,12 @@ export default async function AdminLayout({
   const admin = await requireAdmin();
 
   return (
-    <div className="min-h-screen bg-[#030304] text-[#F4F4F6] overflow-x-hidden">
-      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6 flex flex-col md:flex-row gap-6 min-w-0">
-        <aside className="md:w-56 md:shrink-0">
-          <div className="obsidian-card rounded-2xl border border-white/[0.08] bg-[#0A0A0D] p-4 space-y-4">
+    <div className="min-h-screen bg-[#050505] text-[#F4F4F6] overflow-x-hidden">
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-7 flex flex-col lg:flex-row gap-6 min-w-0">
+        <aside className="lg:w-56 lg:shrink-0">
+          <div className="obsidian-card rounded-2xl border border-white/[0.08] bg-[#090909] p-4 space-y-4">
             <div className="space-y-1 border-b border-white/[0.08] pb-3">
-              <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-sky-300">
+              <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-white">
                 DriftMap Admin
               </div>
               <div className="font-mono text-[11px] text-[#9496A1] truncate">
@@ -39,7 +39,7 @@ export default async function AdminLayout({
               </div>
             </div>
 
-            <nav aria-label="Admin sections" className="flex flex-row flex-wrap md:flex-col gap-1.5">
+            <nav aria-label="Admin sections" className="flex flex-row flex-wrap lg:flex-col gap-1.5">
               {ADMIN_NAV_ITEMS.map((item) => (
                 <Link
                   key={item.href}

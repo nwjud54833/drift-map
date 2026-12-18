@@ -1,3 +1,4 @@
+import { notify, thresholds } from "./notifications";
 import { createHash } from "node:crypto";
 import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db/prisma";
@@ -119,11 +120,15 @@ async function comparisonsToday(tx: Tx, a: Access) {
 
 export async function reserve(tx: Tx, a: Access, resource: "comparisons" | "ci" | "apiRequests") {
   if (!recording()) return;
-  if (resource === "comparisons")
-    await checkLimit(tx, a, "daily", 1 + (await comparisonsToday(tx, a)), utcDay(a.now).end);
+  const daily = resource === "comparisons" ? 1 + (await comparisonsToday(tx, a)) : 0;
+  if (daily) await checkLimit(tx, a, "daily", daily, utcDay(a.now).end);
   const period = await periodFor(tx, a);
   const used = await changeCounter(tx, period.id, resource, 1);
   await checkLimit(tx, a, resource, used, period.end);
+  await notify(tx, a.userId, [
+    ...thresholds(resource, used, a.limits[resource], period.start.toISOString()),
+    ...thresholds("daily", daily, a.limits.daily, utcDay(a.now).start.toISOString()),
+  ]);
 }
 
 export async function bucket(tx: Tx, key: string, seconds: number, limit: number, now: Date) {

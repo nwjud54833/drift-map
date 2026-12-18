@@ -35,6 +35,7 @@ const tables = [
   "BillingCustomer",
   "Checkout",
   "PaymentEvent",
+  "Notification",
 ];
 
 describe.runIf(security)("private DriftMap schema", () => {
@@ -61,7 +62,7 @@ describe.runIf(security)("private DriftMap schema", () => {
     try { await fn(); } finally { await db.query("ROLLBACK"); }
   }
 
-  it("requires owner-only RLS and no residual ACLs on all 27 tables", async () => {
+  it("requires owner-only RLS and no residual ACLs on all 28 tables", async () => {
     const { rows } = await db.query(`
       SELECT c.relname, c.relrowsecurity, c.relowner=current_user::regrole AS owned,
         EXISTS (SELECT FROM aclexplode(c.relacl) a WHERE a.grantee=0) AS public_acl,
@@ -130,6 +131,15 @@ describe.runIf(security)("private DriftMap schema", () => {
                  has_sequence_privilege($1::name,'dm_acl_future_id_seq','SELECT,UPDATE,USAGE') s`, [role]);
         expect(rows[0]).toEqual({ t: false, s: false });
       }
+    });
+  });
+
+  it("refuses inherited MAINTAIN rights on the notification table", async () => {
+    const script = readFileSync("prisma/migrations/20261218010000_owner_analytics/migration.sql", "utf8");
+    const block = script.slice(script.indexOf("DO $private$"), script.lastIndexOf("COMMIT;"));
+    await rollback(async () => {
+      await db.query('GRANT MAINTAIN ON "Notification" TO dm_inherited');
+      await expect(db.query(block)).rejects.toThrow("Unexpected notification access");
     });
   });
 

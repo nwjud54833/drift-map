@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { currencies } from "@/lib/saas/prices";
 import { type Administration } from "@/lib/saas/admin";
 import { labels, type Resource, type Features } from "@/lib/saas/policy";
@@ -50,7 +50,11 @@ function Settings({
       {flags.map((k) => (
         <label className="grid gap-1" key={k}>
           {k} access
-          <select className={field} name={k} defaultValue={features[k] === undefined ? "" : String(features[k])}>
+          <select
+            className={field}
+            name={k}
+            defaultValue={features[k] === undefined ? "" : String(features[k])}
+          >
             {custom && <option value="">Inherit plan</option>}
             <option value="true">Enabled</option>
             <option value="false">Disabled</option>
@@ -78,12 +82,30 @@ export function Commerce() {
   const [selected, setSelected] = useState("free");
   const [notice, setNotice] = useState("");
   const { data, message, busy, submit } = useDashboard<Administration>(path + "?" + params);
+  const focusId = data?.customer?.id;
+  const targetSection = data
+    ? new URLSearchParams(params).has("audit")
+      ? "audit-trail"
+      : focusId
+        ? "customer-profile"
+        : params
+          ? "customers"
+          : null
+    : null;
+  useEffect(() => {
+    if (targetSection)
+      document.getElementById(targetSection)?.scrollIntoView({ block: "start", behavior: "instant" });
+  }, [targetSection]);
   if (!data) return message;
   const { customer: c, plans, role, events } = data;
   const owner = role === "owner";
   const current = plans.find((p) => p.id === selected);
   const update = (values: Record<string, string>) => {
     const search = new URLSearchParams(params);
+    if (!("audit" in values)) {
+      search.delete("audit");
+      search.delete("before");
+    } else if (data?.auditCursor) search.set("before", data.auditCursor);
     for (const [k, v] of Object.entries(values))
       if (v) search.set(k, v);
       else search.delete(k);
@@ -95,148 +117,255 @@ export function Commerce() {
       event.preventDefault();
       const form = new FormData(event.currentTarget);
       const payload = make(form);
-      const target = String(payload.userId ?? payload.id);
-      if (!confirm("Confirm " + payload.action + " for " + target + "? This action will be recorded.")) return;
+      const target = String(payload.userId ?? payload.id ?? "all registered customers");
+      if (!confirm("Confirm " + payload.action + " for " + target + "? This action will be recorded."))
+        return;
       setNotice("");
+      const formElement = event.currentTarget;
       const ok = await submit(path, { ...payload, confirm: true, reason: form.get("reason") });
-      if (ok) setNotice("Saved. Changes recorded in the audit log.");
+      if (ok) {
+        if (["note", "announce"].includes(String(payload.action))) formElement.reset();
+        setNotice("Saved. Changes recorded in the audit log.");
+      }
     };
   }
-  const sum = (outcome: string) => events.filter((e) => e.outcome === outcome).reduce((n, e) => n + e._count, 0);
+  const sum = (outcome: string) =>
+    events.filter((e) => e.outcome === outcome).reduce((n, e) => n + e._count, 0);
   const paid = data.distribution
     .filter((d) => d.planId !== "free" && !d.complimentary && d.status === "active")
     .reduce((n, d) => n + d._count, 0);
   return (
-    <div className="space-y-5 text-sm text-[#e5e5e5]">
+    <div className="dm-commerce space-y-5 text-sm text-[#e5e5e5]">
       <h1 className="text-2xl font-semibold">
         Subscriptions <span className="font-mono text-sm text-[#c0c0c0]">/ {role}</span>
       </h1>
       <p>
-        Commercial quotas · {data.quotaMode} · Usage recording {data.recording ? "on" : "off"} · Manual assignments{" "}
-        {data.manual ? "on" : "paused"}
+        Commercial quotas · {data.quotaMode} · Usage recording {data.recording ? "on" : "off"} · Manual
+        assignments {data.manual ? "on" : "paused"}
       </p>
       <div role="status" className="sticky top-16 z-10 bg-black">
         {message ?? notice}
       </div>
-      <section className={panel}>
-        <h2 className="font-semibold">Customers and resources</h2>
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
-          {Object.entries({
-            Customers: data.total,
-            "Active · 30 days": data.active,
-            "Active paid tiers": paid,
-            "Storage · MB": (data.bytes / 1000000).toFixed(2),
-            "Quota denials · 30 days": events
-              .filter((e) => e.outcome === "rejected" && Object.hasOwn(labels, e.resource ?? ""))
-              .reduce((n, e) => n + e._count, 0),
-            "Rate denials · 30 days": sum("rate"),
-            "Observed overages · 30 days": sum("would_reject"),
-          }).map(([k, v]) => (
-            <div key={k}>
-              {k}
-              <p className="text-2xl font-mono">{v}</p>
+      {!c && (
+        <>
+          <section className={panel}>
+            <h2 className="font-semibold">Customers and resources</h2>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+              {Object.entries({
+                Customers: data.total,
+                "Active · 30 days": data.active,
+                "Active non-free, excluding gifts": paid,
+                "Storage · MB": (data.bytes / 1000000).toFixed(2),
+                "Quota denials · 30 days": events
+                  .filter((e) => e.outcome === "rejected" && Object.hasOwn(labels, e.resource ?? ""))
+                  .reduce((n, e) => n + e._count, 0),
+                "Rate denials · 30 days": sum("rate"),
+                "Observed overages · 30 days": sum("would_reject"),
+              }).map(([k, v]) => (
+                <div key={k}>
+                  {k}
+                  <p className="text-2xl font-mono">{v}</p>
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
-        <p>Test billing only. No verified revenue.</p>
-        <div>
-          {data.distribution.map((row, i) => (
-            <p key={i}>
-              {row.planId} · {row.status}
-              {row.complimentary ? " · complimentary" : ""} · {row._count}
-            </p>
-          ))}
-        </div>
-        <details>
-          <summary>Usage totals · 30 days</summary>
-          {events.map((e, i) => (
-            <p key={i}>
-              {e.outcome} · {e.resource ?? "requests"} ·{" "}
-              {e.outcome === "created" || e.outcome === "adjusted" ? e.total : e._count}
-            </p>
-          ))}
-        </details>
-      </section>
-      <section className={panel}>
-        <h2 className="font-semibold">Customer management</h2>
-        {data.requests.length > 0 && (
-          <div className="space-y-2">
-            <h3>Plan change requests · latest 50</h3>
-            {data.requests.map((r) => (
-              <button
-                key={r.userId}
-                className={button + " w-full text-left break-all"}
-                onClick={() => update({ user: r.userId })}
+            <a className="text-white underline underline-offset-4" href="/admin/analytics">
+              View activity and revenue analytics →
+            </a>
+            <details>
+              <summary>Plan distribution</summary>
+              <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-[#c0c0c0]">
+                {data.distribution.map((row, i) => (
+                  <p key={i}>
+                    {row.planId} · {row.status}
+                    {row.complimentary ? " · complimentary" : ""} · {row._count}
+                  </p>
+                ))}
+              </div>
+            </details>
+            <details>
+              <summary>Usage totals · 30 days</summary>
+              {events.map((e, i) => (
+                <p key={i}>
+                  {e.outcome} · {e.resource ?? "requests"} ·{" "}
+                  {e.outcome === "created" || e.outcome === "adjusted" ? e.total : e._count}
+                </p>
+              ))}
+            </details>
+          </section>
+          <section id="customers" className={panel + " scroll-mt-20"}>
+            <h2 className="font-semibold">Customer management</h2>
+            {(data.requests.length > 0 || data.requestPage > 0) && (
+              <div className="space-y-2">
+                <h3>Plan change requests</h3>
+                {(data.requestPage > 0 || data.moreRequests) && (
+                  <div className="flex gap-2">
+                    <button
+                      className={button}
+                      disabled={!data.requestPage}
+                      onClick={() => update({ pending: String(data.requestPage - 1) })}
+                    >
+                      Newer requests
+                    </button>
+                    <button
+                      className={button}
+                      disabled={!data.moreRequests}
+                      onClick={() => update({ pending: String(data.requestPage + 1) })}
+                    >
+                      Older requests
+                    </button>
+                  </div>
+                )}
+                {data.requests.map((r) => (
+                  <button
+                    key={r.userId}
+                    className={button + " w-full text-left break-all"}
+                    onClick={() => update({ user: r.userId })}
+                  >
+                    {r.plan} · {r.cycle} · {date(r.createdAt)} · {r.userId}
+                  </button>
+                ))}
+              </div>
+            )}
+            <form
+              className="flex flex-wrap gap-2"
+              onSubmit={(event) => {
+                event.preventDefault();
+                const f = new FormData(event.currentTarget);
+                update({
+                  q: String(f.get("q")),
+                  sort: String(f.get("sort")),
+                  state: String(f.get("state")),
+                  plan: String(f.get("plan")),
+                  page: "",
+                  user: "",
+                });
+              }}
+            >
+              <input
+                className={field}
+                name="q"
+                defaultValue={new URLSearchParams(params).get("q") ?? ""}
+                aria-label="Search by email or ID"
+                placeholder="Email or customer ID"
+              />
+              <select
+                defaultValue={new URLSearchParams(params).get("plan") ?? ""}
+                name="plan"
+                aria-label="Assigned plan"
+                className={field}
               >
-                {r.plan} · {r.cycle} · {date(r.createdAt)} · {r.userId}
+                <option value="">All plans</option>
+                {plans.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+              <select
+                className={field}
+                aria-label="Subscription status"
+                name="state"
+                defaultValue={new URLSearchParams(params).get("state") ?? ""}
+              >
+                <option value="">All statuses</option>
+                {["active", "trialing", "expired", "past_due", "canceled", "suspended"].map((x) => (
+                  <option key={x} value={x}>
+                    {x.replace("_", " ")}
+                  </option>
+                ))}
+              </select>
+              <select
+                className={field}
+                aria-label="Sort customers"
+                name="sort"
+                defaultValue={new URLSearchParams(params).get("sort") ?? "newest"}
+              >
+                <option value="newest">Newest first</option>
+                <option value="oldest">Oldest first</option>
+                <option value="activity">Last active</option>
+                <option value="plan">Plan</option>
+              </select>
+              <button className={primary}>Search</button>
+            </form>
+            {data.users.length === 0 && <p>No matching customers.</p>}
+            {data.users.map((u) => (
+              <button
+                key={u.id}
+                type="button"
+                aria-label={"Open customer " + u.id}
+                className="grid grid-cols-1 md:grid-cols-[2fr_1fr_1fr] w-full items-start gap-2 border-b border-white/15 p-2 text-left hover:bg-white/5 aria-pressed:bg-white/10"
+                onClick={() => update({ user: u.id })}
+              >
+                <span className="break-all">
+                  {u.email}
+                  <small className="block font-mono">{u.id}</small>
+                </span>
+                <span>
+                  {u.subscription?.planId} ·{" "}
+                  {u.subscription?.suspended ? "suspended" : u.subscription?.status}
+                </span>
+                <span className="text-xs text-[#c0c0c0]">
+                  {u.activity ? date(u.activity) : "No activity recorded"}
+                </span>
               </button>
             ))}
-          </div>
-        )}
-        <form
-          className="flex flex-wrap gap-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const f = new FormData(event.currentTarget);
-            update({ q: String(f.get("q")), plan: String(f.get("plan")), page: "", user: "" });
-          }}
-        >
-          <input
-            className={field}
-            name="q"
-            aria-label="Search by email or ID"
-            placeholder="Email or customer ID"
-          />
-          <select name="plan" aria-label="Assigned plan" className={field}>
-            <option value="">All plans</option>
-            {plans.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-          <button className={primary}>Search</button>
-        </form>
-        {data.users.map((u) => (
-          <button
-            key={u.id}
-            type="button"
-            aria-pressed={c?.id === u.id}
-            className="flex w-full items-start justify-between gap-2 border-b border-white/15 p-2 text-left hover:bg-white/5 aria-pressed:bg-white/10"
-            onClick={() => update({ user: u.id })}
-          >
-            <span className="break-all">
-              {u.email}
-              <small className="block font-mono">{u.id}</small>
-            </span>
-            <span>
-              {u.subscription?.planId} · {u.subscription?.suspended ? "suspended" : u.subscription?.status}
-            </span>
-          </button>
-        ))}
-        <div className="flex gap-2">
-          <button
-            className={button}
-            disabled={!data.page}
-            onClick={() => update({ page: String(data.page - 1), user: "" })}
-          >
-            Previous
-          </button>
-          <button
-            className={button}
-            disabled={!data.hasMore}
-            onClick={() => update({ page: String(data.page + 1), user: "" })}
-          >
-            Next
-          </button>
-        </div>
-      </section>
+            <div className="flex gap-2">
+              <button
+                className={button}
+                disabled={!data.page}
+                onClick={() => update({ page: String(data.page - 1), user: "" })}
+              >
+                Previous
+              </button>
+              <button
+                className={button}
+                disabled={!data.hasMore}
+                onClick={() => update({ page: String(data.page + 1), user: "" })}
+              >
+                Next
+              </button>
+            </div>
+          </section>
+        </>
+      )}
       {c && (
-        <div key={c.id} className="space-y-4">
+        <div key={c.id} className="space-y-4 scroll-mt-20" id="customer-profile">
+          <div className="flex justify-between items-center flex-wrap gap-2">
+            <h2 className="font-semibold text-lg break-all">{c.email} · Customer profile</h2>
+            <button className={button} onClick={() => update({ user: "" })}>
+              Close profile
+            </button>
+          </div>
+          <p className="text-xs text-[#c0c0c0]">
+            Registered {c.registeredAt ? date(c.registeredAt) : "date unknown"} · Last cloud activity{" "}
+            {c.lastActivity ? date(c.lastActivity) : "not recorded"}
+          </p>
           {c.pending && (
-            <p>
-              Requested plan · {c.pending.plan} · {c.pending.cycle}
-            </p>
+            <section className={panel}>
+              <h3>
+                Requested plan · {c.pending.plan} · {c.pending.cycle}
+              </h3>
+              {owner && (
+                <div className="flex flex-wrap gap-4">
+                  <form
+                    onSubmit={save(() => ({
+                      action: "assign",
+                      userId: c.id,
+                      requestId: c.pending?.id,
+                      planId: c.pending?.plan,
+                      cycle: c.pending?.cycle,
+                      status: "active",
+                      complimentary: false,
+                    }))}
+                  >
+                    <Approval label="Approve request" busy={busy || !data.manual} />
+                  </form>
+                  <form onSubmit={save(() => ({ action: "reject", userId: c.id, requestId: c.pending?.id }))}>
+                    <Approval label="Reject request" busy={busy || !data.manual} />
+                  </form>
+                </div>
+              )}
+            </section>
           )}
           <section className={panel}>
             <h2 className="font-semibold break-all">
@@ -266,7 +395,12 @@ export function Commerce() {
                   }))}
                 >
                   <div className="flex gap-2 flex-wrap">
-                    <select className={field} name="planId" aria-label="New plan" defaultValue={c.subscription.id}>
+                    <select
+                      className={field}
+                      name="planId"
+                      aria-label="New plan"
+                      defaultValue={c.subscription.id}
+                    >
                       {plans
                         .filter((p) => p.available)
                         .map((p) => (
@@ -275,7 +409,12 @@ export function Commerce() {
                           </option>
                         ))}
                     </select>
-                    <select className={field} name="cycle" aria-label="Term" defaultValue={c.subscription.cycle}>
+                    <select
+                      className={field}
+                      name="cycle"
+                      aria-label="Term"
+                      defaultValue={c.subscription.cycle}
+                    >
                       <option>monthly</option>
                       <option>annual</option>
                     </select>
@@ -311,7 +450,9 @@ export function Commerce() {
                       }))}
                     >
                       <label>
-                        New expiration (UTC){" "}
+                        {c.subscription.status === "trialing"
+                          ? "Extend trial or change expiration (UTC)"
+                          : "New expiration (UTC)"}{" "}
                         <input
                           className={field}
                           required
@@ -335,7 +476,10 @@ export function Commerce() {
                   suspended: c.subscription.status !== "suspended",
                 }))}
               >
-                <Approval label={c.subscription.status === "suspended" ? "Reactivate" : "Suspend"} busy={busy} />
+                <Approval
+                  label={c.subscription.status === "suspended" ? "Reactivate" : "Suspend"}
+                  busy={busy}
+                />
               </form>
               <details>
                 <summary>Customer overrides</summary>
@@ -415,10 +559,27 @@ export function Commerce() {
               </form>
             </section>
           )}
+          {owner && (
+            <form
+              className={panel}
+              onSubmit={save((f) => ({ action: "note", userId: c.id, note: f.get("note") }))}
+            >
+              <h3>Private owner note</h3>
+              <textarea
+                aria-label="Private owner note"
+                className={field + " w-full"}
+                required
+                name="note"
+                maxLength={1000}
+                placeholder="Recorded in this customer’s audit history. Do not include secrets."
+              />
+              <Approval label="Add note" busy={busy} />
+            </form>
+          )}
           <Activity data={c} />
         </div>
       )}
-      {owner && (
+      {owner && !c && (
         <section className={panel}>
           <h2>Plan management</h2>
           <select
@@ -461,7 +622,9 @@ export function Commerce() {
               <label>
                 Currency{" "}
                 <select name="currency" className={field} defaultValue={current?.currency ?? "INR"}>
-                  {currencies.map((code) => <option key={code}>{code}</option>)}
+                  {currencies.map((code) => (
+                    <option key={code}>{code}</option>
+                  ))}
                 </select>
               </label>
               <label>
@@ -472,7 +635,8 @@ export function Commerce() {
                   type="number"
                   required
                   min={0}
-                  step="0.01" max={1000000}
+                  step="0.01"
+                  max={1000000}
                   defaultValue={current ? current.monthlyPaise / 100 : undefined}
                 />
               </label>
@@ -484,14 +648,16 @@ export function Commerce() {
                   type="number"
                   required
                   min={0}
-                  step="0.01" max={1000000}
+                  step="0.01"
+                  max={1000000}
                   defaultValue={current ? current.annualPaise / 100 : undefined}
                 />
               </label>
             </div>
             <p className="text-sm text-[#c0c0c0]">
-              Enter the full monthly and yearly totals in the selected currency. Changing currency does not convert amounts.
-              Use zero for both prices on a paid plan to accept quote requests. Free always stays free.
+              Enter the full monthly and yearly totals in the selected currency. Changing currency does not
+              convert amounts. Use zero for both prices on a paid plan to accept quote requests. Free always
+              stays free.
             </p>
             <label>
               Fixed term in days (manual only){" "}
@@ -506,8 +672,8 @@ export function Commerce() {
               />
             </label>
             <p>
-              Enter a whole number or unlimited. Document and storage limits use bytes. Technical safety limits
-              still apply.
+              Enter a whole number or unlimited. Document and storage limits use bytes. Technical safety
+              limits still apply.
             </p>
             <Settings source={current ?? plans[0]} />
             <label>
@@ -515,13 +681,28 @@ export function Commerce() {
               assignment{" "}
             </label>
             <label>
-              <input name="selfServe" type="checkbox" defaultChecked={current?.selfServe} /> List publicly and accept upgrade requests
+              <input name="selfServe" type="checkbox" defaultChecked={current?.selfServe} /> List publicly and
+              accept upgrade requests
             </label>
             <Approval label="Save plan" busy={busy} />
           </form>
         </section>
       )}
-      {role !== "analyst" && (
+      {owner && !c && (
+        <form className={panel} onSubmit={save((f) => ({ action: "announce", message: f.get("message") }))}>
+          <h2>Owner announcement</h2>
+          <textarea
+            aria-label="Message to all accounts"
+            name="message"
+            maxLength={500}
+            className={field + " w-full"}
+            placeholder="Message to every current account"
+            required
+          />
+          <Approval label="Send to all accounts" busy={busy} />
+        </form>
+      )}
+      {!c && role !== "analyst" && (
         <section className={panel}>
           <h2>Recent test payment events</h2>
           {data.payments.map((p, i) => (
@@ -532,11 +713,33 @@ export function Commerce() {
           {!data.payments.length && <p>No events recorded.</p>}
         </section>
       )}
-      <section className={panel}>
-        <h2>Administrative audit trail</h2>
+      <section id="audit-trail" className={panel + " scroll-mt-20"}>
+        <div className="flex justify-between gap-2 flex-wrap">
+          <h2>{c ? "Customer audit trail" : "Administrative audit trail"}</h2>
+          <div className="flex gap-2">
+            <button
+              className={button}
+              disabled={!data.auditPage}
+              onClick={() => update({ audit: String(data.auditPage - 1) })}
+            >
+              Newer
+            </button>
+            <button
+              className={button}
+              disabled={!data.moreAudit}
+              onClick={() => update({ audit: String(data.auditPage + 1) })}
+            >
+              Older
+            </button>
+          </div>
+        </div>
         {data.auditLog.map((e, i) => (
           <p key={i} className="break-all text-xs font-mono">
-            {date(e.createdAt)} · {e.actorId} · {e.action} · {e.target} {e.reason && "· " + e.reason}
+            {e.note && (
+              <span className="block text-sm whitespace-pre-wrap break-words font-sans">{e.note}</span>
+            )}
+            {date(e.createdAt)} · {e.actorId ?? "Operator"} · {e.action} · {e.target}{" "}
+            {e.reason && "· " + e.reason}
           </p>
         ))}
       </section>

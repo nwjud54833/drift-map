@@ -137,7 +137,9 @@ it("keeps monthly usage through upgrades, downgrades and expired trials", async 
 it("honors cancellation through the assigned period without clearing usage", async () => {
   await assign("pro");
   expect((await run()).status).toBe(200);
-  const result = await billing.POST(post({ confirm: true }), { params: Promise.resolve({ section: "cancel" }) });
+  const result = await billing.POST(post({ confirm: true }), {
+    params: Promise.resolve({ section: "cancel" }),
+  });
   expect(result.status).toBe(200);
   const plan = () => inTransaction((tx) => entitlement(tx, userId));
   expect((await plan()).plan.id).toBe("pro");
@@ -149,9 +151,9 @@ it("records overages during observation and enforces the same counter afterward"
   await override({ comparisons: 0 });
   vi.stubEnv("DRIFTMAP_QUOTAS", "observe");
   expect((await run()).status).toBe(200);
-  expect(await db.usageEvent.count({ where: { userId, outcome: "would_reject", resource: "comparisons" } })).toBe(
-    1,
-  );
+  expect(
+    await db.usageEvent.count({ where: { userId, outcome: "would_reject", resource: "comparisons" } }),
+  ).toBe(1);
   vi.stubEnv("DRIFTMAP_QUOTAS", "enforce");
   expect((await run()).status).toBe(429);
   expect(await used()).toBe(1);
@@ -228,7 +230,8 @@ it("independently limits review links and prevents cross-account revocation", as
   const grant = await db.accessGrant.findFirstOrThrow({ where: { userId } });
   session.id = await customer();
   expect(
-    (await billing.POST(post({ grantId: grant.id }), { params: Promise.resolve({ section: "revoke" }) })).status,
+    (await billing.POST(post({ grantId: grant.id }), { params: Promise.resolve({ section: "revoke" }) }))
+      .status,
   ).toBe(404);
 });
 it("releases a shared link when its snapshot is deleted", async () => {
@@ -273,30 +276,52 @@ it("publishes only available public plans and reflects owner pricing and limits"
   const p = await db.plan.findUniqueOrThrow({ where: { id: "team" } });
   const id = "catalog-" + randomUUID();
   const configure = (available: boolean, selfServe: boolean) =>
-    inTransaction(tx => administer(tx, owner, adminCommand.parse({
-      action: "plan", id, name: "Catalog test", currency: "USD", monthlyPaise: 1234, annualPaise: 11234,
-      available, selfServe, features: p.features, limits: { ...p.limits as object, workspaces: 42 },
-      confirm: true, reason: "Catalog regression",
-    })));
+    inTransaction((tx) =>
+      administer(
+        tx,
+        owner,
+        adminCommand.parse({
+          action: "plan",
+          id,
+          name: "Catalog test",
+          currency: "USD",
+          monthlyPaise: 1234,
+          annualPaise: 11234,
+          available,
+          selfServe,
+          features: p.features,
+          limits: { ...(p.limits as object), workspaces: 42 },
+          confirm: true,
+          reason: "Catalog regression",
+        }),
+      ),
+    );
   try {
     await configure(true, true);
-    expect((await catalog(db)).find(x => x.id === id)).toMatchObject({
-      currency: "USD", monthlyPaise: 1234, annualPaise: 11234, limits: { workspaces: 42 },
+    expect((await catalog(db)).find((x) => x.id === id)).toMatchObject({
+      currency: "USD",
+      monthlyPaise: 1234,
+      annualPaise: 11234,
+      limits: { workspaces: 42 },
     });
     await configure(true, false);
-    expect((await catalog(db)).some(x => x.id === id)).toBe(false);
+    expect((await catalog(db)).some((x) => x.id === id)).toBe(false);
     await configure(false, true);
-    expect((await catalog(db)).some(x => x.id === id)).toBe(false);
+    expect((await catalog(db)).some((x) => x.id === id)).toBe(false);
   } finally {
     await db.plan.deleteMany({ where: { id } });
   }
 });
 
 it("accepts a quote request without changing the subscription or granting access", async () => {
-  expect((await catalog(db)).map(p => p.id)).toEqual(expect.arrayContaining(["free","pro","team","enterprise"]));
+  expect((await catalog(db)).map((p) => p.id)).toEqual(
+    expect.arrayContaining(["free", "pro", "team", "enterprise"]),
+  );
   const section = { params: Promise.resolve({ section: "request" }) };
   expect((await billing.POST(post({ plan: "enterprise", cycle: "annual" }), section)).status).toBe(202);
-  expect((await billing.POST(post({ plan: "enterprise", currency: "USD", cycle: "annual" }), section)).status).toBe(400);
+  expect(
+    (await billing.POST(post({ plan: "enterprise", currency: "USD", cycle: "annual" }), section)).status,
+  ).toBe(400);
   expect((await db.subscription.findUniqueOrThrow({ where: { userId } })).planId).toBe("free");
 });
 
@@ -304,11 +329,18 @@ it("reports only the caller's usage, remaining allowance and resets without cred
   await override({ comparisons: 6, workspaces: 8 });
   await run();
   await run();
-  const meter = async () => (await billing.GET(new Request(urlFor("meter")), {
-    params: Promise.resolve({ section: "meter" }),
-  })).json();
+  const meter = async () =>
+    (
+      await billing.GET(new Request(urlFor("meter")), {
+        params: Promise.resolve({ section: "meter" }),
+      })
+    ).json();
   const data = await meter();
-  expect(data).toMatchObject({ plan: "Free", used: { comparisons: 2 }, remaining: { comparisons: 4, workspaces: 8 } });
+  expect(data).toMatchObject({
+    plan: "Free",
+    used: { comparisons: 2 },
+    remaining: { comparisons: 4, workspaces: 8 },
+  });
   expect(Date.parse(data.dailyReset)).toBeGreaterThan(Date.now());
   expect(Date.parse(data.monthlyReset)).toBeGreaterThan(Date.now());
   expect(data).not.toHaveProperty("grants");
@@ -459,7 +491,9 @@ it("observes commercial rate, daily and API overages without rejecting", async (
   await override({ rpm: 1, burst: 1, daily: 0, apiRequests: 0 });
   for (let i = 0; i < 3; i++) expect((await run()).status).toBe(200);
   const rows = await db.usageEvent.findMany({ where: { userId, outcome: "would_reject" } });
-  expect(rows.map((r) => r.resource)).toEqual(expect.arrayContaining(["daily", "apiRequests", "burst", "rpm"]));
+  expect(rows.map((r) => r.resource)).toEqual(
+    expect.arrayContaining(["daily", "apiRequests", "burst", "rpm"]),
+  );
   expect(await used()).toBe(3);
 });
 it("retains deduplication, suspension and role checks with metering paused", async () => {
@@ -604,7 +638,11 @@ it("processes one verified test order once and resists stale webhook state", asy
               current_period_start: 1700000000,
               current_period_end: end,
               quantity: 1,
-              price: { currency: "inr", unit_amount: price, recurring: { interval: "month", interval_count: 1 } },
+              price: {
+                currency: "inr",
+                unit_amount: price,
+                recurring: { interval: "month", interval_count: 1 },
+              },
             },
           ],
         },
@@ -642,6 +680,9 @@ it("processes one verified test order once and resists stale webhook state", asy
   );
   expect((await db.subscription.findUniqueOrThrow({ where: { userId } })).status).toBe("active");
   expect(await db.subscriptionHistory.count({ where: { userId } })).toBe(1);
+  const messages = await db.notification.findMany({ where: { userId, kind: "Subscription" } });
+  expect(messages).toHaveLength(1);
+  expect(messages[0].message).toContain("No live payment was collected");
   for (const next of ["past_due", "active", "canceled"]) {
     state = next;
     if (next === "active") end += 30 * 86400;
@@ -656,11 +697,322 @@ it("processes one verified test order once and resists stale webhook state", asy
     );
     // Match the UTC transaction used by every billing operation, and independently
     // check the stored instant with PostgreSQL rather than a driver timezone conversion.
-    const subscription = await inTransaction(tx=>tx.subscription.findUniqueOrThrow({where:{userId}}));
-    const [stored] = await inTransaction(tx=>tx.$queryRaw<{seconds:number}[]>`SELECT extract(epoch FROM "endsAt")::integer as seconds FROM "Subscription" WHERE "userId"=${userId}`);
+    const subscription = await inTransaction((tx) =>
+      tx.subscription.findUniqueOrThrow({ where: { userId } }),
+    );
+    const [stored] = await inTransaction(
+      (tx) =>
+        tx.$queryRaw<
+          { seconds: number }[]
+        >`SELECT extract(epoch FROM "endsAt")::integer as seconds FROM "Subscription" WHERE "userId"=${userId}`,
+    );
     expect(stored.seconds).toBe(end);
     expect(subscription.status).toBe(next);
     expect(subscription.endsAt?.getTime()).toBe(end * 1000);
   }
   expect((await inTransaction((tx) => entitlement(tx, userId))).plan.id).toBe("free");
+});
+
+const insights = await import("@/app/api/v1/admin/analytics/route");
+const notifications = await import("@/app/api/v1/notifications/route");
+const notifyRequest = (args: unknown) => notifications.POST(post(args));
+async function stats(days = 30) {
+  return insights.GET(new Request(urlFor("admin/analytics?days=" + days)));
+}
+it("gates analytics on ownership and calculates distinct accounts, UTC windows and rates", async () => {
+  expect((await stats()).status).toBe(403);
+  session.id = owner;
+  expect((await stats(366)).status).toBe(409);
+  const now = new Date();
+  const baseline = await (await stats(7)).json();
+  const start = new Date(+now - 86400000);
+  const prior = new Date(+now - 8 * 86400000);
+  const events = [start, start, prior].map((createdAt) => ({
+    userId,
+    operation: "compare",
+    outcome: "ok",
+    resource: "comparisons",
+    createdAt,
+  }));
+  await inTransaction(tx => tx.usageEvent.createMany({
+    data: [
+      ...events,
+      { userId, operation: "compare", resource: "rate", outcome: "rate", createdAt: start, quantity: 0 },
+    ],
+  }));
+  await inTransaction(tx => tx.subscriptionHistory.create({
+    data: { userId, action: "request_plan", details: { plan: "team", cycle: "annual" }, createdAt: start },
+  }));
+  await assign("team");
+  const reply = await stats(7);
+  expect(reply.status).toBe(200);
+  const result = await reply.json();
+  expect(result.audience.active).toBe(baseline.audience.active + 1);
+  expect(result.audience.prior).toBe(baseline.audience.prior + 1);
+  expect(result.series).toHaveLength(14);
+  expect(result.series[12].comparisons).toBe(baseline.series[12].comparisons + 2);
+  expect(result.series[12].rate).toBe(baseline.series[12].rate + 1);
+  expect(result.rates.find((x: { current: boolean }) => x.current).converted).toBeGreaterThan(0);
+  expect(JSON.stringify(result)).not.toContain(userId);
+});
+it("derives projections by currency and excludes gifts and trials", async () => {
+  const { analytics } = await import("@/lib/saas/analytics");
+  const before = await inTransaction((tx) => analytics(tx, owner, 365));
+  const plan = await db.plan.findUniqueOrThrow({ where: { id: "pro" } });
+  const testPlan = "synthetic" + randomUUID().slice(0, 8);
+  await db.plan.create({
+    data: {
+      ...plan,
+      id: testPlan,
+      currency: "CAD",
+      annualPaise: 120000,
+      features: plan.features!,
+      limits: plan.limits!,
+    },
+  });
+  try {
+    await assign(testPlan);
+    const after = await inTransaction((tx) => analytics(tx, owner, 365));
+    expect(after.quotes.some((row) => row.currency === "CAD" && row.value >= 120000)).toBe(true);
+    expect(after.projected.CAD.monthly).toBe((before.projected.CAD?.monthly ?? 0) + 10000);
+    await adminAction({
+      action: "assign",
+      planId: testPlan,
+      status: "trialing",
+      days: 4,
+      cycle: "monthly",
+      complimentary: false,
+    });
+    const trial = await inTransaction((tx) => analytics(tx, owner, 365));
+    expect(trial.projected.CAD).toEqual(before.projected.CAD);
+    await adminAction({
+      action: "assign",
+      planId: testPlan,
+      status: "active",
+      cycle: "monthly",
+      complimentary: true,
+    });
+    const gift = await inTransaction((tx) => analytics(tx, owner, 365));
+    expect(gift.projected.CAD).toEqual(before.projected.CAD);
+    expect(gift.complimentary).toBe(before.complimentary + 1);
+    await db.plan.update({ where: { id: testPlan }, data: { durationDays: 14 } });
+    await assign(testPlan);
+    await db.plan.update({ where: { id: testPlan }, data: { durationDays: null } });
+    const fixed = await inTransaction((tx) => analytics(tx, owner, 365));
+    expect(fixed.projected.CAD).toEqual(before.projected.CAD);
+    expect(fixed.quotes).toEqual(gift.quotes);
+  } finally {
+    await assign("free");
+    await db.plan.delete({ where: { id: testPlan } });
+  }
+});
+it("deduplicates thresholds, expiry reminders and isolates reads between accounts", async () => {
+  await adminAction({
+    action: "assign",
+    planId: "pro",
+    status: "trialing",
+    days: 3,
+    cycle: "monthly",
+    complimentary: false,
+  });
+  await override({ comparisons: 10 });
+  for (let i = 0; i < 10; i++) expect((await run()).ok).toBe(true);
+  await Promise.all([notifyRequest({ action: "sync" }), notifyRequest({ action: "sync" })]);
+  const a = await (await notifyRequest({ action: "sync" })).json();
+  expect(a.items.filter((n: { key: string }) => n.key.startsWith("limit:comparisons:"))).toHaveLength(3);
+  expect(a.items.filter((n: { kind: string }) => n.kind === "Trial")).toHaveLength(1);
+  session.id = await customer();
+  expect((await notifyRequest({ action: "sync", userId })).status).toBe(400);
+  expect((await (await notifyRequest({ action: "read", key: a.items[0].key })).json()).unread).toBe(0);
+  expect((await (await notifyRequest({ action: "all" })).json()).unread).toBe(0);
+  session.id = userId;
+  expect((await (await notifyRequest({ action: "sync" })).json()).unread).toBe(a.unread);
+  expect((await (await notifyRequest({ action: "read", key: a.items[0].key })).json()).unread).toBe(
+    a.unread - 1,
+  );
+  expect((await (await notifyRequest({ action: "all" })).json()).unread).toBe(0);
+});
+
+it("keeps notes private and binds rejection to the latest request", async () => {
+  await adminAction({ action: "note", note: "Confidential operator only" });
+  const req = await db.subscriptionHistory.create({
+    data: { userId, action: "request_plan", details: { plan: "team", cycle: "monthly" } },
+  });
+  await expect(adminAction({ action: "reject", requestId: "stale" })).rejects.toMatchObject({
+    code: "stale_request",
+  });
+  await adminAction({ action: "reject", requestId: req.id });
+  const res = await billing.GET(new Request(urlFor("billing/summary")), {
+    params: Promise.resolve({ section: "summary" }),
+  });
+  const customerReport = await res.json();
+  expect(customerReport.pending).toBeNull();
+  expect(JSON.stringify(customerReport)).not.toMatch(/Confidential operator only|isolated test/);
+  const messages = await (await notifyRequest({ action: "sync" })).text();
+  expect(messages).toContain("declined");
+  expect(messages).not.toMatch(/Confidential operator only|isolated test/);
+  const record = await inTransaction((tx) =>
+    administration(tx, owner, new URLSearchParams({ user: userId })),
+  );
+  expect(record.auditLog.some((row) => row.note === "Confidential operator only")).toBe(true);
+});
+it("records announcements once per account and protects owner actions", async () => {
+  const cmd = adminCommand.parse({
+    action: "announce",
+    message: "Service update",
+    confirm: true,
+    reason: "testing audience",
+  });
+  await expect(inTransaction((tx) => administer(tx, userId, cmd))).rejects.toMatchObject({ code: "role" });
+  await inTransaction((tx) => administer(tx, owner, cmd));
+  expect(await db.notification.count({ where: { userId, kind: "Announcement" } })).toBe(1);
+  expect(await db.notification.count({ where: { userId: owner, kind: "Announcement" } })).toBe(1);
+  expect(adminCommand.safeParse({ ...cmd, confirm: false }).success).toBe(false);
+});
+it("isolates calendar series and storage totals", async () => {
+  await workspace();
+  await run();
+  const activity = async () =>
+    (
+      await billing.GET(new Request(urlFor("billing/activity")), {
+        params: Promise.resolve({ section: "activity" }),
+      })
+    ).json();
+  const data = await activity();
+  expect(data.daily[0].comparisons).toBe(1);
+  expect(data.monthly[0].comparisons).toBe(1);
+  expect(data.storage.length).toBeGreaterThan(0);
+  session.id = await customer();
+  const other = await activity();
+  expect(other.storage).toEqual([]);
+  expect(other.daily.every((d: { comparisons: number }) => !d.comparisons)).toBe(true);
+});
+
+it("approves an exact pending term once and rejects replay after approval", async () => {
+  const request = await db.subscriptionHistory.create({
+    data: { userId, action: "request_plan", details: { plan: "pro", cycle: "monthly" } },
+  });
+  const approval = {
+    action: "assign",
+    requestId: request.id,
+    planId: "pro",
+    cycle: "monthly",
+    status: "active",
+    complimentary: false,
+  };
+  await expect(adminAction({ ...approval, cycle: "annual" })).rejects.toMatchObject({ code: "plan" });
+  await adminAction(approval);
+  await expect(adminAction(approval)).rejects.toMatchObject({ code: "stale_request" });
+  expect(await db.notification.count({ where: { userId, message: { contains: "approved" } } })).toBe(1);
+  expect((await db.subscription.findUniqueOrThrow({ where: { userId } })).planId).toBe("pro");
+});
+it("filters a masked profile and pages the audit trail without skipping older notes", async () => {
+  const read = (v: Record<string, string>) =>
+    inTransaction((tx) =>
+      administration(
+        tx,
+        owner,
+        new URLSearchParams({ user: userId, q: userId, state: "active", sort: "activity", ...v }),
+      ),
+    );
+  await db.adminAudit.createMany({
+    data: Array.from({ length: 30 }, (_, i) => ({
+      actorId: owner,
+      action: "note",
+      target: userId,
+      details: { note: "Entry " + i },
+    })),
+  });
+  const a = await read({});
+  const b = await read({ audit: "1", before: a.auditCursor! });
+  expect(a.users.map((row) => row.id)).toEqual([userId]);
+  expect([...a.auditLog, ...b.auditLog].filter((x) => x.action === "note")).toHaveLength(30);
+  expect(new Set([...a.auditLog, ...b.auditLog].map((x) => x.id)).size).toBe(30);
+  expect((await read({ state: "expired" })).users).toHaveLength(0);
+});
+it("records new registration dates and keeps unknown pre-migration dates out of the counts", async () => {
+  const { analytics } = await import("@/lib/saas/analytics");
+  const summary = () => inTransaction((tx) => analytics(tx, owner, 30));
+  const a = await summary();
+  await db.user.update({ where: { id: userId }, data: { registeredAt: null } });
+  const b = await summary();
+  expect(b.base.undated).toBe(a.base.undated + 1);
+  expect(b.series.at(-1)!.signups).toBe(a.series.at(-1)!.signups - 1);
+  expect(b.base.customers).toBe(a.base.customers);
+});
+
+it("requires a confirmed, same-origin owner announcement and delivers a concurrent retry once", async () => {
+  const message = "Release " + randomUUID();
+  const command = { action: "announce", message, confirm: true, reason: "Release verification" };
+  const headers = { "Idempotency-Key": randomUUID() };
+  const send = () => admin.POST(post(command, headers));
+  await db.adminRole.create({ data: { userId, role: "billing" } });
+  expect((await send()).status).toBe(403);
+  session.id = owner;
+  expect((await admin.POST(post(command))).status).toBe(400);
+  expect((await admin.POST(post(command, { ...headers, origin: "https://other.example" }))).status).toBe(403);
+  expect((await admin.POST(post({ ...command, reason: "  " }, headers))).status).toBe(400);
+  expect(await db.notification.count({ where: { message } })).toBe(0);
+  expect((await Promise.all([send(), send()])).map((r) => r.status).sort()).toEqual([200, 409]);
+  expect(await db.notification.count({ where: { userId, message } })).toBe(1);
+});
+
+it("isolates identical announcement keys and rejects cross-origin notification actions", async () => {
+  const other = await customer();
+  const key = "announce:" + randomUUID();
+  await db.notification.createMany({
+    data: [userId, other].map((id) => ({ userId: id, key, message: "Maintenance", kind: "Announcement" })),
+  });
+  expect((await notifications.POST(post({ action: "all" }, { origin: "https://other.example" }))).status).toBe(403);
+  expect((await notifyRequest({ action: "read", key, userId: other })).status).toBe(400);
+  expect(await db.notification.count({ where: { key, readAt: null } })).toBe(2);
+  expect((await notifyRequest({ action: "read", key })).status).toBe(200);
+  expect((await notifyRequest({ action: "all" })).status).toBe(200);
+  expect(await db.notification.findMany({ where: { key, readAt: null }, select: { userId: true } }))
+    .toEqual([{ userId: other }]);
+});
+
+it("counts leap-day midnight exactly once across UTC windows and ignores future events", async () => {
+  const { analytics, customerSeries } = await import("@/lib/saas/analytics");
+  const now = new Date("2024-03-06T00:00:00.000Z");
+  const times = ["2024-02-28T23:59:59.999Z", "2024-02-29T00:00:00.000Z",
+    "2024-03-01T00:00:00.000Z", now.toISOString(), "2024-03-06T00:00:00.001Z"];
+  await inTransaction(async tx => {
+    await tx.usageEvent.createMany({
+      data: times.map(t => ({ userId, createdAt: new Date(t), operation: "compare", resource: "comparisons", outcome: "ok" })),
+    });
+    await tx.user.update({ where: { id: userId }, data: { registeredAt: new Date(times[1]) } });
+    const stored = await tx.$queryRaw<{ ms: bigint }[]>`
+      SELECT (extract(epoch FROM "createdAt") * 1000)::bigint ms
+      FROM "UsageEvent" WHERE "userId"=${userId} ORDER BY "createdAt"`;
+    expect(stored.map(r => Number(r.ms))).toEqual(times.map(t => Date.parse(t)));
+  });
+  const report = await inTransaction(tx => analytics(tx, owner, 7, now));
+  expect(report.series[6]).toMatchObject({ day: "2024-02-28", comparisons: 1 });
+  expect(report.series[7]).toMatchObject({ day: "2024-02-29", signups: 1, comparisons: 1 });
+  expect(report.series[13]).toMatchObject({ day: "2024-03-06", comparisons: 1 });
+  expect(report.audience).toMatchObject({ active: 1, prior: 1, daily: 1, weekly: 1, monthly: 1 });
+  const series = await inTransaction(tx => customerSeries(tx, userId, now));
+  expect(series.monthly.map(m => [m.month, m.comparisons])).toEqual([["2024-03", 2], ["2024-02", 2]]);
+});
+
+it("uses the same expiry instant as the entitlement engine for trials, cancellation and grace", async () => {
+  const { analytics } = await import("@/lib/saas/analytics");
+  const now = new Date("2033-01-01T00:00:00Z");
+  const summarize = () => inTransaction(tx => analytics(tx, owner, 7, now));
+  const count = (result: Awaited<ReturnType<typeof summarize>>, state: string) =>
+    result.distribution.filter(r => r.state === state).reduce((sum, row) => sum + row.accounts, 0);
+  const initial = await summarize();
+  for (const [status, cancelAtEnd, expected] of [
+    ["trialing", false, "expired"], ["active", true, "canceled"], ["past_due", false, "expired"],
+  ] as const) {
+    await inTransaction(tx => tx.subscription.update({
+      where: { userId }, data: { status, cancelAtEnd, planId: "team", endsAt: now, graceUntil: now },
+    }));
+    const current = await summarize();
+    expect(count(current, expected)).toBe(count(initial, expected) + 1);
+    const access = await inTransaction(tx => entitlement(tx, userId, now));
+    expect(access.state).toBe(expected);
+    expect(access.plan.id).toBe("free");
+  }
 });

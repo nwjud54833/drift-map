@@ -1,3 +1,4 @@
+import { OwnerAnalytics } from "@/components/billing/analytics";
 import type { Metadata } from "next";
 import { requireAdmin } from "@/lib/admin/access";
 import {
@@ -53,12 +54,9 @@ export default async function AdminAnalyticsPage() {
 
   return (
     <div className="space-y-6">
-      <header className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight text-white">Analytics</h1>
-        <p className="font-mono text-xs text-[#9496A1]">
-          Daily counts across the last 30 UTC days using ContractSnapshot.createdAt, ContractDiff.generatedAt, and UserProfile.createdAt (User.createdAt is not tracked on main).
-        </p>
-      </header>
+      <OwnerAnalytics />
+      <details className="space-y-4">
+        <summary className="cursor-pointer font-medium">Snapshot, diff and onboarding records · 30 UTC days</summary>
 
       <div className="rounded-2xl border border-amber-500/25 bg-amber-950/20 px-4 py-3 flex flex-wrap items-center justify-between gap-3 font-mono text-xs text-amber-100">
         <span>
@@ -117,6 +115,7 @@ export default async function AdminAnalyticsPage() {
           </table>
         </div>
       </div>
+      </details>
     </div>
   );
 }
