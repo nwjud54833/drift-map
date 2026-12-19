@@ -1,4 +1,5 @@
 import { updateMonitor, updateMonitorSchema } from "@/lib/monitoring/config";
+import { assertMonitorsEnabled } from "@/lib/monitoring/limits";
 import { loadMonitorDetail } from "@/lib/monitoring/queries";
 import { admit, inTransaction } from "@/lib/saas/ledger";
 import { problem } from "@/lib/saas/policy";
@@ -35,6 +36,8 @@ export async function PATCH(request: Request, context: Context) {
   const parsed = updateMonitorSchema.safeParse(await readJsonBody(request, 8192).catch(() => null));
   if (!parsed.success) return apiError("Invalid monitor update.", 400);
   try {
+    const isPauseOnly = Object.keys(parsed.data).length === 1 && parsed.data.enabled === false;
+    if (!isPauseOnly) assertMonitorsEnabled();
     await admit(auth.userId, "workspace.update");
     const monitor = await inTransaction((tx) => updateMonitor(tx, auth.userId, monitorId, parsed.data));
     if (!monitor) return apiError("Monitor not found.", 404);

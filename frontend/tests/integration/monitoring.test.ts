@@ -12,8 +12,9 @@ import { createMonitor } from "@/lib/monitoring/config";
 import { enqueueAlerts } from "@/lib/monitoring/deliveries";
 import { processIncidentTransition } from "@/lib/monitoring/incidents";
 import { canRunMonthlyCheck, commitMonitorResult } from "@/lib/monitoring/runner";
-import { claimDueMonitors, getQueueBacklog, pruneMonitorHistory } from "@/lib/monitoring/scheduler";
+import { claimDueMonitors, getQueueBacklog, pruneMonitorHistory, runSchedulerTick } from "@/lib/monitoring/scheduler";
 import { entitlement, periodFor } from "@/lib/saas/ledger";
+import { SafeFetchError } from "@/lib/outbound/safe-fetch";
 
 const url = process.env.TEST_DATABASE_URL;
 const enabled = process.env.RUN_DB_TESTS === "1" && !!url;
@@ -22,6 +23,7 @@ const describeDb = enabled ? describe : describe.skip;
 let prisma: PrismaClient;
 const previousDbUrl = process.env.DATABASE_URL;
 const previousKey = process.env.DRIFTMAP_SECRETS_KEY;
+const previousMonitorsEnabled = process.env.DRIFTMAP_MONITORS_ENABLED;
 
 async function inTx<T>(fn: (tx: Parameters<Parameters<PrismaClient["$transaction"]>[0]>[0]) => Promise<T>): Promise<T> {
   return prisma.$transaction(async (tx) => {
@@ -40,18 +42,19 @@ describeDb("Phase 6 monitoring PostgreSQL 17 integration", () => {
     }
     process.env.DATABASE_URL = url;
     process.env.DRIFTMAP_SECRETS_KEY = "ab".repeat(32);
+    process.env.DRIFTMAP_MONITORS_ENABLED = "on";
     const schema = new URL(url).searchParams.get("schema") ?? undefined;
     prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: url }, { schema }) });
     // Ensure base plans exist if this file runs standalone.
     await inTx(async (tx) => {
-      for (const id of ["free", "team"]) {
+      for (const id of ["free", "pro", "team"]) {
         await tx.plan.upsert({
           where: { id },
           create: {
             id,
-            name: id === "free" ? "Free" : "Team",
-            monthlyPaise: id === "free" ? 0 : 149900,
-            annualPaise: id === "free" ? 0 : 1798800,
+            name: id === "free" ? "Free" : id === "pro" ? "Pro" : "Team",
+            monthlyPaise: id === "free" ? 0 : id === "pro" ? 49900 : 149900,
+            annualPaise: id === "free" ? 0 : id === "pro" ? 598800 : 1798800,
             available: true,
             selfServe: id !== "free",
             limits: {
@@ -85,9 +88,11 @@ describeDb("Phase 6 monitoring PostgreSQL 17 integration", () => {
     else process.env.DATABASE_URL = previousDbUrl;
     if (previousKey === undefined) delete process.env.DRIFTMAP_SECRETS_KEY;
     else process.env.DRIFTMAP_SECRETS_KEY = previousKey;
+    if (previousMonitorsEnabled === undefined) delete process.env.DRIFTMAP_MONITORS_ENABLED;
+    else process.env.DRIFTMAP_MONITORS_ENABLED = previousMonitorsEnabled;
   });
 
-  async function seedUser(planId: "free" | "team") {
+  async function seedUser(planId: "free" | "pro" | "team") {
     const id = `mon_u_${crypto.randomUUID().slice(0, 10)}`;
     userIds.push(id);
     const ws = await inTx(async (tx) => {
@@ -430,5 +435,81 @@ describeDb("Phase 6 monitoring PostgreSQL 17 integration", () => {
       if (prevMode === undefined) delete process.env.DRIFTMAP_QUOTAS;
       else process.env.DRIFTMAP_QUOTAS = prevMode;
     }
+  });
+
+  it("blocks active monitoring operations when DRIFTMAP_MONITORS_ENABLED is off", async () => {
+    const user = await seedUser("pro");
+    process.env.DRIFTMAP_MONITORS_ENABLED = "off";
+    try {
+      await expect(
+        inTx((tx) =>
+          createMonitor(tx, user.userId, {
+            name: "Blocked",
+            workspaceId: user.workspaceId,
+            targetUrl: "https://api.example.com/blocked.json",
+            direction: "response",
+            intervalMinutes: 60,
+            timeoutMs: 5000,
+            expectedStatus: [200],
+            latencyThresholdMs: 3000,
+            cooldownMinutes: 30,
+            failureThreshold: 2,
+          }),
+        ),
+      ).rejects.toMatchObject({ status: 503, code: "monitoring_disabled" });
+
+      const tick = await runSchedulerTick(inTx);
+      expect(tick.skipped).toBe(true);
+      expect(tick.reason).toBe("monitors_disabled");
+    } finally {
+      process.env.DRIFTMAP_MONITORS_ENABLED = "on";
+    }
+  });
+
+  it("bounds 32 simultaneous max-timeout monitors inside the tick deadline and leaks zero leases", async () => {
+    const tenants = await Promise.all(Array.from({ length: 8 }, () => seedUser("pro")));
+    const dueTime = new Date(Date.now() - 120_000);
+    const createdIds: string[] = [];
+
+    for (const t of tenants) {
+      for (let i = 0; i < 4; i++) {
+        const m = await inTx((tx) =>
+          createMonitor(tx, t.userId, {
+            name: `Timeout-${t.userId.slice(-4)}-${i}`,
+            workspaceId: t.workspaceId,
+            targetUrl: `https://timeout.example.com/${i}.json`,
+            direction: "response",
+            intervalMinutes: 15,
+            timeoutMs: 8000,
+            expectedStatus: [200],
+            latencyThresholdMs: 3000,
+            cooldownMinutes: 30,
+            failureThreshold: 2,
+          }),
+        );
+        await inTx((tx) => tx.monitor.update({ where: { id: m.id }, data: { nextRunAt: dueTime } }));
+        createdIds.push(m.id);
+      }
+    }
+
+    // Simulate all 32 monitors timing out (scaled 1/40th = 200ms per 8s timeout) with concurrency 8.
+    const t0 = Date.now();
+    const summary = await runSchedulerTick(inTx, {
+      fetchFn: async () => {
+        await new Promise((r) => setTimeout(r, 200));
+        throw new SafeFetchError("timeout", "simulated max timeout");
+      },
+    });
+    const elapsedMs = Date.now() - t0;
+    console.log("32-monitor worst-case timeout tick (1/40 scaled ms):", elapsedMs, summary);
+
+    expect(summary.skipped).toBe(false);
+    expect(summary.claimed).toBe(32);
+    expect(summary.processed + summary.releasedUnstarted).toBe(32);
+
+    const leakedLeases = await inTx((tx) =>
+      tx.monitor.count({ where: { id: { in: createdIds }, leaseUntil: { not: null } } }),
+    );
+    expect(leakedLeases).toBe(0);
   });
 });

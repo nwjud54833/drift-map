@@ -10,7 +10,7 @@ import { quotaMode } from "@/lib/saas/rollout";
 import { recordMonitorUsage } from "./config";
 import { enqueueAlerts } from "./deliveries";
 import { processIncidentTransition } from "./incidents";
-import { effectiveMonitorLimits, monitorRuntimeConfig } from "./limits";
+import { effectiveMonitorLimits, monitorRuntimeConfig, monitorsEnabled } from "./limits";
 
 export interface ClaimedMonitor {
   monitor: Monitor;
@@ -51,11 +51,32 @@ function sha256(text: string): string {
 export async function executeMonitorProbe(
   monitor: Monitor,
   baselineContract: StoredContract | null,
-  deps: { fetchFn?: typeof safeFetch; deadlineMs?: number; baselineSnapshotId?: string | null } = {},
+  deps: { fetchFn?: typeof safeFetch; deadlineMs?: number; baselineSnapshotId?: string | null; bypassEnvGate?: boolean } = {},
 ): Promise<ExecutionOutcome> {
+  const baselineSnapshotId = deps.baselineSnapshotId ?? null;
+  if (!deps.bypassEnvGate && !monitorsEnabled()) {
+    return {
+      monitorId: monitor.id,
+      outcome: "error",
+      httpStatus: null,
+      latencyMs: 0,
+      responseBytes: null,
+      contractHash: null,
+      baselineSnapshotId,
+      breaking: 0,
+      warning: 0,
+      safe: 0,
+      info: 0,
+      errorCode: "monitoring_disabled",
+      etag: monitor.etag,
+      lastModified: monitor.lastModified,
+      nextStatus: monitor.status,
+      incidentKind: "healthy",
+      incidentSummary: "API monitoring is disabled.",
+    };
+  }
   const fetchFn = deps.fetchFn ?? safeFetch;
   const cfg = monitorRuntimeConfig();
-  const baselineSnapshotId = deps.baselineSnapshotId ?? null;
   // Invalidate cached ETag/Last-Modified/hash whenever the workspace baseline snapshot changes.
   const baselineChanged =
     baselineSnapshotId !== monitor.lastBaselineSnapshotId &&
@@ -169,8 +190,8 @@ export async function executeMonitorProbe(
       headers: requestHeaders,
       maxRedirects: 3,
       maxBytes: cfg.maxResponseBytes,
-      requestTimeoutMs: Math.min(monitor.timeoutMs, 10_000),
-      deadlineMs: deps.deadlineMs ?? Math.min(monitor.timeoutMs + 2_000, 12_000),
+      requestTimeoutMs: Math.min(monitor.timeoutMs, cfg.maxProbeTimeoutMs),
+      deadlineMs: deps.deadlineMs ?? Math.min(monitor.timeoutMs + 1_500, cfg.maxProbeTimeoutMs + 1_500),
     });
   } catch (err) {
     const code = err instanceof SafeFetchError ? err.code : "network_error";

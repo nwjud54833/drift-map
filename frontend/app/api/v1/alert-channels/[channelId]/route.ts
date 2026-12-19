@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { MONITOR_CHANNEL_EVENTS } from "@/lib/monitoring/limits";
+import { assertMonitorsEnabled, MONITOR_CHANNEL_EVENTS } from "@/lib/monitoring/limits";
 import { admit, inTransaction } from "@/lib/saas/ledger";
 import { problem } from "@/lib/saas/policy";
 import { apiError, isUuid, readJsonBody, requireAuthenticatedMutation } from "@/lib/server/api";
@@ -22,6 +22,8 @@ export async function PATCH(request: Request, context: Context) {
   const parsed = patchSchema.safeParse(await readJsonBody(request, 2048).catch(() => null));
   if (!parsed.success) return apiError("Invalid channel update.", 400);
   try {
+    const isDisableOnly = Object.keys(parsed.data).length === 1 && parsed.data.enabled === false;
+    if (!isDisableOnly) assertMonitorsEnabled();
     await admit(auth.userId, "workspace.update");
     const updated = await inTransaction(async (tx) => {
       const existing = await tx.alertChannel.findFirst({ where: { id: channelId, userId: auth.userId } });

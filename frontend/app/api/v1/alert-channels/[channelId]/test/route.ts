@@ -1,3 +1,4 @@
+import { assertMonitorsEnabled } from "@/lib/monitoring/limits";
 import { sendAlertToChannel } from "@/lib/monitoring/deliveries";
 import { admit, bucket, inTransaction } from "@/lib/saas/ledger";
 import { problem } from "@/lib/saas/policy";
@@ -12,6 +13,7 @@ export async function POST(request: Request, context: Context) {
   if (!auth.ok) return auth.response;
 
   try {
+    assertMonitorsEnabled();
     await admit(auth.userId, "billing.read");
     const now = new Date();
     const channel = await inTransaction(async (tx) => {

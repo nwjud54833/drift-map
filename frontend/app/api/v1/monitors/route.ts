@@ -1,4 +1,5 @@
 import { createMonitor, createMonitorSchema } from "@/lib/monitoring/config";
+import { assertMonitorsEnabled } from "@/lib/monitoring/limits";
 import { loadMonitoringOverview } from "@/lib/monitoring/queries";
 import { admit, inTransaction } from "@/lib/saas/ledger";
 import { problem } from "@/lib/saas/policy";
@@ -24,6 +25,7 @@ export async function POST(request: Request) {
   const parsed = createMonitorSchema.safeParse(await readJsonBody(request, 8192).catch(() => null));
   if (!parsed.success) return apiError("Invalid monitor configuration.", 400);
   try {
+    assertMonitorsEnabled();
     await admit(auth.userId, "workspace.create");
     const monitor = await inTransaction((tx) => createMonitor(tx, auth.userId, parsed.data));
     return Response.json({ monitor }, { status: 201, headers: { "Cache-Control": "private, no-store" } });

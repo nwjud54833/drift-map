@@ -1,5 +1,5 @@
 import type { StoredContract } from "@/lib/contract/types";
-import { monitorRuntimeConfig } from "@/lib/monitoring/limits";
+import { assertMonitorsEnabled, monitorRuntimeConfig } from "@/lib/monitoring/limits";
 import { canRunMonthlyCheck, commitMonitorResult, executeMonitorProbe } from "@/lib/monitoring/runner";
 import { processDueDeliveries } from "@/lib/monitoring/deliveries";
 import { admit, bucket, inTransaction } from "@/lib/saas/ledger";
@@ -18,6 +18,7 @@ export async function POST(request: Request, context: Context) {
   const cfg = monitorRuntimeConfig();
 
   try {
+    assertMonitorsEnabled();
     await admit(auth.userId, "compare");
     const now = new Date();
     const leaseOwner = `manual_${crypto.randomUUID().slice(0, 12)}`;

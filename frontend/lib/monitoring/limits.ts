@@ -59,17 +59,35 @@ export type MonitorEventKind = (typeof MONITOR_CHANNEL_EVENTS)[number];
  * Hard operational safety guards that ALWAYS apply — even when DRIFTMAP_QUOTAS is "observe".
  * These prevent scheduler exhaustion, noisy-neighbor starvation, and Free/Pro CPU overrun.
  */
+export function monitorsEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.DRIFTMAP_MONITORS_ENABLED === "on";
+}
+
+export function assertMonitorsEnabled(env: NodeJS.ProcessEnv = process.env): void {
+  if (!monitorsEnabled(env)) {
+    throw new Denied(
+      "API monitoring is currently disabled in this environment.",
+      503,
+      "monitoring_disabled",
+    );
+  }
+}
+
 export function monitorRuntimeConfig(env: NodeJS.ProcessEnv = process.env) {
   const clampInt = (raw: string | undefined, fallback: number, min: number, max: number) => {
     const n = Number(raw);
     return Number.isInteger(n) && n >= min && n <= max ? n : fallback;
   };
   return {
-    enabled: env.DRIFTMAP_MONITORS_ENABLED === "on",
+    enabled: monitorsEnabled(env),
     schedulerPaused: env.DRIFTMAP_MONITOR_SCHEDULER_PAUSED === "true",
-    maxMonitorsPerTick: clampInt(env.DRIFTMAP_MONITOR_TICK_LIMIT, 40, 1, 100),
+    // Default 32 monitors/tick * 8s max timeout / 8 concurrency = 32s worst-case,
+    // leaving 13s headroom inside the 45s soft deadline (60s Vercel maxDuration).
+    // Monthly ceiling: 32 * 12 * 24 * 30 = 276,480 checks/mo.
+    maxMonitorsPerTick: clampInt(env.DRIFTMAP_MONITOR_TICK_LIMIT, 32, 1, 64),
     maxPerTenantPerTick: clampInt(env.DRIFTMAP_MONITOR_TENANT_LIMIT, 5, 1, 20),
     concurrency: clampInt(env.DRIFTMAP_MONITOR_CONCURRENCY, 8, 1, 16),
+    maxProbeTimeoutMs: clampInt(env.DRIFTMAP_MONITOR_MAX_PROBE_MS, 8_000, 1_000, 10_000),
     tickDeadlineMs: clampInt(env.DRIFTMAP_MONITOR_TICK_DEADLINE_MS, 45_000, 5_000, 55_000),
     leaseSeconds: clampInt(env.DRIFTMAP_MONITOR_LEASE_SECONDS, 90, 30, 300),
     maxDeliveriesPerTick: clampInt(env.DRIFTMAP_MONITOR_DELIVERY_LIMIT, 20, 1, 50),

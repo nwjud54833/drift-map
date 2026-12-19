@@ -36,6 +36,13 @@ const tables = [
   "Checkout",
   "PaymentEvent",
   "Notification",
+  "Monitor",
+  "MonitorRun",
+  "Incident",
+  "AlertChannel",
+  "AlertDelivery",
+  "MonitorOverride",
+  "MonitorSystemState",
 ];
 
 describe.runIf(security)("private DriftMap schema", () => {

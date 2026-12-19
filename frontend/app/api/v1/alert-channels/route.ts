@@ -1,4 +1,5 @@
 import { createAlertChannel, createChannelSchema } from "@/lib/monitoring/config";
+import { assertMonitorsEnabled } from "@/lib/monitoring/limits";
 import { admit, inTransaction } from "@/lib/saas/ledger";
 import { problem } from "@/lib/saas/policy";
 import { apiError, readJsonBody, requireAuthenticatedMutation, requireAuthenticatedUser } from "@/lib/server/api";
@@ -29,6 +30,7 @@ export async function POST(request: Request) {
   const parsed = createChannelSchema.safeParse(await readJsonBody(request, 4096).catch(() => null));
   if (!parsed.success) return apiError("Invalid alert channel configuration.", 400);
   try {
+    assertMonitorsEnabled();
     await admit(auth.userId, "workspace.create");
     const channel = await inTransaction((tx) => createAlertChannel(tx, auth.userId, parsed.data));
     return Response.json({ channel }, { status: 201, headers: { "Cache-Control": "private, no-store" } });

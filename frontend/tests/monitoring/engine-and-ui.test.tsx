@@ -12,6 +12,15 @@ import { PLAN_MONITOR_LIMITS } from "@/lib/monitoring/limits";
 import { executeMonitorProbe } from "@/lib/monitoring/runner";
 import { MonitorsClient } from "@/components/monitoring/monitors-client";
 import { LatencySparkline } from "@/components/monitoring/latency-sparkline";
+import { POST as postMonitorRun } from "@/app/api/v1/monitors/[monitorId]/run/route";
+import { POST as postChannelTest } from "@/app/api/v1/alert-channels/[channelId]/test/route";
+import { POST as postMonitors } from "@/app/api/v1/monitors/route";
+import { POST as postChannels } from "@/app/api/v1/alert-channels/route";
+import { PATCH as patchIncident } from "@/app/api/v1/incidents/[incidentId]/route";
+
+vi.mock("@/auth", () => ({
+  auth: async () => ({ user: { id: "user_1" } }),
+}));
 
 const BASELINE_SPEC = JSON.stringify({
   openapi: "3.0.3",
@@ -107,6 +116,7 @@ describe("monitoring probe & comparison engine", () => {
 
   it("handles 304 Not Modified without re-parsing contract", async () => {
     const res = await executeMonitorProbe(makeMonitor({ lastContractHash: "abc" }), baseline, {
+      bypassEnvGate: true,
       fetchFn: async () => ({
         status: 304,
         finalUrl: "https://api.example.com/openapi.json",
@@ -126,6 +136,7 @@ describe("monitoring probe & comparison engine", () => {
       makeMonitor({ lastContractHash: "bad", lastBaselineSnapshotId: "base-1", lastBreakingCount: 2 }),
       baseline,
       {
+        bypassEnvGate: true,
         baselineSnapshotId: "base-1",
         fetchFn: async () => ({
           status: 304,
@@ -147,6 +158,7 @@ describe("monitoring probe & comparison engine", () => {
       makeMonitor({ etag: '"old-etag"', lastContractHash: "same-hash", lastBaselineSnapshotId: "base-1" }),
       baseline,
       {
+        bypassEnvGate: true,
         baselineSnapshotId: "base-2",
         fetchFn: async (_url, opts) => {
           sentHeaders = opts?.headers ?? {};
@@ -178,6 +190,7 @@ describe("monitoring probe & comparison engine", () => {
         encryptedAuthHeader: encryptSecret("Bearer secret-token", "monitor:user_1:11111111-1111-4111-8111-111111111111:auth", ring),
       });
       await executeMonitorProbe(mon, baseline, {
+        bypassEnvGate: true,
         fetchFn: async (url, opts) => {
           seen.push({ url, auth: opts?.headers?.authorization });
           return {
@@ -203,6 +216,7 @@ describe("monitoring probe & comparison engine", () => {
 
   it("detects breaking contract drift via existing DriftMap engine", async () => {
     const res = await executeMonitorProbe(makeMonitor(), baseline, {
+      bypassEnvGate: true,
       fetchFn: async () => ({
         status: 200,
         finalUrl: "https://api.example.com/openapi.json",
@@ -221,6 +235,7 @@ describe("monitoring probe & comparison engine", () => {
 
   it("flags latency threshold breaches, unexpected status codes, and SSRF blocks", async () => {
     const slow = await executeMonitorProbe(makeMonitor({ latencyThresholdMs: 100 }), baseline, {
+      bypassEnvGate: true,
       fetchFn: async () => ({
         status: 304,
         finalUrl: "https://api.example.com/openapi.json",
@@ -235,6 +250,7 @@ describe("monitoring probe & comparison engine", () => {
     expect(slow.incidentKind).toBe("latency");
 
     const badStatus = await executeMonitorProbe(makeMonitor(), baseline, {
+      bypassEnvGate: true,
       fetchFn: async () => ({
         status: 503,
         finalUrl: "https://api.example.com/openapi.json",
@@ -249,6 +265,7 @@ describe("monitoring probe & comparison engine", () => {
     expect(badStatus.incidentKind).toBe("downtime");
 
     const ssrf = await executeMonitorProbe(makeMonitor(), baseline, {
+      bypassEnvGate: true,
       fetchFn: async () => {
         throw new SafeFetchError("ssrf_blocked", "blocked");
       },
@@ -317,7 +334,7 @@ describe("alert channel formatting, signing & retries", () => {
       const retry = await sendAlertToChannel(
         channel,
         { id: "del-1", idempotencyKey: "idem-1", event: "downtime", attempts: 0, payload: { monitorName: "Orders", summary: "Down" } },
-        { fetchFn: fetchMock as never, now: new Date("2026-12-19T00:00:00Z") },
+        { fetchFn: fetchMock as never, now: new Date("2026-12-19T00:00:00Z"), bypassEnvGate: true },
       );
       expect(retry.state).toBe("pending");
       expect(retry.nextRetryAt).not.toBeNull();
@@ -328,10 +345,35 @@ describe("alert channel formatting, signing & retries", () => {
         {
           fetchFn: async () => ({ status: 400, finalUrl: "", headers: {}, body: "", bytes: 0, latencyMs: 25, redirects: 0 }),
           now: new Date("2026-12-19T00:00:00Z"),
+          bypassEnvGate: true,
         },
       );
       expect(terminal.state).toBe("failed");
       expect(terminal.nextRetryAt).toBeNull();
+
+      // Centralized disable switch must block execution & test alerts with zero outbound I/O.
+      const prevEnabled = process.env.DRIFTMAP_MONITORS_ENABLED;
+      process.env.DRIFTMAP_MONITORS_ENABLED = "off";
+      try {
+        const neverCalled = vi.fn();
+        const blockedAlert = await sendAlertToChannel(
+          channel,
+          { id: "del-3", idempotencyKey: "idem-off", event: "test", attempts: 0, payload: { monitorName: "Orders", summary: "Test" } },
+          { fetchFn: neverCalled as never },
+        );
+        expect(blockedAlert.errorCode).toBe("monitoring_disabled");
+        expect(blockedAlert.state).toBe("failed");
+        expect(neverCalled).not.toHaveBeenCalled();
+
+        const blockedProbe = await executeMonitorProbe(makeMonitor(), parseOpenApiText(BASELINE_SPEC), {
+          fetchFn: neverCalled as never,
+        });
+        expect(blockedProbe.errorCode).toBe("monitoring_disabled");
+        expect(neverCalled).not.toHaveBeenCalled();
+      } finally {
+        if (prevEnabled === undefined) delete process.env.DRIFTMAP_MONITORS_ENABLED;
+        else process.env.DRIFTMAP_MONITORS_ENABLED = prevEnabled;
+      }
     } finally {
       if (prevKey === undefined) delete process.env.DRIFTMAP_SECRETS_KEY;
       else process.env.DRIFTMAP_SECRETS_KEY = prevKey;
@@ -392,5 +434,51 @@ describe("monitoring dashboard SSR rendering", () => {
 
     const spark = renderToStaticMarkup(<LatencySparkline values={[100, 150, 200]} thresholdMs={500} />);
     expect(spark).toContain("<polyline");
+  });
+
+  it("blocks manual runs, test alerts, monitor/channel creation, and incident mutations when disabled", async () => {
+    const prev = process.env.DRIFTMAP_MONITORS_ENABLED;
+    process.env.DRIFTMAP_MONITORS_ENABLED = "off";
+    const ctxMon = { params: Promise.resolve({ monitorId: "11111111-1111-4111-8111-111111111111" }) };
+    const ctxCh = { params: Promise.resolve({ channelId: "22222222-2222-4222-8222-222222222222" }) };
+    const ctxInc = { params: Promise.resolve({ incidentId: "33333333-3333-4333-8333-333333333333" }) };
+    try {
+      const req = (url: string, method: string, body?: object) =>
+        new Request(url, {
+          method,
+          headers: body ? { "content-type": "application/json", origin: "https://driftmap.in" } : { origin: "https://driftmap.in" },
+          ...(body ? { body: JSON.stringify(body) } : {}),
+        });
+
+      for (const res of [
+        await postMonitorRun(req("https://driftmap.in/api/v1/monitors/11111111-1111-4111-8111-111111111111/run", "POST"), ctxMon),
+        await postChannelTest(req("https://driftmap.in/api/v1/alert-channels/22222222-2222-4222-8222-222222222222/test", "POST"), ctxCh),
+        await postMonitors(
+          req("https://driftmap.in/api/v1/monitors", "POST", {
+            name: "X",
+            workspaceId: "44444444-4444-4444-8444-444444444444",
+            targetUrl: "https://api.example.com/openapi.json",
+          }),
+        ),
+        await postChannels(
+          req("https://driftmap.in/api/v1/alert-channels", "POST", {
+            kind: "webhook",
+            name: "X",
+            url: "https://hooks.example.com/x",
+          }),
+        ),
+        await patchIncident(
+          req("https://driftmap.in/api/v1/incidents/33333333-3333-4333-8333-333333333333", "PATCH", { action: "acknowledge" }),
+          ctxInc,
+        ),
+      ]) {
+        expect(res.status).toBe(503);
+        const body = (await res.json()) as { code?: string };
+        expect(body.code).toBe("monitoring_disabled");
+      }
+    } finally {
+      if (prev === undefined) delete process.env.DRIFTMAP_MONITORS_ENABLED;
+      else process.env.DRIFTMAP_MONITORS_ENABLED = prev;
+    }
   });
 });

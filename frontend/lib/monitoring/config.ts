@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { encryptSecret, generateWebhookSigningSecret } from "@/lib/outbound/crypto";
 import { sanitizeTargetHint, validateHttpsTargetUrl } from "@/lib/outbound/ip";
-import { effectiveMonitorLimits, MONITOR_CHANNEL_EVENTS } from "./limits";
+import { assertMonitorsEnabled, effectiveMonitorLimits, MONITOR_CHANNEL_EVENTS } from "./limits";
 import { Denied } from "@/lib/saas/policy";
 import { entitlement, lockCustomer, type Tx } from "@/lib/saas/ledger";
 import { quotaMode } from "@/lib/saas/rollout";
@@ -187,6 +187,7 @@ export function serializeMonitor(m: {
 }
 
 export async function createMonitor(tx: Tx, userId: string, raw: z.infer<typeof createMonitorSchema>) {
+  assertMonitorsEnabled();
   await lockCustomer(tx, userId);
   const access = await entitlement(tx, userId);
   if (access.state === "suspended") throw new Denied("Account suspended.", 403, "suspended");
@@ -250,6 +251,9 @@ export async function updateMonitor(
   monitorId: string,
   patch: z.infer<typeof updateMonitorSchema>,
 ) {
+  // Always allow pausing (enabled: false) as an emergency stop even when monitoring is disabled.
+  const isPauseOnly = Object.keys(patch).length === 1 && patch.enabled === false;
+  if (!isPauseOnly) assertMonitorsEnabled();
   await lockCustomer(tx, userId);
   const existing = await tx.monitor.findFirst({ where: { id: monitorId, userId } });
   if (!existing) return null;
@@ -311,6 +315,7 @@ export async function updateMonitor(
 }
 
 export async function createAlertChannel(tx: Tx, userId: string, raw: z.infer<typeof createChannelSchema>) {
+  assertMonitorsEnabled();
   await lockCustomer(tx, userId);
   const url = validateChannelUrlForKind(raw.kind, raw.url);
   const existingCount = await tx.alertChannel.count({ where: { userId } });

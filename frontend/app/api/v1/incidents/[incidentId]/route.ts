@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { assertMonitorsEnabled } from "@/lib/monitoring/limits";
 import { admit, inTransaction } from "@/lib/saas/ledger";
 import { problem } from "@/lib/saas/policy";
 import { apiError, isUuid, readJsonBody, requireAuthenticatedMutation } from "@/lib/server/api";
@@ -16,6 +17,7 @@ export async function PATCH(request: Request, context: Context) {
   if (!parsed.success) return apiError("Invalid incident action.", 400);
 
   try {
+    assertMonitorsEnabled();
     await admit(auth.userId, "billing.read");
     const now = new Date();
     const updated = await inTransaction(async (tx) => {

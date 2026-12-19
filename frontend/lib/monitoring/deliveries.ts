@@ -3,6 +3,7 @@ import { decryptSecret, signWebhookPayload } from "@/lib/outbound/crypto";
 import { safeFetch, SafeFetchError } from "@/lib/outbound/safe-fetch";
 import type { Tx } from "@/lib/saas/ledger";
 import type { AlertRequest } from "./incidents";
+import { monitorsEnabled } from "./limits";
 
 const MAX_DELIVERY_ATTEMPTS = 3;
 const RETRY_DELAYS_MS = [60_000, 5 * 60_000, 15 * 60_000];
@@ -137,8 +138,17 @@ export async function sendAlertToChannel(
     attempts: number;
     payload: Record<string, unknown>;
   },
-  deps: { fetchFn?: typeof safeFetch; now?: Date } = {},
+  deps: { fetchFn?: typeof safeFetch; now?: Date; bypassEnvGate?: boolean } = {},
 ): Promise<SendDeliveryResult> {
+  if (!deps.bypassEnvGate && !monitorsEnabled()) {
+    return {
+      state: "failed",
+      httpStatus: null,
+      latencyMs: 0,
+      errorCode: "monitoring_disabled",
+      nextRetryAt: null,
+    };
+  }
   const now = deps.now ?? new Date();
   const fetchFn = deps.fetchFn ?? safeFetch;
   const startedAt = Date.now();
@@ -231,7 +241,11 @@ export async function processDueDeliveries(
   limit = 20,
   now = new Date(),
   fetchFn?: typeof safeFetch,
+  options: { bypassEnvGate?: boolean } = {},
 ): Promise<{ claimed: number; sent: number; retried: number; failed: number }> {
+  if (!options.bypassEnvGate && !monitorsEnabled()) {
+    return { claimed: 0, sent: 0, retried: 0, failed: 0 };
+  }
   // Claim due rows with SKIP LOCKED so concurrent ticks do not stampede the same webhook.
   const rows = await inTx(async (tx) => {
     const claimed = await tx.$queryRaw<Array<{ id: string }>>`

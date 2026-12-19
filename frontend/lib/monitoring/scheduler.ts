@@ -20,6 +20,7 @@ export interface TickSummary {
   processed: number;
   fenced: number;
   quotaSkipped: number;
+  releasedUnstarted: number;
   deliveries: { claimed: number; sent: number; retried: number; failed: number };
   prunedRuns: number;
   prunedDeliveries: number;
@@ -159,13 +160,13 @@ export async function pruneMonitorHistory(
   return { prunedRuns, prunedDeliveries };
 }
 
-/** Bounded-concurrency async pool respecting a shared hard wall-clock deadline. */
+/** Bounded-concurrency async pool respecting a shared hard wall-clock deadline; returns unstarted items. */
 async function runWithConcurrency<T>(
   items: T[],
   concurrency: number,
   deadlineAt: number,
   worker: (item: T) => Promise<void>,
-): Promise<void> {
+): Promise<T[]> {
   let index = 0;
   const runners = Array.from({ length: Math.min(concurrency, items.length) }, async () => {
     while (index < items.length) {
@@ -175,6 +176,7 @@ async function runWithConcurrency<T>(
     }
   });
   await Promise.all(runners);
+  return items.slice(index);
 }
 
 /**
@@ -200,6 +202,7 @@ export async function runSchedulerTick(
       processed: 0,
       fenced: 0,
       quotaSkipped: 0,
+      releasedUnstarted: 0,
       deliveries: { claimed: 0, sent: 0, retried: 0, failed: 0 },
       prunedRuns: 0,
       prunedDeliveries: 0,
@@ -217,6 +220,7 @@ export async function runSchedulerTick(
       processed: 0,
       fenced: 0,
       quotaSkipped: 0,
+      releasedUnstarted: 0,
       deliveries: { claimed: 0, sent: 0, retried: 0, failed: 0 },
       prunedRuns: 0,
       prunedDeliveries: 0,
@@ -239,7 +243,7 @@ export async function runSchedulerTick(
   let fenced = 0;
   let quotaSkipped = 0;
 
-  await runWithConcurrency(claimed, cfg.concurrency, deadlineAt - 3_000, async (item) => {
+  const unstarted = await runWithConcurrency(claimed, cfg.concurrency, deadlineAt - 3_000, async (item) => {
     const allowed = await inTx((tx) => canRunMonthlyCheck(tx, item.monitor.userId, now));
     if (!allowed) {
       quotaSkipped += 1;
@@ -271,16 +275,33 @@ export async function runSchedulerTick(
     const outcome = await executeMonitorProbe(item.monitor, baseline.contract, {
       fetchFn: options.fetchFn,
       baselineSnapshotId: baseline.snapshotId,
-      deadlineMs: Math.max(2_000, Math.min(12_000, deadlineAt - Date.now() - 2_000)),
+      bypassEnvGate: options.bypassEnvGate,
+      deadlineMs: Math.max(1_000, Math.min(cfg.maxProbeTimeoutMs + 1_500, deadlineAt - Date.now() - 2_000)),
     });
     const committed = await inTx((tx) => commitMonitorResult(tx, item, outcome, now));
     if (committed.fenced) fenced += 1;
     else processed += 1;
   });
 
+  // Explicitly release leases for monitors that were claimed but never started before the tick deadline.
+  let releasedUnstarted = 0;
+  if (unstarted.length > 0) {
+    for (const item of unstarted) {
+      const res = await inTx((tx) =>
+        tx.monitor.updateMany({
+          where: { id: item.monitor.id, leaseOwner: item.leaseOwner, leaseVersion: item.leaseVersion },
+          data: { leaseOwner: null, leaseUntil: null },
+        }),
+      );
+      releasedUnstarted += res.count;
+    }
+  }
+
   const deliveries =
     Date.now() < deadlineAt - 2_000
-      ? await processDueDeliveries(inTx, cfg.maxDeliveriesPerTick, now, options.fetchFn)
+      ? await processDueDeliveries(inTx, cfg.maxDeliveriesPerTick, now, options.fetchFn, {
+          bypassEnvGate: options.bypassEnvGate,
+        })
       : { claimed: 0, sent: 0, retried: 0, failed: 0 };
 
   const pruned =
@@ -320,6 +341,7 @@ export async function runSchedulerTick(
     processed,
     fenced,
     quotaSkipped,
+    releasedUnstarted,
     deliveries,
     prunedRuns: pruned.prunedRuns,
     prunedDeliveries: pruned.prunedDeliveries,

@@ -412,11 +412,12 @@ export function MonitorsClient({ initialData }: { initialData?: Overview | null 
           </button>
           <button
             type="button"
+            disabled={!data.monitorsEnabled}
             onClick={() => {
               setTab("monitors");
               setShowCreate((v) => !v);
             }}
-            className="inline-flex items-center gap-2 rounded-lg border border-white/25 bg-white px-3.5 py-2 text-xs font-semibold text-black hover:bg-zinc-200"
+            className="inline-flex items-center gap-2 rounded-lg border border-white/25 bg-white px-3.5 py-2 text-xs font-semibold text-black hover:bg-zinc-200 disabled:cursor-not-allowed disabled:opacity-45"
           >
             <Plus className="h-3.5 w-3.5" /> New monitor
           </button>
@@ -425,9 +426,9 @@ export function MonitorsClient({ initialData }: { initialData?: Overview | null 
 
       {!data.monitorsEnabled && (
         <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
-          Scheduled background polling is currently disabled in this environment (
-          <code>DRIFTMAP_MONITORS_ENABLED</code> is off). You can configure monitors and channels safely; automated ticks
-          resume once enabled.
+          API monitoring is currently disabled in this environment (
+          <code>DRIFTMAP_MONITORS_ENABLED</code> is off). Monitor creation, manual checks, test alerts, and background
+          polling are blocked server-side (HTTP 503). Pause and delete controls remain available for cleanup.
         </div>
       )}
 
@@ -705,10 +706,10 @@ export function MonitorsClient({ initialData }: { initialData?: Overview | null 
                         <div className="inline-flex items-center gap-1.5">
                           <button
                             type="button"
-                            disabled={busyId === m.id}
+                            disabled={busyId === m.id || !data.monitorsEnabled}
                             onClick={() => void runNow(m)}
-                            title="Run check now"
-                            className="rounded border border-zinc-700 px-2 py-1 text-[11px] text-zinc-200 hover:border-zinc-500 disabled:opacity-50"
+                            title={data.monitorsEnabled ? "Run check now" : "Monitoring disabled"}
+                            className="rounded border border-zinc-700 px-2 py-1 text-[11px] text-zinc-200 hover:border-zinc-500 disabled:opacity-45"
                           >
                             Check
                           </button>
@@ -846,8 +847,9 @@ export function MonitorsClient({ initialData }: { initialData?: Overview | null 
             </p>
             <button
               type="button"
+              disabled={!data.monitorsEnabled}
               onClick={() => setShowChannelForm((v) => !v)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-white"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-45"
             >
               <Bell className="h-3.5 w-3.5" /> Add channel
             </button>
@@ -892,9 +894,9 @@ export function MonitorsClient({ initialData }: { initialData?: Overview | null 
                   <div className="flex gap-1.5">
                     <button
                       type="button"
-                      disabled={busyId === ch.id}
+                      disabled={busyId === ch.id || !data.monitorsEnabled}
                       onClick={() => void testChannel(ch.id)}
-                      className="rounded border border-zinc-700 px-2.5 py-1 text-[11px] text-zinc-200 hover:border-zinc-500"
+                      className="rounded border border-zinc-700 px-2.5 py-1 text-[11px] text-zinc-200 hover:border-zinc-500 disabled:opacity-45"
                     >
                       Test
                     </button>
