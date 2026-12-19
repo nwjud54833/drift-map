@@ -257,6 +257,8 @@ jobs:
   bundle-compare:
     runs-on: ubuntu-latest
     if: github.event_name == 'pull_request'
+    env:
+      DATABASE_URL: postgres://build:build@127.0.0.1:1/none
     steps:
       - uses: actions/checkout@v4
         with:
@@ -269,11 +271,13 @@ jobs:
       - name: Build PR HEAD and record bundle sizes
         working-directory: frontend
         run: |
+          set -o pipefail
           npm ci
           npx prisma generate
           npx next build 2>&1 | tee /tmp/head-build.txt
       - name: Build base branch and record bundle sizes
         run: |
+          set -o pipefail
           git worktree add --detach /tmp/base-wt "origin/${{ github.base_ref }}"
           cd /tmp/base-wt/frontend
           npm ci
@@ -282,6 +286,6 @@ jobs:
       - name: Compare key route JS sizes
         run: |
           echo "### Baseline (origin/${{ github.base_ref }})"
-          grep -E "(^┌|^├|^└|\+ First Load JS|Middleware)" /tmp/base-build.txt | grep -E "(/ | /workbench| /docs| /pricing| /monitors| /billing|First Load JS|Middleware)" || true
+          cat /tmp/base-build.txt | grep -E "Route \(app\)|^┌|^├|^└|\+ First Load JS|Middleware" | grep -E "Route \(app\)| ƒ / | /workbench| /docs | /docs/\[\.\.\.slug\]| /docs/integrations| /pricing| /monitors| /billing|First Load JS|Middleware"
           echo "### PR HEAD"
-          grep -E "(^┌|^├|^└|\+ First Load JS|Middleware)" /tmp/head-build.txt | grep -E "(/ | /workbench| /docs| /pricing| /monitors| /billing| /admin/ai|First Load JS|Middleware)" || true
+          cat /tmp/head-build.txt | grep -E "Route \(app\)|^┌|^├|^└|\+ First Load JS|Middleware" | grep -E "Route \(app\)| ƒ / | /workbench| /docs | /docs/\[\.\.\.slug\]| /docs/integrations| /pricing| /monitors| /billing| /admin/ai|First Load JS|Middleware"
