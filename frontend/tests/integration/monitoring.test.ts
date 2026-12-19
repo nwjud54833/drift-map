@@ -92,7 +92,11 @@ describeDb("Phase 6 monitoring PostgreSQL 17 integration", () => {
     userIds.push(id);
     const ws = await inTx(async (tx) => {
       await tx.user.create({ data: { id, email: `${id}@example.test` } });
-      await tx.subscription.create({ data: { userId: id, planId, status: "active" } });
+      await tx.subscription.upsert({
+        where: { userId: id },
+        create: { userId: id, planId, status: "active" },
+        update: { planId, status: "active" },
+      });
       return tx.workspace.create({
         data: { userId: id, name: `WS ${id}`, direction: "response" },
       });
