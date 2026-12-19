@@ -45,7 +45,6 @@ jobs:
         working-directory: frontend
     env:
       NODE_ENV: test
-      DATABASE_URL: postgres://postgres:disposable_ci_password@127.0.0.1:5432/driftmap_test?schema=driftmap_test
       TEST_DATABASE_URL: postgres://postgres:disposable_ci_password@127.0.0.1:5432/driftmap_test?schema=driftmap_test
       DRIFTMAP_TEST_DATABASE_CONFIRMATION: I_VERIFIED_EMPTY_NON_PRODUCTION
     steps:
@@ -66,20 +65,6 @@ jobs:
 
   acl-security:
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_DB: driftmap_test
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: disposable_ci_password
-        ports:
-          - 127.0.0.1:5432:5432
-        options: >-
-          --health-cmd="pg_isready -U postgres -d driftmap_test"
-          --health-interval=5s
-          --health-timeout=5s
-          --health-retries=10
     defaults:
       run:
         working-directory: frontend
@@ -87,7 +72,6 @@ jobs:
       NODE_ENV: test
       PGPASSWORD: disposable_ci_password
       TEST_DATABASE_URL: postgres://dm_app_owner:disposable_owner_pw@127.0.0.1:5432/driftmap_test?schema=driftmap_test
-      DATABASE_URL: postgres://dm_app_owner:disposable_owner_pw@127.0.0.1:5432/driftmap_test?schema=driftmap_test
       DRIFTMAP_TEST_DATABASE_CONFIRMATION: I_VERIFIED_EMPTY_NON_PRODUCTION
       DRIFTMAP_TEST_SUPABASE_ACL: "1"
     steps:
@@ -97,8 +81,18 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - name: Install postgresql-client
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
+      - name: Start loopback PostgreSQL 17 container and install psql
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
+          docker run -d --name pg17-acl --network host \
+            -e POSTGRES_DB=driftmap_test \
+            -e POSTGRES_USER=postgres \
+            -e POSTGRES_PASSWORD=disposable_ci_password \
+            postgres:17 -c listen_addresses=127.0.0.1
+          for i in $(seq 1 30); do
+            if pg_isready -h 127.0.0.1 -U postgres -d driftmap_test >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
       - name: Install frontend dependencies
         run: npm ci
       - name: Apply Supabase ACL fixture & set owner password
@@ -109,6 +103,9 @@ jobs:
         run: node tests/integration/setup-db.mjs
       - name: Verify RLS & zero role grants on all 35 tables
         run: npx vitest run tests/integration/database-security.test.ts
+      - name: Stop loopback PostgreSQL 17 container
+        if: always()
+        run: docker rm -f pg17-acl || true
 
   monitors-e2e:
     runs-on: ubuntu-latest
@@ -131,7 +128,6 @@ jobs:
         working-directory: frontend
     env:
       NODE_ENV: production
-      DATABASE_URL: postgres://postgres:disposable_ci_password@127.0.0.1:5432/driftmap_test?schema=driftmap_test
       TEST_DATABASE_URL: postgres://postgres:disposable_ci_password@127.0.0.1:5432/driftmap_test?schema=driftmap_test
       DRIFTMAP_TEST_DATABASE_CONFIRMATION: I_VERIFIED_EMPTY_NON_PRODUCTION
       AUTH_SECRET: ci_disposable_auth_secret_0123456789abcdef0123456789
@@ -161,10 +157,12 @@ jobs:
           npm install --no-save playwright
           npx playwright install --with-deps chromium
       - name: Run authenticated /monitors and /admin/monitors E2E checks
+        env:
+          DATABASE_URL: postgres://postgres:disposable_ci_password@127.0.0.1:5432/driftmap_test?schema=driftmap_test
         run: |
           npx next start -H 127.0.0.1 -p 3000 > /tmp/next.log 2>&1 &
           SERVER_PID=$!
-          trap "kill $SERVER_PID || true" EXIT
+          trap "kill $SERVER_PID || true; cat /tmp/next.log | tail -n 30" EXIT
           for i in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:3000/api/health >/dev/null 2>&1; then break; fi
             sleep 1
