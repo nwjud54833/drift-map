@@ -116,3 +116,9 @@
 .dm-commerce [role=status]:empty {display:none}
 .dm-commerce [role=status]:not(:empty){padding:10px; border:1px solid #333;border-radius:8px}
 @media(max-width:640px){.dm-account-panel{padding:16px}.dm-account-panel form.flex > * {flex:1 1 125px} .dm-account-panel :is(input,select,textarea){font-size:16px}}
+
+@media(max-width:440px) {
+  .dm-navbar:has(.dm-account-name) .dm-switch a[href="/docs"],
+  .dm-navbar:has(.dm-account-name) .dm-switch a[href="/pricing"] { display:none }
+}
+@media(min-width:441px) { .dm-navbar .dm-mobile-resource { display:none } }

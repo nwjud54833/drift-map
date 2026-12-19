@@ -99,6 +99,10 @@ export function SiteHeader({ billing = true }: { billing?: boolean } = {}) {
           <Search size={15} aria-hidden="true" /><span>Commands</span><kbd>Ctrl / ⌘ K</kbd>
         </button>
         <ControlDisclosure label="More">
+          {status === "authenticated" && <>
+            <Link className="dm-mobile-resource" href="/docs">Docs</Link>
+            <Link className="dm-mobile-resource" href="/pricing">Pricing</Link>
+          </>}
           {sections.map(([id, label]) => <Link key={id} href={"/#" + id}>{label}</Link>)}
           <button type="button" className="dm-compact-commands" onClick={openCommand}>Commands</button>
           <AudioSynthToggle />

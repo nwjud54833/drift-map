@@ -19,15 +19,26 @@ export const digest = (s: string) => createHash("sha256").update(s).digest("hex"
 export const observe = () => quotaMode() === "observe";
 
 // Scope raw SQL to the same schema as PrismaPg, including isolated integration databases.
-export async function inTransaction<T>(fn: (tx: Tx) => Promise<T>) {
+export async function inTransaction<T>(fn: (tx: Tx) => Promise<T>, deadlineAt?: number) {
+  const remaining = deadlineAt === undefined ? Infinity : deadlineAt - Date.now();
+  if (remaining < 50) throw new Error("Transaction budget exhausted");
+  const maxWait = Math.min(10000, Math.floor(remaining / 4));
+  const timeout = Math.min(15000, remaining - maxWait);
   return prisma.$transaction(
     async (tx) => {
       const schema = new URL(process.env.DATABASE_URL!).searchParams.get("schema");
       await tx.$queryRaw`SELECT set_config('TimeZone','UTC',true),
       set_config('search_path',quote_ident(${schema || "public"}),true)`;
-      return fn(tx);
+      if (deadlineAt !== undefined) {
+        const ms = Math.min(timeout, deadlineAt - Date.now());
+        if (ms <= 0) throw new Error("Transaction budget exhausted");
+        await tx.$queryRaw`SELECT set_config('statement_timeout', ${String(ms)}, true)`;
+      }
+      const result = await fn(tx);
+      if (deadlineAt !== undefined && Date.now() >= deadlineAt) throw new Error("Transaction budget exhausted");
+      return result;
     },
-    { maxWait: 10000, timeout: 15000 },
+    { maxWait, timeout },
   );
 }
 
