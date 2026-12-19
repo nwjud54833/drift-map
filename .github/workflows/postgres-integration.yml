@@ -4,13 +4,17 @@ on:
   pull_request:
     paths:
       - "frontend/lib/saas/**"
+      - "frontend/lib/monitoring/**"
+      - "frontend/lib/outbound/**"
       - "frontend/app/api/v1/**"
+      - "frontend/app/api/internal/**"
       - "frontend/prisma/**"
       - "frontend/tests/integration/**"
       - ".github/workflows/postgres-integration.yml"
   push:
     branches:
       - "codex/quota-enforcement-polish"
+      - "codex/api-monitoring"
   workflow_dispatch:
 
 permissions:
@@ -53,5 +57,5 @@ jobs:
         run: node tests/integration/setup-db.mjs
       - name: Generate Prisma client
         run: npm run prisma:generate
-      - name: Run real PostgreSQL 17 SaaS integration tests
-        run: RUN_DB_TESTS=1 npx vitest run tests/integration/saas.test.ts
+      - name: Run real PostgreSQL 17 SaaS and monitoring integration tests
+        run: RUN_DB_TESTS=1 npx vitest run tests/integration/saas.test.ts tests/integration/monitoring.test.ts

@@ -645,7 +645,8 @@ const ENRICHMENTS: Record<string, ArticleEnrichment> = {
     ],
   },
   notifications: {
-    relatedSlugs: ["usage", "subscriptions"],
+    toolLink: { label: "Open API Monitors", href: "/monitors" },
+    relatedSlugs: ["usage", "subscriptions", "integrations"],
     sections: [
       {
         id: "alerts",
@@ -654,7 +655,52 @@ const ENRICHMENTS: Record<string, ArticleEnrichment> = {
           "Usage allowance thresholds at 80%, 90%, and 100% emitted transactionally for all nine metered resources (comparisons, daily, ci, apiRequests, workspaces, snapshots, bytes, tokens, and reviews) and deduplicated per billing window.",
           "Administrative quota adjustments above a threshold also emit deduplicated notifications.",
           "Subscription assignments, pending request decisions, and expiry reminders (reconciled on inbox sync). Mark individual notices or the entire inbox as read from the header bell.",
+          "API monitor incidents (breaking drift, downtime, latency, unexpected HTTP status) and recovery notices.",
         ],
+      },
+      {
+        id: "monitoring-quotas",
+        heading: "Scheduled API monitoring quotas",
+        paragraphs: [
+          "DriftMap API monitoring uses scheduled polling driven by a 5-minute dispatcher tick, not instantaneous push checks. Expect detection latency equal to your configured monitor interval plus up to 5 minutes of scheduling lag (or trigger a manual check from /monitors).",
+          "Monthly monitor checks use a dedicated monitorChecks counter and do not deduct from your ordinary apiRequests allowance. Hard per-tenant monitoring limits and global tick budgets remain active even when DRIFTMAP_QUOTAS is in observe mode.",
+        ],
+        table: {
+          headers: ["Plan", "Active monitors", "Min interval", "Monthly checks", "Alert channels", "History retention"],
+          rows: [
+            ["Free", "1", "60 min", "750", "1", "14 days"],
+            ["Pro", "10", "15 min", "15,000", "5", "30 days"],
+            ["Team", "50", "15 min", "50,000", "20", "90 days"],
+            ["Enterprise", "Custom", "15 min (custom)", "Custom", "Custom", "Custom"],
+          ],
+        },
+      },
+      {
+        id: "incident-lifecycle",
+        heading: "Incident lifecycle & alert delivery",
+        bullets: [
+          "Failure conditions (downtime, unexpected HTTP status, latency) must exceed your failureThreshold consecutive checks before opening an incident. Breaking contract drift alerts immediately on detection.",
+          "Active incidents move through open → acknowledged → resolved. Cooldown windows suppress duplicate re-alerts for the same condition fingerprint; HTTP 304 responses keep open breaking-drift incidents active until the contract actually changes.",
+          "Promoting a new workspace baseline automatically invalidates cached ETags, Last-Modified headers, and contract hashes so the next check re-evaluates against the new baseline.",
+          "External Slack, Discord, and generic HTTPS webhook deliveries are at-least-once (retried up to 3 times on HTTP 429, 5xx, timeout, or network errors). Deduplicate receivers using Idempotency-Key or X-DriftMap-Delivery-Id.",
+        ],
+      },
+      {
+        id: "webhook-signatures",
+        heading: "Verifying signed HTTPS webhooks",
+        paragraphs: [
+          "Generic HTTPS webhooks include X-DriftMap-Timestamp (Unix seconds), X-DriftMap-Delivery-Id, Idempotency-Key, and X-DriftMap-Signature-256 formatted as t=<ts>,v1=<hex>. Reject timestamps older than 5 minutes and compare signatures in constant time.",
+        ],
+        code: {
+          label: "Node.js verification example",
+          language: "ts",
+          code: "import { createHmac, timingSafeEqual } from 'node:crypto';\n\nexport function verifyDriftMapSignature(rawBody: string, header: string, secret: string) {\n  const parts = Object.fromEntries(header.split(',').map((p) => p.split('=')));\n  const expected = createHmac('sha256', secret).update(`${parts.t}.${rawBody}`).digest('hex');\n  return parts.v1?.length === expected.length && timingSafeEqual(Buffer.from(parts.v1), Buffer.from(expected));\n}",
+        },
+        callout: {
+          tone: "warning",
+          title: "Operational limitations & outbound security",
+          body: "Targets and webhook destinations must use public HTTPS on port 443. Private, loopback, link-local, cloud metadata, 6to4, Teredo, and non-canonical IPv4-mapped IPv6 addresses are blocked with DNS pinning. Authorization headers are stripped on cross-origin redirects. Email alerts are not included.",
+        },
       },
     ],
   },
