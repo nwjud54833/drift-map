@@ -108,6 +108,15 @@ export function SiteFooter({ onOpenWorkbench, onLaunchGraph }: {
           <span>DriftMap</span>
         </div>
         <div style={{ marginTop: 4, fontSize: 13, color: "var(--text-tertiary)" }}>API contract testing</div>
+        <a
+          className={SECTION_LINK_CLASS}
+          href="https://sellmicrosaas.com/listing/https-driftmap-in-saas/"
+          target="_blank"
+          rel="noopener noreferrer"
+          style={{ display: "inline-block", marginTop: 8, fontSize: 12 }}
+        >
+          Listed on Sell Micro SaaS
+        </a>
       </div>
       <nav style={{ display: "flex", gap: 24, flexWrap: "wrap", alignItems: "center" }} aria-label="Footer">
         <Link className={SECTION_LINK_CLASS} href="/">Landing</Link>

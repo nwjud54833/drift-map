@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { LandingV4 } from "@/components/driftmap/landing-v4";
 import { WorkbenchScene } from "@/components/driftmap/workbench-scene";
 import { EXAMPLE_DIFF_PRESETS } from "@/lib/workbench/example-presets";
 import { compareExample } from "@/lib/workbench/landing-comparison";
@@ -29,5 +30,13 @@ describe("interactive landing comparison", () => {
     const { before, direction } = examples[0];
     expect(compareExample(before, before, direction).findings).toEqual([]);
     expect(() => compareExample(before, "{", direction)).toThrow();
+  });
+
+  it("server-renders the Sell Micro SaaS listing link in the homepage footer", () => {
+    const html = renderToStaticMarkup(<LandingV4 />);
+    expect(html).toContain("Listed on Sell Micro SaaS");
+    expect(html).toContain('href="https://sellmicrosaas.com/listing/https-driftmap-in-saas/"');
+    expect(html).toContain('target="_blank"');
+    expect(html).toContain('rel="noopener noreferrer"');
   });
 });
