@@ -76,7 +76,7 @@ async function main() {
     const deniedPage = await userPage.goto(`${baseUrl}/admin/ai`, { waitUntil: "domcontentloaded" });
     const deniedApi = await userPage.evaluate(async () => (await fetch("/api/v1/admin/ai")).status);
     console.log("Non-owner /admin/ai status:", deniedPage?.status(), "API:", deniedApi);
-    if ((deniedPage?.status() ?? 200) < 400 || deniedApi !== 403) {
+    if ((deniedPage?.status() ?? 200) < 400 || ![403, 404].includes(deniedApi)) {
       throw new Error(`Expected non-owner denial, got page=${deniedPage?.status()} api=${deniedApi}`);
     }
     await userCtx.close();

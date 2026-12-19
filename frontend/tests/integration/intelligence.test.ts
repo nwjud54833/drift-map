@@ -288,17 +288,17 @@ it("refuses generation before any accounting or provider call when consent is ab
 })
 it("aborts an in-flight stream safely if emergency disable triggers mid-response",async()=>{
  const encoder=new TextEncoder();
- const stream=new ReadableStream<Uint8Array>({
+ transport.mockImplementationOnce(async()=>new Response(new ReadableStream<Uint8Array>({
    async start(controller){
      controller.enqueue(encoder.encode("data: "+JSON.stringify({choices:[{delta:{content:JSON.stringify({section:"Summary",text:"First F1",refs:["F1"]})+"\n"}}]})+"\n\n"));
+     await new Promise(r=>setTimeout(r,200));
      await manage(a,{edit:{type:"disable"},confirm:true,reason:"Mid-stream emergency stop test"});
      await new Promise(r=>setTimeout(r,2050));
      controller.enqueue(encoder.encode("data: "+JSON.stringify({choices:[{delta:{content:JSON.stringify({section:"Limitations",text:"Second F1",refs:["F1"]})+"\n"}}]})+"\n\n"));
      controller.enqueue(encoder.encode("data: [DONE]\n\n"));
      controller.close();
    }
- });
- transport.mockResolvedValueOnce(new Response(stream));
+ })));
  const r=await POST(new Request("http://localhost/api/v1/ai/generate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(sample())}));
  const body=await r.text();
  expect(body).toContain("First F1");
