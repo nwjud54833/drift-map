@@ -54,6 +54,12 @@ async function main() {
     page.on("console", (msg) => {
       if (msg.type() === "error") errors.push(`console.error: ${msg.text()}`);
     });
+    page.on("response", async (res) => {
+      if (res.status() >= 400 && res.url().startsWith(baseUrl)) {
+        const body = await res.text().catch(() => "");
+        console.log("HTTP_ERROR", res.status(), res.url(), body.slice(0, 300));
+      }
+    });
 
     // 1. Open authenticated /monitors dashboard
     await page.goto(`${baseUrl}/monitors`, { waitUntil: "domcontentloaded" });
@@ -62,8 +68,14 @@ async function main() {
     // 2. Create monitor through real UI form
     await page.getByRole("button", { name: "New monitor" }).click();
     await page.getByPlaceholder("Orders API OpenAPI").fill("E2E Checkout Probe");
+    const wsSelect = page.locator("select").first();
+    const wsValue = await wsSelect.locator("option").nth(1).getAttribute("value");
+    if (wsValue) await wsSelect.selectOption(wsValue);
     await page.getByPlaceholder("https://api.example.com/openapi.json").fill("https://api.example.com/openapi.json");
+    const createWait = page.waitForResponse((r) => r.url().endsWith("/api/v1/monitors") && r.request().method() === "POST");
     await page.getByRole("button", { name: "Create monitor" }).click();
+    const createRes = await createWait;
+    console.log("POST /api/v1/monitors:", createRes.status(), (await createRes.text()).slice(0, 300));
     await page.getByText("E2E Checkout Probe").waitFor({ timeout: 15000 });
 
     // 3. Pause & Resume
@@ -105,10 +117,21 @@ async function main() {
     await page.getByText("Monitoring Scheduler & Backlog").waitFor({ timeout: 20000 });
     await page.screenshot({ path: `${outDir}/admin-monitors-1440.png`, fullPage: true });
 
+    // Capture failure screenshot if any assertion times out
     console.log(JSON.stringify({ ok: true, deskOverflow, tabletOverflow, mobileOverflow, errors }));
     if (deskOverflow || tabletOverflow || mobileOverflow) {
       throw new Error(`Horizontal overflow detected: desktop=${deskOverflow} tablet=${tabletOverflow} mobile=${mobileOverflow}`);
     }
+  } catch (err) {
+    try {
+      const pages = browser.contexts()[0]?.pages();
+      if (pages?.[0]) {
+        console.log("FAILURE_URL:", pages[0].url());
+        console.log("FAILURE_TEXT:", (await pages[0].innerText("body")).slice(0, 800));
+        await pages[0].screenshot({ path: `${outDir}/failure.png`, fullPage: true });
+      }
+    } catch { /* ignore */ }
+    throw err;
   } finally {
     await browser.close();
     await prisma.user.deleteMany({ where: { id: userId } });
