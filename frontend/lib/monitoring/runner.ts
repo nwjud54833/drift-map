@@ -6,11 +6,9 @@ import type { StoredContract } from "@/lib/contract/types";
 import { decryptSecret } from "@/lib/outbound/crypto";
 import { safeFetch, SafeFetchError } from "@/lib/outbound/safe-fetch";
 import { lockCustomer, type Tx } from "@/lib/saas/ledger";
-import { quotaMode } from "@/lib/saas/rollout";
-import { recordMonitorUsage } from "./config";
 import { enqueueAlerts } from "./deliveries";
 import { processIncidentTransition } from "./incidents";
-import { effectiveMonitorLimits, monitorRuntimeConfig, monitorsEnabled } from "./limits";
+import { monitorRuntimeConfig, monitorsEnabled } from "./limits";
 
 export interface ClaimedMonitor {
   monitor: Monitor;
@@ -53,6 +51,12 @@ export async function executeMonitorProbe(
   baselineContract: StoredContract | null,
   deps: { fetchFn?: typeof safeFetch; deadlineMs?: number; baselineSnapshotId?: string | null; bypassEnvGate?: boolean } = {},
 ): Promise<ExecutionOutcome> {
+  const deadline = Date.now() + (deps.deadlineMs ?? monitor.timeoutMs + 1_500);
+  const remaining = (cap: number) => {
+    const ms = Math.min(cap, deadline - Date.now());
+    if (ms <= 0) throw new SafeFetchError("timeout", "Probe deadline exceeded.");
+    return ms;
+  };
   const baselineSnapshotId = deps.baselineSnapshotId ?? null;
   if (!deps.bypassEnvGate && !monitorsEnabled()) {
     return {
@@ -129,7 +133,7 @@ export async function executeMonitorProbe(
         maxRedirects: 2,
         maxBytes: 64 * 1024,
         requestTimeoutMs: Math.min(monitor.timeoutMs, 5_000),
-        deadlineMs: 6_000,
+        deadlineMs: remaining(6_000),
       });
       if (!monitor.expectedStatus.includes(hRes.status)) {
         return {
@@ -191,7 +195,7 @@ export async function executeMonitorProbe(
       maxRedirects: 3,
       maxBytes: cfg.maxResponseBytes,
       requestTimeoutMs: Math.min(monitor.timeoutMs, cfg.maxProbeTimeoutMs),
-      deadlineMs: deps.deadlineMs ?? Math.min(monitor.timeoutMs + 1_500, cfg.maxProbeTimeoutMs + 1_500),
+      deadlineMs: remaining(Math.min(monitor.timeoutMs, cfg.maxProbeTimeoutMs) + 1_500),
     });
   } catch (err) {
     const code = err instanceof SafeFetchError ? err.code : "network_error";
@@ -524,14 +528,6 @@ export async function commitMonitorResult(
     },
   });
 
-  // Charge dedicated `monitorChecks` counter (never `apiRequests`).
-  const { used, max } = await recordMonitorUsage(tx, monitor.userId, now);
-  if (quotaMode() === "observe" && used > max) {
-    await tx.usageEvent.create({
-      data: { userId: monitor.userId, operation: "observe", resource: "monitorChecks", outcome: "would_reject", quantity: 0 },
-    });
-  }
-
   const transition = await processIncidentTransition(tx, {
     monitor,
     kind: result.incidentKind,
@@ -552,23 +548,4 @@ export async function commitMonitorResult(
 
   const queuedAlerts = await enqueueAlerts(tx, monitor.userId, transition.alerts, now);
   return { fenced: false, queuedAlerts };
-}
-
-export async function canRunMonthlyCheck(tx: Tx, userId: string, now = new Date()): Promise<boolean> {
-  // Dedicated monitorChecks ceiling ALWAYS applies (even when DRIFTMAP_QUOTAS is "observe")
-  // to protect shared scheduler capacity from runaway polling.
-  const { limits, suspended } = await effectiveMonitorLimits(tx, userId, now);
-  if (suspended) return false;
-  if (quotaMode() === "off") return true;
-  // Read-only lookup avoids creating UsagePeriod rows concurrently without holding lockCustomer.
-  const period = await tx.usagePeriod.findFirst({
-    where: { userId, end: { gt: now } },
-    orderBy: { start: "desc" },
-    select: { id: true },
-  });
-  if (!period) return limits.monthlyChecks > 0;
-  const counter = await tx.usageCounter.findUnique({
-    where: { periodId_resource: { periodId: period.id, resource: "monitorChecks" } },
-  });
-  return Number(counter?.used ?? 0) < limits.monthlyChecks;
 }

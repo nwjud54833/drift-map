@@ -3,7 +3,8 @@ import type { safeFetch } from "@/lib/outbound/safe-fetch";
 import type { Tx } from "@/lib/saas/ledger";
 import { processDueDeliveries } from "./deliveries";
 import { effectiveMonitorLimits, monitorRuntimeConfig } from "./limits";
-import { canRunMonthlyCheck, commitMonitorResult, executeMonitorProbe, type ClaimedMonitor } from "./runner";
+import { reserveMonthlyCheck } from "./config";
+import { commitMonitorResult, executeMonitorProbe, type ClaimedMonitor } from "./runner";
 
 export interface BacklogMetrics {
   paused: boolean;
@@ -125,6 +126,7 @@ export async function pruneMonitorHistory(
   tx: Tx,
   now = new Date(),
   batchLimit = 500,
+  deadlineAt = Infinity,
 ): Promise<{ prunedRuns: number; prunedDeliveries: number }> {
   const owners = await tx.monitor.findMany({
     select: { userId: true },
@@ -134,6 +136,7 @@ export async function pruneMonitorHistory(
   let prunedDeliveries = 0;
 
   for (const { userId } of owners) {
+    if (Date.now() + 500 >= deadlineAt) break;
     const { limits } = await effectiveMonitorLimits(tx, userId, now);
     const cutoff = new Date(now.getTime() - limits.retentionDays * 86_400_000);
 
@@ -184,13 +187,14 @@ async function runWithConcurrency<T>(
  * Respects emergency pause, hard global/per-tenant caps, concurrency limits, and total deadline.
  */
 export async function runSchedulerTick(
-  inTx: <T>(fn: (tx: Tx) => Promise<T>) => Promise<T>,
+  transact: <T>(fn: (tx: Tx) => Promise<T>, deadlineAt?: number) => Promise<T>,
   options: { now?: Date; fetchFn?: typeof safeFetch; bypassEnvGate?: boolean } = {},
 ): Promise<TickSummary> {
   const startedAt = Date.now();
   const now = options.now ?? new Date();
   const cfg = monitorRuntimeConfig();
-  const deadlineAt = startedAt + cfg.tickDeadlineMs;
+  const deadlineAt = startedAt + cfg.tickDeadlineMs - 250;
+  const inTx = <T>(fn: (tx: Tx) => Promise<T>) => transact(fn, deadlineAt);
 
   if (!options.bypassEnvGate && !cfg.enabled) {
     const backlog = { paused: true, dueCount: 0, oldestDueAgeSec: 0, leasedCount: 0 };
@@ -233,7 +237,7 @@ export async function runSchedulerTick(
     claimDueMonitors(tx, {
       limit: cfg.maxMonitorsPerTick,
       perTenantLimit: cfg.maxPerTenantPerTick,
-      leaseSeconds: cfg.leaseSeconds,
+      leaseSeconds: Math.max(cfg.leaseSeconds, Math.ceil(cfg.tickDeadlineMs / 1000) + 5),
       leaseOwner,
       now,
     }),
@@ -243,9 +247,25 @@ export async function runSchedulerTick(
   let fenced = 0;
   let quotaSkipped = 0;
 
+  const deferred: ClaimedMonitor[] = [];
   const unstarted = await runWithConcurrency(claimed, cfg.concurrency, deadlineAt - 3_000, async (item) => {
-    const allowed = await inTx((tx) => canRunMonthlyCheck(tx, item.monitor.userId, now));
-    if (!allowed) {
+    const baseline = await inTx(async (tx) => {
+      const ws = await tx.workspace.findUnique({
+        where: { id: item.monitor.workspaceId },
+        select: { baselineSnapshotId: true, baselineSnapshot: { select: { contract: true } } },
+      });
+      if (Date.now() >= deadlineAt - 2_000) return "deferred";
+      if (!(await reserveMonthlyCheck(tx, item.monitor.userId, now))) return null;
+      return {
+        snapshotId: ws?.baselineSnapshotId ?? null,
+        contract: (ws?.baselineSnapshot?.contract as StoredContract | null) ?? null,
+      };
+    });
+    if (baseline === "deferred") {
+      deferred.push(item);
+      return;
+    }
+    if (!baseline) {
       quotaSkipped += 1;
       await inTx((tx) =>
         tx.monitor.updateMany({
@@ -261,22 +281,11 @@ export async function runSchedulerTick(
       return;
     }
 
-    const baseline = await inTx(async (tx) => {
-      const ws = await tx.workspace.findUnique({
-        where: { id: item.monitor.workspaceId },
-        select: { baselineSnapshotId: true, baselineSnapshot: { select: { contract: true } } },
-      });
-      return {
-        snapshotId: ws?.baselineSnapshotId ?? null,
-        contract: (ws?.baselineSnapshot?.contract as StoredContract | null) ?? null,
-      };
-    });
-
     const outcome = await executeMonitorProbe(item.monitor, baseline.contract, {
       fetchFn: options.fetchFn,
       baselineSnapshotId: baseline.snapshotId,
       bypassEnvGate: options.bypassEnvGate,
-      deadlineMs: Math.max(1_000, Math.min(cfg.maxProbeTimeoutMs + 1_500, deadlineAt - Date.now() - 2_000)),
+      deadlineMs: Math.min(cfg.maxProbeTimeoutMs + 1_500, deadlineAt - Date.now() - 2_000),
     });
     const committed = await inTx((tx) => commitMonitorResult(tx, item, outcome, now));
     if (committed.fenced) fenced += 1;
@@ -285,32 +294,30 @@ export async function runSchedulerTick(
 
   // Explicitly release leases for monitors that were claimed but never started before the tick deadline.
   let releasedUnstarted = 0;
-  if (unstarted.length > 0) {
-    for (const item of unstarted) {
-      const res = await inTx((tx) =>
-        tx.monitor.updateMany({
-          where: { id: item.monitor.id, leaseOwner: item.leaseOwner, leaseVersion: item.leaseVersion },
-          data: { leaseOwner: null, leaseUntil: null },
-        }),
-      );
-      releasedUnstarted += res.count;
-    }
+  unstarted.push(...deferred);
+  if (unstarted.length && Date.now() + 300 < deadlineAt) {
+    const res = await inTx((tx) => tx.monitor.updateMany({
+      where: { leaseOwner, OR: unstarted.map(({ monitor, leaseVersion }) => ({ id: monitor.id, leaseVersion })) },
+      data: { leaseOwner: null, leaseUntil: null },
+    }));
+    releasedUnstarted = res.count;
   }
 
   const deliveries =
     Date.now() < deadlineAt - 2_000
       ? await processDueDeliveries(inTx, cfg.maxDeliveriesPerTick, now, options.fetchFn, {
           bypassEnvGate: options.bypassEnvGate,
+          deadlineAt: deadlineAt - 750,
         })
       : { claimed: 0, sent: 0, retried: 0, failed: 0 };
 
   const pruned =
     Date.now() < deadlineAt - 1_500
-      ? await inTx((tx) => pruneMonitorHistory(tx, now, 250))
+      ? await inTx((tx) => pruneMonitorHistory(tx, now, 250, deadlineAt - 750))
       : { prunedRuns: 0, prunedDeliveries: 0 };
 
   const durationMs = Date.now() - startedAt;
-  await inTx((tx) =>
+  if (Date.now() + 150 < deadlineAt) await inTx((tx) =>
     tx.monitorSystemState.upsert({
       where: { id: "default" },
       create: {
@@ -345,6 +352,6 @@ export async function runSchedulerTick(
     deliveries,
     prunedRuns: pruned.prunedRuns,
     prunedDeliveries: pruned.prunedDeliveries,
-    durationMs,
+    durationMs: Date.now() - startedAt,
   };
 }

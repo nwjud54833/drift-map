@@ -8,14 +8,22 @@ vi.hoisted(() => {
   }
 });
 
-import { createMonitor } from "@/lib/monitoring/config";
-import { enqueueAlerts } from "@/lib/monitoring/deliveries";
+import { createMonitor, createAlertChannel, reserveMonthlyCheck } from "@/lib/monitoring/config";
+import { enqueueAlerts, processDueDeliveries } from "@/lib/monitoring/deliveries";
 import { processIncidentTransition } from "@/lib/monitoring/incidents";
-import { canRunMonthlyCheck, commitMonitorResult } from "@/lib/monitoring/runner";
+import { commitMonitorResult } from "@/lib/monitoring/runner";
 import { claimDueMonitors, getQueueBacklog, pruneMonitorHistory, runSchedulerTick } from "@/lib/monitoring/scheduler";
 import { entitlement, periodFor } from "@/lib/saas/ledger";
+import * as ledger from "@/lib/saas/ledger";
+import * as outbound from "@/lib/outbound/safe-fetch";
 import { SafeFetchError } from "@/lib/outbound/safe-fetch";
 
+const auth = vi.hoisted(() => ({ userId: "" }));
+vi.mock("@/auth", () => ({ auth: async () => null }));
+vi.mock("@/lib/server/api", async (getOriginal) => ({
+  ...await getOriginal<typeof import("@/lib/server/api")>(),
+  requireAuthenticatedMutation: async () => ({ ok: true, userId: auth.userId }),
+}));
 const url = process.env.TEST_DATABASE_URL;
 const enabled = process.env.RUN_DB_TESTS === "1" && !!url;
 const describeDb = enabled ? describe : describe.skip;
@@ -236,23 +244,15 @@ describeDb("Phase 6 monitoring PostgreSQL 17 integration", () => {
         failureThreshold: 1,
       }),
     );
-    await inTx((tx) =>
-      tx.alertChannel.create({
-        data: {
-          userId: user.userId,
-          kind: "webhook",
-          name: "Ops hook",
-          encryptedUrl: "v1:k:iv:tag:ct",
-          urlHint: "hooks.example.com",
-          events: ["downtime", "recovery"],
-        },
-      }),
-    );
+    const channel = await inTx((tx) => createAlertChannel(tx, user.userId, {
+      name: "Ops hook", kind: "webhook", url: "https://hooks.example.com/test", events: ["downtime", "recovery"],
+    }));
 
     const monitor = await inTx((tx) =>
       tx.monitor.update({ where: { id: m.id }, data: { leaseOwner: "w1", leaseVersion: BigInt(1) } }),
     );
     const now = new Date();
+    expect(await inTx(tx => reserveMonthlyCheck(tx, user.userId, now))).toBe(true);
     await inTx((tx) =>
       commitMonitorResult(
         tx,
@@ -301,6 +301,38 @@ describeDb("Phase 6 monitoring PostgreSQL 17 integration", () => {
     const deliveries = await inTx((tx) => tx.alertDelivery.count({ where: { channel: { userId: user.userId } } }));
     expect(deliveries).toBe(1);
 
+    const incident = await prisma.incident.findFirstOrThrow({ where: { monitorId: m.id } });
+    const { PATCH } = await import("@/app/api/v1/incidents/[incidentId]/route");
+    const { POST } = await import("@/app/api/v1/alert-channels/[channelId]/test/route");
+    const update = (action: string) => PATCH(new Request("http://localhost/", {
+      method: "PATCH", body: JSON.stringify({ action }), headers: { "Content-Type": "application/json" },
+    }), { params: Promise.resolve({ incidentId: incident.id }) });
+    const sendTest = () => POST(new Request("http://localhost/", { method: "POST" }),
+      { params: Promise.resolve({ channelId: channel.id }) });
+    const events: string[] = [];
+    const receiver: typeof outbound.safeFetch = async (url, options) => {
+      expect(Boolean(options?.headers?.["x-driftmap-signature-256"])).toBe(true);
+      events.push(JSON.parse(options!.body!).event);
+      return { status: 204, finalUrl: url, headers: {}, bytes: 0, latencyMs: 1, redirects: 0, body: "" };
+    };
+    vi.spyOn(ledger, "inTransaction").mockImplementation(inTx);
+    vi.spyOn(ledger, "admit").mockResolvedValue(undefined as never);
+    vi.spyOn(outbound, "safeFetch").mockImplementation(receiver);
+    try {
+      auth.userId = (await seedUser("free")).userId;
+      expect((await update("acknowledge")).status).toBe(404);
+      expect((await sendTest()).status).toBe(404);
+      auth.userId = user.userId;
+      expect((await (await update("acknowledge")).json()).incident.state).toBe("acknowledged");
+      expect((await (await update("resolve")).json()).incident.state).toBe("resolved");
+      expect((await sendTest()).status).toBe(200);
+      expect(events).toEqual(["test"]);
+      await inTx(tx => processIncidentTransition(tx, {
+        monitor, kind: "downtime", severity: "breaking", summary: "Second outage", now,
+      }));
+    } finally {
+      vi.restoreAllMocks();
+    }
     // Recovery resolves open incident and queues recovery alert.
     const rec = await inTx(async (tx) => {
       const tr = await processIncidentTransition(tx, {
@@ -314,6 +346,9 @@ describeDb("Phase 6 monitoring PostgreSQL 17 integration", () => {
     });
     expect(rec.resolved).toBe(1);
     expect(rec.queued).toBe(1);
+    await processDueDeliveries(inTx, 20, now, receiver);
+    expect(events).toContain("recovery");
+    expect(await prisma.alertDelivery.count({ where: { channelId: channel.id, state: "sent", event: "recovery" } })).toBe(1);
   });
 
   it("prunes monitor history using plan-specific retention windows (14d Free vs 90d Team)", async () => {
@@ -419,7 +454,7 @@ describeDb("Phase 6 monitoring PostgreSQL 17 integration", () => {
         ),
       ).rejects.toMatchObject({ status: 429 });
 
-      // Seed 750 monthly monitorChecks and verify canRunMonthlyCheck returns false in observe mode.
+      // Seed 750 monthly monitorChecks and verify reserveMonthlyCheck returns false in observe mode.
       await inTx(async (tx) => {
         const access = await entitlement(tx, user.userId);
         const period = await periodFor(tx, access);
@@ -429,7 +464,7 @@ describeDb("Phase 6 monitoring PostgreSQL 17 integration", () => {
           update: { used: BigInt(750) },
         });
       });
-      const allowed = await inTx((tx) => canRunMonthlyCheck(tx, user.userId));
+      const allowed = await inTx((tx) => reserveMonthlyCheck(tx, user.userId));
       expect(allowed).toBe(false);
     } finally {
       if (prevMode === undefined) delete process.env.DRIFTMAP_QUOTAS;
@@ -466,7 +501,22 @@ describeDb("Phase 6 monitoring PostgreSQL 17 integration", () => {
     }
   });
 
+  it("admits one of 20 concurrent checks for the last monthly allowance", async () => {
+    const { userId } = await seedUser("free");
+    const now = new Date();
+    const period = await inTx(async tx => periodFor(tx, await entitlement(tx, userId, now)));
+    const key = { periodId: period.id, resource: "monitorChecks" };
+    await prisma.usageCounter.create({ data: { ...key, used: BigInt(749) } });
+    const results = await Promise.all(Array.from({ length: 20 }, () =>
+      inTx(tx => reserveMonthlyCheck(tx, userId, now))));
+    expect(results.filter(Boolean)).toHaveLength(1);
+    const counter = await prisma.usageCounter.findUniqueOrThrow({ where: { periodId_resource: key } });
+    expect(Number(counter.used)).toBe(750);
+  });
+
   it("bounds 32 simultaneous max-timeout monitors inside the tick deadline and leaks zero leases", async () => {
+    // Exclude earlier cases from the scheduler's fair-share selection.
+    await prisma.monitor.updateMany({ where: { userId: { in: userIds } }, data: { enabled: false } });
     const tenants = await Promise.all(Array.from({ length: 8 }, () => seedUser("pro")));
     const dueTime = new Date(Date.now() - 120_000);
     const createdIds: string[] = [];
@@ -477,6 +527,7 @@ describeDb("Phase 6 monitoring PostgreSQL 17 integration", () => {
           createMonitor(tx, t.userId, {
             name: `Timeout-${t.userId.slice(-4)}-${i}`,
             workspaceId: t.workspaceId,
+            healthUrl: "https://timeout.example.com/health",
             targetUrl: `https://timeout.example.com/${i}.json`,
             direction: "response",
             intervalMinutes: 15,
@@ -492,17 +543,38 @@ describeDb("Phase 6 monitoring PostgreSQL 17 integration", () => {
       }
     }
 
-    // Simulate all 32 monitors timing out (scaled 1/40th = 200ms per 8s timeout) with concurrency 8.
+    const channel = await inTx(tx => createAlertChannel(tx, tenants[0].userId, {
+      kind: "webhook", name: "Slow receiver", url: "https://hooks.example.com/test", events: ["downtime"],
+    }));
+    await prisma.alertDelivery.createMany({ data: Array.from({ length: 20 }, () => ({
+      channelId: channel.id, idempotencyKey: crypto.randomUUID(), event: "downtime",
+    })) });
+    // Real wall time and DB, simulated remote services. Use full timeouts, no fake clock.
+    const waits: number[] = [];
+    let health = 0;
+    let documents = 0;
     const t0 = Date.now();
     const summary = await runSchedulerTick(inTx, {
-      fetchFn: async () => {
-        await new Promise((r) => setTimeout(r, 200));
-        throw new SafeFetchError("timeout", "simulated max timeout");
+      fetchFn: async (url, opts) => {
+        const isHealth = url.endsWith("/health");
+        const wait = Math.min(opts!.deadlineMs!, isHealth ? 4_800 : opts!.requestTimeoutMs!);
+        if (opts?.method === "POST") waits.push(wait);
+        else if (isHealth) health++;
+        else documents++;
+        await new Promise(r => setTimeout(r, wait));
+        if (!isHealth) throw new SafeFetchError("timeout", "Simulated service timeout");
+        return { finalUrl: url, status: 200, bytes: 0, latencyMs: wait, body: "", redirects: 0, headers: {} };
       },
     });
     const elapsedMs = Date.now() - t0;
-    console.log("32-monitor worst-case timeout tick (1/40 scaled ms):", elapsedMs, summary);
-
+    console.log("Postgres tick, simulated I/O", { elapsedMs, health, documents, waits });
+    expect(health).toBe(32);
+    expect(documents).toBe(32);
+    expect(waits.length).toBeGreaterThan(0);
+    expect(waits.length).toBeLessThan(20);
+    expect(summary.deliveries.retried).toBe(waits.length);
+    expect(await prisma.alertDelivery.count({ where: { channelId: channel.id, attempts: 0, nextRetryAt: null } })).toBe(20 - waits.length);
+    expect(elapsedMs).toBeLessThan(45_000);
     expect(summary.skipped).toBe(false);
     expect(summary.claimed).toBe(32);
     expect(summary.processed + summary.fenced + summary.quotaSkipped + summary.releasedUnstarted).toBe(32);
@@ -511,5 +583,5 @@ describeDb("Phase 6 monitoring PostgreSQL 17 integration", () => {
       tx.monitor.count({ where: { id: { in: createdIds }, leaseUntil: { not: null } } }),
     );
     expect(leakedLeases).toBe(0);
-  });
+  }, 65_000);
 });

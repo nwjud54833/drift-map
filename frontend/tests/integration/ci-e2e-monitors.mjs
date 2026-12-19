@@ -50,15 +50,12 @@ async function main() {
     ]);
 
     const page = await context.newPage();
-    page.on("pageerror", (err) => errors.push(`pageerror: ${err.message}`));
+    page.on("pageerror", () => errors.push("pageerror"));
     page.on("console", (msg) => {
-      if (msg.type() === "error") errors.push(`console.error: ${msg.text()}`);
+      if (msg.type() === "error") errors.push("console.error");
     });
-    page.on("response", async (res) => {
-      if (res.status() >= 400 && res.url().startsWith(baseUrl)) {
-        const body = await res.text().catch(() => "");
-        console.log("HTTP_ERROR", res.status(), res.url(), body.slice(0, 300));
-      }
+    page.on("response", (res) => {
+      if (res.status() >= 400) console.log("HTTP_ERROR", res.status());
     });
 
     // 1. Open authenticated /monitors dashboard
@@ -75,7 +72,7 @@ async function main() {
     const createWait = page.waitForResponse((r) => r.url().endsWith("/api/v1/monitors") && r.request().method() === "POST");
     await page.getByRole("button", { name: "Create monitor" }).click();
     const createRes = await createWait;
-    console.log("POST /api/v1/monitors:", createRes.status(), (await createRes.text()).slice(0, 300));
+    console.log("POST /api/v1/monitors:", createRes.status());
     await page.getByText("E2E Checkout Probe").waitFor({ timeout: 15000 });
 
     // 3. Pause & Resume
@@ -90,7 +87,7 @@ async function main() {
 
     // 5. Capture Desktop 1440x900
     const deskOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
-    await page.screenshot({ path: `${outDir}/monitors-desktop-1440.png`, fullPage: true });
+    await page.screenshot({ mask: [page.locator("[data-sensitive]")], path: `${outDir}/monitors-desktop-1440.png`, fullPage: true });
 
     // 6. Alert channel creation & one-time signing secret banner (use realistic Slack/webhook test)
     await page.getByRole("button", { name: /Alert channels/ }).click();
@@ -99,39 +96,42 @@ async function main() {
     await page.getByPlaceholder("https://hooks.slack.com/…").fill("https://hooks.example.com/e2e");
     await page.getByRole("button", { name: "Save channel" }).click();
     await page.getByText(/shown once/).waitFor({ timeout: 10000 });
-    await page.screenshot({ path: `${outDir}/monitors-channel-1440.png`, fullPage: true });
+    // Discard the one-time secret before taking any further screenshots.
+    await page.reload();
+    await page.getByRole("button", { name: /Alert channels/ }).click();
+    await page.getByText("E2E Webhook").first().waitFor();
+    if (await page.locator("[data-sensitive]").count()) throw new Error("Sensitive content present");
+    await page.screenshot({ mask: [page.locator("[data-sensitive]")], path: `${outDir}/monitors-channel-1440.png`, fullPage: true });
 
     // 7. Tablet 820x1024 & Mobile 390x844
     await page.getByRole("button", { name: /Monitors \(/ }).click();
     await page.setViewportSize({ width: 820, height: 1024 });
     const tabletOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
-    await page.screenshot({ path: `${outDir}/monitors-tablet-820.png`, fullPage: true });
+    await page.screenshot({ mask: [page.locator("[data-sensitive]")], path: `${outDir}/monitors-tablet-820.png`, fullPage: true });
 
-    await page.setViewportSize({ width: 390, height: 844 });
-    const mobileOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
-    await page.screenshot({ path: `${outDir}/monitors-mobile-390.png`, fullPage: true });
+    let mobileOverflow = false;
+    for (const width of [390, 360]) {
+      await page.setViewportSize({ width, height: 844 });
+      const account = page.locator("summary").filter({ hasText: "Account" });
+      const fits = await account.evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        const nav = el.closest("header").getBoundingClientRect();
+        return box.right <= Math.min(nav.right, innerWidth) && el.scrollWidth <= el.clientWidth + 1;
+      });
+      mobileOverflow ||= !fits || await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
+      await page.screenshot({ mask: [page.locator("[data-sensitive]")], path: `${outDir}/monitors-mobile-${width}.png`, fullPage: true });
+    }
 
     // 8. Owner /admin/monitors page (needs DRIFTMAP_ADMIN_EMAILS match in env)
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`${baseUrl}/admin/monitors`, { waitUntil: "domcontentloaded" });
     await page.getByText("Monitoring Scheduler & Backlog").waitFor({ timeout: 20000 });
-    await page.screenshot({ path: `${outDir}/admin-monitors-1440.png`, fullPage: true });
+    await page.screenshot({ mask: [page.locator("[data-sensitive]")], path: `${outDir}/admin-monitors-1440.png`, fullPage: true });
 
-    // Capture failure screenshot if any assertion times out
-    console.log(JSON.stringify({ ok: true, deskOverflow, tabletOverflow, mobileOverflow, errors }));
+    console.log(JSON.stringify({ deskOverflow, tabletOverflow, mobileOverflow, errors }));
     if (deskOverflow || tabletOverflow || mobileOverflow) {
       throw new Error(`Horizontal overflow detected: desktop=${deskOverflow} tablet=${tabletOverflow} mobile=${mobileOverflow}`);
     }
-  } catch (err) {
-    try {
-      const pages = browser.contexts()[0]?.pages();
-      if (pages?.[0]) {
-        console.log("FAILURE_URL:", pages[0].url());
-        console.log("FAILURE_TEXT:", (await pages[0].innerText("body")).slice(0, 800));
-        await pages[0].screenshot({ path: `${outDir}/failure.png`, fullPage: true });
-      }
-    } catch { /* ignore */ }
-    throw err;
   } finally {
     await browser.close();
     await prisma.user.deleteMany({ where: { id: userId } });
@@ -139,7 +139,7 @@ async function main() {
   }
 }
 
-main().catch((err) => {
-  console.error(err);
+main().catch(() => {
+  console.error("Monitor E2E failed. Sensitive diagnostics suppressed.");
   process.exit(1);
 });

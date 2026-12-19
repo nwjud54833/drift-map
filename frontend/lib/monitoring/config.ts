@@ -347,13 +347,20 @@ export async function createAlertChannel(tx: Tx, userId: string, raw: z.infer<ty
   return { ...created, signingSecret };
 }
 
-export async function recordMonitorUsage(tx: Tx, userId: string, now = new Date()) {
+export async function reserveMonthlyCheck(tx: Tx, userId: string, now = new Date()) {
   const { changeCounter, periodFor } = await import("@/lib/saas/ledger");
-  const { notify, thresholds } = await import("@/lib/saas/notifications");
-  const access = await entitlement(tx, userId, now);
-  const period = await periodFor(tx, access);
+  const { notify } = await import("@/lib/saas/notifications");
+  // Serialize both manual and scheduled admissions. Charge an attempt before
+  // outbound I/O, including timeouts and fenced results, exactly once.
+  await lockCustomer(tx, userId);
+  const { limits, suspended } = await effectiveMonitorLimits(tx, userId, now);
+  if (suspended) return false;
+  const period = await periodFor(tx, await entitlement(tx, userId, now));
+  const counter = await tx.usageCounter.findUnique({
+    where: { periodId_resource: { periodId: period.id, resource: "monitorChecks" } },
+  });
+  if (Number(counter?.used ?? 0) >= limits.monthlyChecks) return false;
   const used = await changeCounter(tx, period.id, "monitorChecks", 1);
-  const { limits } = await effectiveMonitorLimits(tx, userId, now);
   if (limits.monthlyChecks > 0 && used * 100 >= 80 * limits.monthlyChecks) {
     const level = used >= limits.monthlyChecks ? 100 : used * 10 >= limits.monthlyChecks * 9 ? 90 : 80;
     await notify(tx, userId, [
@@ -364,6 +371,5 @@ export async function recordMonitorUsage(tx: Tx, userId: string, now = new Date(
       },
     ]);
   }
-  void thresholds;
-  return { used, max: limits.monthlyChecks };
+  return true;
 }

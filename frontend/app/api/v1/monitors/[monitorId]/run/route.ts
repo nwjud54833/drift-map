@@ -1,6 +1,7 @@
 import type { StoredContract } from "@/lib/contract/types";
 import { assertMonitorsEnabled, monitorRuntimeConfig } from "@/lib/monitoring/limits";
-import { canRunMonthlyCheck, commitMonitorResult, executeMonitorProbe } from "@/lib/monitoring/runner";
+import { reserveMonthlyCheck } from "@/lib/monitoring/config";
+import { commitMonitorResult, executeMonitorProbe } from "@/lib/monitoring/runner";
 import { processDueDeliveries } from "@/lib/monitoring/deliveries";
 import { admit, bucket, inTransaction } from "@/lib/saas/ledger";
 import { Denied, problem } from "@/lib/saas/policy";
@@ -18,6 +19,7 @@ export async function POST(request: Request, context: Context) {
   const cfg = monitorRuntimeConfig();
 
   try {
+    const deadlineAt = Date.now() + 27_000;
     assertMonitorsEnabled();
     await admit(auth.userId, "compare");
     const now = new Date();
@@ -25,9 +27,10 @@ export async function POST(request: Request, context: Context) {
     const leaseUntil = new Date(now.getTime() + cfg.leaseSeconds * 1000);
 
     // Claim monitor with lease fencing + enforce 30s manual check cooldown (even in observe mode).
+    const notFound = new Error("Monitor not found.");
     const claimed = await inTransaction(async (tx) => {
       await bucket(tx, `monitor-manual:${monitorId}`, cfg.manualCheckCooldownSeconds, 1, now);
-      const allowed = await canRunMonthlyCheck(tx, auth.userId, now);
+      const allowed = await reserveMonthlyCheck(tx, auth.userId, now);
       if (!allowed) throw new Denied("Monthly monitor check allowance reached.", 429, "monitorChecks");
       const rows = await tx.$queryRaw<Array<{ id: string; leaseVersion: bigint }>>`
         UPDATE "Monitor"
@@ -40,7 +43,7 @@ export async function POST(request: Request, context: Context) {
         RETURNING id, "leaseVersion" AS "leaseVersion"`;
       if (!rows.length) {
         const exists = await tx.monitor.findFirst({ where: { id: monitorId, userId: auth.userId }, select: { id: true } });
-        if (!exists) return null;
+        if (!exists) throw notFound;
         throw new Denied("A check is already running for this monitor.", 409, "monitor_busy");
       }
       const monitor = await tx.monitor.findUniqueOrThrow({ where: { id: monitorId } });
@@ -54,13 +57,15 @@ export async function POST(request: Request, context: Context) {
         baselineSnapshotId: ws?.baselineSnapshotId ?? null,
         baseline: (ws?.baselineSnapshot?.contract as StoredContract | null) ?? null,
       };
+    }).catch((error) => {
+      if (error === notFound) return null;
+      throw error;
     });
 
     if (!claimed) return apiError("Monitor not found.", 404);
-
     const outcome = await executeMonitorProbe(claimed.monitor, claimed.baseline, {
       baselineSnapshotId: claimed.baselineSnapshotId,
-      deadlineMs: 12_000,
+      deadlineMs: Math.min(12_000, deadlineAt - Date.now() - 2_000),
     });
     const committed = await inTransaction((tx) =>
       commitMonitorResult(
@@ -78,7 +83,7 @@ export async function POST(request: Request, context: Context) {
     );
 
     if (committed.queuedAlerts > 0) {
-      await processDueDeliveries(inTransaction, Math.min(5, cfg.maxDeliveriesPerTick), now);
+      await processDueDeliveries(inTransaction, Math.min(5, cfg.maxDeliveriesPerTick), now, undefined, { deadlineAt });
     }
 
     return Response.json(

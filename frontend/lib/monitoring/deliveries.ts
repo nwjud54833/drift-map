@@ -138,7 +138,7 @@ export async function sendAlertToChannel(
     attempts: number;
     payload: Record<string, unknown>;
   },
-  deps: { fetchFn?: typeof safeFetch; now?: Date; bypassEnvGate?: boolean } = {},
+  deps: { fetchFn?: typeof safeFetch; now?: Date; deadlineAt?: number; bypassEnvGate?: boolean } = {},
 ): Promise<SendDeliveryResult> {
   if (!deps.bypassEnvGate && !monitorsEnabled()) {
     return {
@@ -186,6 +186,8 @@ export async function sendAlertToChannel(
   }
 
   try {
+    const remaining = Math.min(7_000, (deps.deadlineAt ?? Infinity) - Date.now());
+    if (remaining <= 0) throw new SafeFetchError("timeout", "Delivery deadline exceeded.");
     const res = await fetchFn(url, {
       method: "POST",
       headers,
@@ -193,7 +195,7 @@ export async function sendAlertToChannel(
       maxRedirects: 0,
       maxBytes: 16 * 1024,
       requestTimeoutMs: 5_000,
-      deadlineMs: 7_000,
+      deadlineMs: remaining,
     });
     if (res.status >= 200 && res.status < 300) {
       return { state: "sent", httpStatus: res.status, latencyMs: res.latencyMs, errorCode: null, nextRetryAt: null };
@@ -241,35 +243,41 @@ export async function processDueDeliveries(
   limit = 20,
   now = new Date(),
   fetchFn?: typeof safeFetch,
-  options: { bypassEnvGate?: boolean } = {},
+  options: { deadlineAt?: number; bypassEnvGate?: boolean } = {},
 ): Promise<{ claimed: number; sent: number; retried: number; failed: number }> {
   if (!options.bypassEnvGate && !monitorsEnabled()) {
     return { claimed: 0, sent: 0, retried: 0, failed: 0 };
   }
   // Claim due rows with SKIP LOCKED so concurrent ticks do not stampede the same webhook.
-  const rows = await inTx(async (tx) => {
-    const claimed = await tx.$queryRaw<Array<{ id: string }>>`
-      UPDATE "AlertDelivery"
-      SET "nextRetryAt" = ${new Date(now.getTime() + 120_000)}
-      WHERE id IN (
-        SELECT id FROM "AlertDelivery"
-        WHERE state = 'pending' AND ("nextRetryAt" IS NULL OR "nextRetryAt" <= ${now})
-        ORDER BY "createdAt" ASC
-        LIMIT ${limit}
-        FOR UPDATE SKIP LOCKED
-      )
-      RETURNING id`;
-    if (!claimed.length) return [];
-    return tx.alertDelivery.findMany({
-      where: { id: { in: claimed.map((r) => r.id) } },
-      include: { channel: true },
-    });
-  });
-
+  const deadlineAt = options.deadlineAt ?? Infinity;
   let sent = 0;
   let retried = 0;
   let failed = 0;
-  for (const row of rows) {
+  let count = 0;
+  // Claim only work we can start. Leave the rest immediately available.
+  while (count < limit && Date.now() + 1_000 < deadlineAt) {
+    const rows = await inTx(async (tx) => {
+      const claimed = await tx.$queryRaw<Array<{ id: string }>>`
+        UPDATE "AlertDelivery"
+        SET "nextRetryAt" = ${new Date(now.getTime() + 120_000)}
+        WHERE id IN (
+          SELECT id FROM "AlertDelivery"
+          WHERE state = 'pending' AND ("nextRetryAt" IS NULL OR "nextRetryAt" <= ${now})
+          ORDER BY "createdAt" ASC
+          LIMIT 1
+          FOR UPDATE SKIP LOCKED
+        )
+        RETURNING id`;
+      if (!claimed.length) return [];
+      return tx.alertDelivery.findMany({
+        where: { id: { in: claimed.map((r) => r.id) } },
+        include: { channel: true },
+      });
+    });
+
+    const row = rows[0];
+    if (!row || Date.now() + 500 >= deadlineAt) break;
+    count++;
     if (!row.channel.enabled) {
       await inTx((tx) =>
         tx.alertDelivery.update({
@@ -288,7 +296,7 @@ export async function processDueDeliveries(
         attempts: row.attempts,
         payload: (row.payload as Record<string, unknown>) ?? {},
       },
-      { fetchFn, now },
+      { fetchFn, now, deadlineAt: deadlineAt - 500, bypassEnvGate: options.bypassEnvGate },
     );
     await inTx((tx) =>
       tx.alertDelivery.update({
@@ -308,5 +316,5 @@ export async function processDueDeliveries(
     else if (result.state === "pending") retried += 1;
     else failed += 1;
   }
-  return { claimed: rows.length, sent, retried, failed };
+  return { claimed: count, sent, retried, failed };
 }

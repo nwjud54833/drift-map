@@ -127,6 +127,7 @@ function sendPinnedHop(
     const done = (fn: () => void) => {
       if (settled) return;
       settled = true;
+      clearTimeout(timer);
       fn();
     };
 
@@ -171,7 +172,7 @@ function sendPinnedHop(
         }
 
         if (method === "HEAD" || status === 204 || status === 304 || (status >= 300 && status < 400)) {
-          res.resume();
+          res.destroy();
           done(() => resolve({ status, headers: responseHeaders, body: "", bytes: 0 }));
           return;
         }
@@ -197,6 +198,11 @@ function sendPinnedHop(
       },
     );
 
+    // A socket inactivity timeout alone never expires on a trickling body.
+    const timer = setTimeout(() => {
+      done(() => reject(new SafeFetchError("timeout", "Target deadline exceeded.")));
+      req.destroy();
+    }, timeoutMs);
     req.on("timeout", () => {
       req.destroy();
       done(() => reject(new SafeFetchError("timeout", "Target request timed out.")));

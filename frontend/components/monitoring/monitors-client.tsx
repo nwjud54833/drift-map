@@ -443,7 +443,7 @@ export function MonitorsClient({ initialData }: { initialData?: Overview | null 
         </div>
       )}
       {revealedSecret && (
-        <div className="rounded-lg border border-zinc-500 bg-zinc-900 p-4 text-xs text-zinc-200">
+        <div data-sensitive="signing-secret" className="rounded-lg border border-zinc-500 bg-zinc-900 p-4 text-xs text-zinc-200">
           <p className="font-semibold text-white">Copy your webhook signing secret (shown once):</p>
           <code className="mt-2 block break-all rounded border border-zinc-700 bg-black px-3 py-2 font-mono text-emerald-300">
             {revealedSecret}

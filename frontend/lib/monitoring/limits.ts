@@ -81,8 +81,8 @@ export function monitorRuntimeConfig(env: NodeJS.ProcessEnv = process.env) {
   return {
     enabled: monitorsEnabled(env),
     schedulerPaused: env.DRIFTMAP_MONITOR_SCHEDULER_PAUSED === "true",
-    // Default 32 monitors/tick * 8s max timeout / 8 concurrency = 32s worst-case,
-    // leaving 13s headroom inside the 45s soft deadline (60s Vercel maxDuration).
+    // Health and document requests share up to 9.5s by default. Four waves
+    // consume at most 38s of network budget before DB and delivery work.
     // Monthly ceiling: 32 * 12 * 24 * 30 = 276,480 checks/mo.
     maxMonitorsPerTick: clampInt(env.DRIFTMAP_MONITOR_TICK_LIMIT, 32, 1, 64),
     maxPerTenantPerTick: clampInt(env.DRIFTMAP_MONITOR_TENANT_LIMIT, 5, 1, 20),
