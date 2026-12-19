@@ -1,0 +1,21 @@
+# Prevent secrets, local state, tests and build caches from entering the image context
+.env
+.env.*
+!.env.example
+node_modules
+.next
+generated
+coverage
+tests
+e2e-screenshots
+e2e-ai-screenshots
+supabase
+.git
+.gitignore
+*.log
+*.dump
+*.dump.enc
+*.sha256
+*.pem
+*.key
+README.md

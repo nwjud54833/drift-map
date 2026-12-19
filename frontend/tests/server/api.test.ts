@@ -84,6 +84,24 @@ describe("mutation CSRF and Content-Type guards", () => {
     }))).toBeNull();
   });
 
+  it("accepts exact operator-configured AUTH_URL origin behind a reverse proxy while blocking foreign origins", () => {
+    const prev = process.env.AUTH_URL;
+    try {
+      process.env.AUTH_URL = "https://driftmap.in";
+      expect(requireSameOrigin(new Request("http://0.0.0.0:8080/api/v1/workspaces", {
+        method: "POST",
+        headers: { origin: "https://driftmap.in", "sec-fetch-site": "same-origin" },
+      }))).toBeNull();
+      expect(requireSameOrigin(new Request("http://0.0.0.0:8080/api/v1/workspaces", {
+        method: "POST",
+        headers: { origin: "https://evil.example", "sec-fetch-site": "same-origin" },
+      }))?.status).toBe(403);
+    } finally {
+      if (prev === undefined) delete process.env.AUTH_URL;
+      else process.env.AUTH_URL = prev;
+    }
+  });
+
   it("enforces application/json when a JSON body is expected", async () => {
     authMock.mockResolvedValue({ user: { id: "user-1" } });
 

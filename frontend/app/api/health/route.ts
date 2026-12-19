@@ -21,7 +21,11 @@ export async function GET() {
     {
       status,
       db,
-      commit: process.env.VERCEL_GIT_COMMIT_SHA ?? process.env.NEXT_PUBLIC_COMMIT_SHA ?? "unknown",
+      commit:
+        process.env.VERCEL_GIT_COMMIT_SHA ??
+        process.env.DRIFTMAP_COMMIT_SHA ??
+        process.env.NEXT_PUBLIC_COMMIT_SHA ??
+        "unknown",
       version: VERSION,
     },
     {

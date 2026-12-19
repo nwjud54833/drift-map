@@ -1,0 +1,103 @@
+name: Deploy DriftMap to Google Cloud Run (Manual WIF)
+
+# Manual dispatch ONLY — never runs automatically on push or PR.
+# Requires Google Cloud Workload Identity Federation (no long-lived JSON keys).
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Target Cloud Run environment"
+        required: true
+        type: choice
+        default: staging
+        options:
+          - staging
+          - production
+      traffic_mode:
+        description: "Route 100% traffic immediately or deploy as a no-traffic revision"
+        required: true
+        type: choice
+        default: no-traffic
+        options:
+          - no-traffic
+          - all-traffic
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  GCP_REGION: us-central1 # Always Free eligible region with native Cloud Run domain mapping
+  SERVICE_NAME: driftmap-web
+  AR_REPOSITORY: driftmap
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud via Workload Identity Federation
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+
+      - name: Set up Cloud SDK and Docker auth
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Configure Artifact Registry Docker auth
+        run: gcloud auth configure-docker "${GCP_REGION}-docker.pkg.dev" --quiet
+
+      - name: Build and push immutable container image
+        env:
+          IMAGE: ${{ env.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ env.AR_REPOSITORY }}/${{ env.SERVICE_NAME }}:${{ github.sha }}
+        run: |
+          docker build \
+            --build-arg NEXT_PUBLIC_COMMIT_SHA="${{ github.sha }}" \
+            -t "$IMAGE" \
+            ./frontend
+          docker push "$IMAGE"
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+
+      - name: Deploy revision to Cloud Run (scale-to-zero, Always Free caps)
+        run: |
+          SERVICE="$SERVICE_NAME"
+          if [ "${{ inputs.environment }}" = "staging" ]; then
+            SERVICE="${SERVICE_NAME}-staging"
+          fi
+          TRAFFIC_FLAG="--no-traffic"
+          if [ "${{ inputs.traffic_mode }}" = "all-traffic" ]; then
+            TRAFFIC_FLAG=""
+          fi
+          gcloud run deploy "$SERVICE" \
+            --project "${{ vars.GCP_PROJECT_ID }}" \
+            --region "$GCP_REGION" \
+            --image "$IMAGE" \
+            --platform managed \
+            --allow-unauthenticated \
+            --port 8080 \
+            --cpu 1 \
+            --memory 512Mi \
+            --concurrency 80 \
+            --timeout 60 \
+            --min-instances 0 \
+            --max-instances 1 \
+            --cpu-throttling \
+            --no-cpu-boost \
+            $TRAFFIC_FLAG \
+            --set-env-vars "NODE_ENV=production,AUTH_TRUST_HOST=true,DRIFTMAP_AI_ENABLED=off,DRIFTMAP_AI_LANDING=off,DRIFTMAP_QUOTAS=observe,DRIFTMAP_COMMIT_SHA=${{ github.sha }},AUTH_URL=${{ vars.PUBLIC_ORIGIN }},NEXTAUTH_URL=${{ vars.PUBLIC_ORIGIN }}" \
+            --set-secrets "DATABASE_URL=driftmap-database-url:latest,AUTH_SECRET=driftmap-auth-secret:latest,AUTH_GOOGLE_ID=driftmap-google-id:latest,AUTH_GOOGLE_SECRET=driftmap-google-secret:latest,AUTH_GITHUB_ID=driftmap-github-id:latest,AUTH_GITHUB_SECRET=driftmap-github-secret:latest"
+          # Note: Keep <= 6 total active Secret Manager versions to remain within Always Free allowance.
+          # Optional DRIFTMAP_ADMIN_EMAILS / DRIFTMAP_SECRETS_KEY can be added via a single JSON secret bundle or GitHub env.
+
+      - name: Smoke test deployed revision URL
+        run: |
+          SERVICE="$SERVICE_NAME"
+          if [ "${{ inputs.environment }}" = "staging" ]; then
+            SERVICE="${SERVICE_NAME}-staging"
+          fi
+          URL=$(gcloud run services describe "$SERVICE" --project "${{ vars.GCP_PROJECT_ID }}" --region "$GCP_REGION" --format='value(status.url)')
+          echo "Deployed URL: $URL"
+          curl -fsS "${URL}/api/health"

@@ -1,0 +1,148 @@
+name: Cloud Run container verification
+
+on:
+  push:
+    branches:
+      - "codex/cloud-run-migration"
+  pull_request:
+    paths:
+      - "frontend/Dockerfile"
+      - "frontend/.dockerignore"
+      - "frontend/next.config.ts"
+      - "frontend/lib/server/api.ts"
+      - "frontend/app/api/health/**"
+      - ".github/workflows/cloud-run-prepare.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  container-verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: driftmap_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: disposable_ci_password
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres -d driftmap_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      TEST_DATABASE_URL: postgres://postgres:disposable_ci_password@127.0.0.1:5432/driftmap_test?schema=driftmap_test
+      DRIFTMAP_TEST_DATABASE_CONFIRMATION: I_VERIFIED_EMPTY_NON_PRODUCTION
+      AUTH_SECRET: ci_disposable_auth_secret_0123456789abcdef0123456789
+      AUTH_URL: http://localhost:8080
+      NEXTAUTH_URL: http://localhost:8080
+      AUTH_TRUST_HOST: "true"
+      DRIFTMAP_AI_ENABLED: "off"
+      DRIFTMAP_AI_LANDING: "off"
+      DRIFTMAP_QUOTAS: "observe"
+      DRIFTMAP_ADMIN_EMAILS: e2e_owner@example.test
+      E2E_OWNER_EMAIL: e2e_owner@example.test
+      E2E_BASE_URL: http://localhost:8080
+      E2E_SCREENSHOT_DIR: ./e2e-cloudrun-screenshots
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies for migration and E2E harness
+        working-directory: frontend
+        run: npm ci
+
+      - name: Apply all 12 migrations to disposable PostgreSQL 17
+        working-directory: frontend
+        run: node tests/integration/setup-db.mjs
+
+      - name: Build production Cloud Run container image
+        run: |
+          docker build \
+            --build-arg NEXT_PUBLIC_COMMIT_SHA="${{ github.sha }}" \
+            -t driftmap-cloudrun:ci \
+            ./frontend
+          docker image inspect driftmap-cloudrun:ci --format='Uncompressed image size (bytes): {{.Size}}'
+          docker save driftmap-cloudrun:ci | gzip -c | wc -c | awk '{printf "Compressed image size (MB): %.2f\n", $1/1048576}'
+
+      - name: Verify non-root user and zero secret leaks in image
+        run: |
+          UID_VAL=$(docker run --rm --entrypoint id driftmap-cloudrun:ci -u)
+          echo "Runtime UID: $UID_VAL"
+          test "$UID_VAL" = "1001"
+          ! docker run --rm --entrypoint sh driftmap-cloudrun:ci -c "find /app -maxdepth 3 -name '.env*' | grep -q ."
+          echo "Verified: non-root UID 1001 and zero .env files inside /app"
+
+      - name: Start container on host network and measure cold start & memory
+        run: |
+          START_MS=$(date +%s%3N)
+          docker run -d --name driftmap-app --network host \
+            -e DATABASE_URL="postgres://postgres:disposable_ci_password@127.0.0.1:5432/driftmap_test?schema=driftmap_test" \
+            -e AUTH_SECRET="$AUTH_SECRET" \
+            -e AUTH_URL="$AUTH_URL" \
+            -e NEXTAUTH_URL="$NEXTAUTH_URL" \
+            -e AUTH_TRUST_HOST="true" \
+            -e DRIFTMAP_AI_ENABLED="off" \
+            -e DRIFTMAP_AI_LANDING="off" \
+            -e DRIFTMAP_QUOTAS="observe" \
+            -e DRIFTMAP_ADMIN_EMAILS="$DRIFTMAP_ADMIN_EMAILS" \
+            -e DRIFTMAP_COMMIT_SHA="${{ github.sha }}" \
+            -e PORT=8080 \
+            driftmap-cloudrun:ci
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:8080/api/health >/tmp/health.json 2>/dev/null; then
+              READY_MS=$(date +%s%3N)
+              echo "Cold-start latency (ms): $((READY_MS - START_MS))"
+              cat /tmp/health.json; echo ""
+              break
+            fi
+            sleep 0.25
+          done
+          curl -fsS http://localhost:8080/api/health | grep -q '"db":"connected"'
+          docker stats --no-stream --format 'Memory usage: {{.MemUsage}} ({{.MemPerc}})' driftmap-app
+
+      - name: Run container smoke & security header checks
+        run: |
+          curl -fsSI http://localhost:8080/ | grep -iq "content-security-policy:"
+          curl -fsSI http://localhost:8080/ | grep -iq "x-content-type-options: nosniff"
+          curl -fsSI http://localhost:8080/ | grep -iq "x-frame-options: DENY"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/)" = "200"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/docs/ai)" = "200"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/workbench)" = "200"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/admin/ai)" = "404"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/api/v1/admin/ai)" = "404"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/api/v1/ai)" = "401"
+          curl -fsS http://localhost:8080/ | grep -vq "Listed on Sell Micro SaaS"
+          echo "All smoke & security header checks passed"
+
+      - name: Install ephemeral Playwright Chromium & run authenticated E2E against container
+        working-directory: frontend
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+          npx tsx tests/integration/ci-e2e-intelligence.mjs
+
+      - name: Record steady-state memory and verify graceful SIGTERM shutdown
+        run: |
+          docker stats --no-stream --format 'Post-E2E memory usage: {{.MemUsage}} ({{.MemPerc}})' driftmap-app
+          docker stop -t 10 driftmap-app
+          EXIT_CODE=$(docker inspect driftmap-app --format='{{.State.ExitCode}}')
+          echo "Container exit code on SIGTERM: $EXIT_CODE"
+          test "$EXIT_CODE" = "0" -o "$EXIT_CODE" = "143"
+          docker rm driftmap-app
+
+      - name: Upload container E2E screenshots
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cloudrun-container-screenshots
+          path: frontend/e2e-cloudrun-screenshots/*.png
+          retention-days: 7

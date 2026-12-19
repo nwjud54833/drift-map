@@ -42,7 +42,18 @@ export function requireSameOrigin(request: Request): NextResponse | null {
   const origin = request.headers.get("origin");
   if (origin) {
     try {
-      if (new URL(origin).origin !== new URL(request.url).origin) {
+      const originValue = new URL(origin).origin;
+      const allowedOrigins = new Set<string>([new URL(request.url).origin]);
+      for (const candidate of [process.env.AUTH_URL, process.env.NEXTAUTH_URL]) {
+        if (candidate?.trim()) {
+          try {
+            allowedOrigins.add(new URL(candidate.trim()).origin);
+          } catch {
+            /* ignore malformed env URL */
+          }
+        }
+      }
+      if (!allowedOrigins.has(originValue)) {
         return apiError("Cross-origin requests are not accepted.", 403);
       }
     } catch {
