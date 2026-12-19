@@ -369,27 +369,29 @@ export default function Dashboard() {
           <>
             <code>{selected}</code>
             <Table rows={data.history} />
-            <label>
-              <input
-                type="checkbox"
-                checked={override.disabled}
-                onChange={(e) => adjust({ ...override, disabled: e.target.checked })}
-              />{" "}
-              Disable external access
-            </label>
-            <Num
-              label="Additional monthly credits"
-              n={override.credits}
-              change={(credits) => adjust({ ...override, credits })}
-            />
-            <label>
-              <input
-                type="checkbox"
-                checked={!!Object.keys(override.limits).length}
-                onChange={(e) => adjust({ ...override, limits: e.target.checked ? p.plans[tier] : {} })}
-              />{" "}
-              Custom allowances (start from selected plan)
-            </label>
+            <div className="ai-check-stack">
+              <label>
+                <input
+                  type="checkbox"
+                  checked={override.disabled}
+                  onChange={(e) => adjust({ ...override, disabled: e.target.checked })}
+                />
+                <span>Disable external access</span>
+              </label>
+              <Num
+                label="Additional monthly credits"
+                n={override.credits}
+                change={(credits) => adjust({ ...override, credits })}
+              />
+              <label>
+                <input
+                  type="checkbox"
+                  checked={!!Object.keys(override.limits).length}
+                  onChange={(e) => adjust({ ...override, limits: e.target.checked ? p.plans[tier] : {} })}
+                />
+                <span>Custom allowances (start from selected plan)</span>
+              </label>
+            </div>
             {!!Object.keys(override.limits).length && (
               <Plan
                 models={p.models}

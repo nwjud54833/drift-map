@@ -253,3 +253,35 @@ jobs:
           name: intelligence-authenticated-screenshots
           path: frontend/e2e-ai-screenshots/*.png
           retention-days: 7
+
+  bundle-compare:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Build PR HEAD and record bundle sizes
+        working-directory: frontend
+        run: |
+          npm ci
+          npx prisma generate
+          npx next build 2>&1 | tee /tmp/head-build.txt
+      - name: Build base branch and record bundle sizes
+        run: |
+          git worktree add --detach /tmp/base-wt "origin/${{ github.base_ref }}"
+          cd /tmp/base-wt/frontend
+          npm ci
+          npx prisma generate
+          npx next build 2>&1 | tee /tmp/base-build.txt
+      - name: Compare key route JS sizes
+        run: |
+          echo "### Baseline (origin/${{ github.base_ref }})"
+          grep -E "(^┌|^├|^└|\+ First Load JS|Middleware)" /tmp/base-build.txt | grep -E "(/ | /workbench| /docs| /pricing| /monitors| /billing|First Load JS|Middleware)" || true
+          echo "### PR HEAD"
+          grep -E "(^┌|^├|^└|\+ First Load JS|Middleware)" /tmp/head-build.txt | grep -E "(/ | /workbench| /docs| /pricing| /monitors| /billing| /admin/ai|First Load JS|Middleware)" || true

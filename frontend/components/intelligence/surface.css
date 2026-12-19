@@ -88,8 +88,31 @@
 }
 .ai-ui p,
 .ai-ui label {
+  display: block;
   color: #d2d2d2;
-  margin: 6px 0;
+  margin: 8px 0;
+}
+.ai-ui label:has(> input[type="checkbox"]) {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.ai-ui .ai-check-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 12px 0;
+}
+.ai-ui .ai-check-stack > label {
+  margin: 0;
+  width: 100%;
+  max-width: 420px;
+}
+.ai-ui .ai-check-stack > label:has(> input[type="checkbox"]) {
+  width: auto;
+  max-width: 100%;
 }
 .ai-ui details {
   border-block-end: 1px solid #282828;
