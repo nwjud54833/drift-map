@@ -102,7 +102,7 @@ jobs:
       - name: Apply migrations as dm_app_owner
         run: node tests/integration/setup-db.mjs
       - name: Verify RLS & zero role grants on all 35 tables
-        run: npx vitest run tests/integration/database-security.test.ts
+        run: RUN_DB_TESTS=1 npx vitest run tests/integration/database-security.test.ts
       - name: Stop loopback PostgreSQL 17 container
         if: always()
         run: docker rm -f pg17-acl || true
@@ -127,7 +127,6 @@ jobs:
       run:
         working-directory: frontend
     env:
-      NODE_ENV: production
       TEST_DATABASE_URL: postgres://postgres:disposable_ci_password@127.0.0.1:5432/driftmap_test?schema=driftmap_test
       DRIFTMAP_TEST_DATABASE_CONFIRMATION: I_VERIFIED_EMPTY_NON_PRODUCTION
       AUTH_SECRET: ci_disposable_auth_secret_0123456789abcdef0123456789
@@ -158,6 +157,7 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Run authenticated /monitors and /admin/monitors E2E checks
         env:
+          NODE_ENV: production
           DATABASE_URL: postgres://postgres:disposable_ci_password@127.0.0.1:5432/driftmap_test?schema=driftmap_test
         run: |
           npx next start -H 127.0.0.1 -p 3000 > /tmp/next.log 2>&1 &

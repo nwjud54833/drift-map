@@ -5,7 +5,7 @@ import { OpenApiParseError, parseOpenApiText } from "@/lib/contract/openapi";
 import type { StoredContract } from "@/lib/contract/types";
 import { decryptSecret } from "@/lib/outbound/crypto";
 import { safeFetch, SafeFetchError } from "@/lib/outbound/safe-fetch";
-import type { Tx } from "@/lib/saas/ledger";
+import { lockCustomer, type Tx } from "@/lib/saas/ledger";
 import { quotaMode } from "@/lib/saas/rollout";
 import { recordMonitorUsage } from "./config";
 import { enqueueAlerts } from "./deliveries";
@@ -439,6 +439,9 @@ export async function commitMonitorResult(
   now = new Date(),
 ): Promise<{ fenced: boolean; queuedAlerts: number }> {
   const { monitor, leaseOwner, leaseVersion, slotAt, manual } = claimed;
+
+  // Consistent lock ordering: Subscription -> Monitor -> UsagePeriod/Counter -> Incident -> AlertDelivery.
+  await lockCustomer(tx, monitor.userId);
 
   // Exponential backoff on failures capped at the monitor's scheduled interval.
   const isFailure =
