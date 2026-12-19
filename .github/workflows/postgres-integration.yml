@@ -150,6 +150,8 @@ jobs:
       - name: Apply migrations to disposable PostgreSQL 17
         run: node tests/integration/setup-db.mjs
       - name: Build production app
+        env:
+          DATABASE_URL: postgres://postgres:disposable_ci_password@127.0.0.1:5432/driftmap_test?schema=driftmap_test
         run: npm run build
       - name: Install ephemeral Playwright Chromium
         run: |
