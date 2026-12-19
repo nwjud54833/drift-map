@@ -28,6 +28,7 @@ export interface WorkbenchToolbarProps {
   onSelectWorkspace: (id: string) => void;
   onOpenDrawer: () => void;
   onFormatJSON: () => void;
+  onAsk?:()=>void;
   onInferAndCompare: () => void;
   streaming: boolean;
   onToggleStreaming: () => void;
@@ -63,7 +64,7 @@ export function WorkbenchToolbar({
   onSelectWorkspace,
   onOpenDrawer,
   onFormatJSON,
-  onInferAndCompare,
+  onInferAndCompare, onAsk,
   streaming,
   onToggleStreaming,
   payloadBytes,
@@ -176,6 +177,7 @@ export function WorkbenchToolbar({
             </svg>
             <span>Infer &amp; Compare</span>
           </button>
+          {onAsk&&<button className="dm-ai-trigger" onClick={onAsk} title="DriftMap Intelligence · Alt+I">Ask AI</button>}
 
       </div>
       <div className="dm-tool-group dm-cloud-tools" role="group" aria-label="Storage and delivery">

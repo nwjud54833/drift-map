@@ -6,10 +6,10 @@ import { RULE_CATALOG, RULE_LABELS } from "@/lib/driftmap/rule-catalog";
 import integrations from "@/lib/developer/integrations.json";
 
 describe("developer documentation content", () => {
-  it("contains exactly 50 unique, non-empty articles with valid navigation links", () => {
-    expect(DOC_ARTICLES).toHaveLength(50);
+  it("contains exactly 59 unique, non-empty articles with valid navigation links", () => {
+    expect(DOC_ARTICLES).toHaveLength(59);
     const slugs = new Set(DOC_ARTICLES.map((article) => article.slug));
-    expect(slugs.size).toBe(50);
+    expect(slugs.size).toBe(59);
 
     for (const article of DOC_ARTICLES) {
       expect(article.title.trim().length).toBeGreaterThan(0);

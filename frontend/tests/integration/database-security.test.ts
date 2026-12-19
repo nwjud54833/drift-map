@@ -42,7 +42,7 @@ const tables = [
   "AlertChannel",
   "AlertDelivery",
   "MonitorOverride",
-  "MonitorSystemState",
+  "MonitorSystemState", "AiPolicy", "AiRequest", "AiCredential",
 ];
 
 describe.runIf(security)("private DriftMap schema", () => {
@@ -69,7 +69,7 @@ describe.runIf(security)("private DriftMap schema", () => {
     try { await fn(); } finally { await db.query("ROLLBACK"); }
   }
 
-  it("requires owner-only RLS and no residual ACLs on all 28 tables", async () => {
+  it("requires owner-only RLS and no residual ACLs on all private tables", async () => {
     const { rows } = await db.query(`
       SELECT c.relname, c.relrowsecurity, c.relowner=current_user::regrole AS owned,
         EXISTS (SELECT FROM aclexplode(c.relacl) a WHERE a.grantee=0) AS public_acl,

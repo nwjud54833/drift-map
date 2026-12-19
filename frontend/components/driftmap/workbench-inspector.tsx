@@ -18,7 +18,7 @@ import { stringFormatLabel } from "@/lib/contract/formats";
  * consumer-impact explanation.
  */
 export function WorkbenchInspector({
-  finding,
+  finding,onAsk,
   candidateVersion,
   index,
   total,
@@ -28,6 +28,7 @@ export function WorkbenchInspector({
   isPermalinkFocused = false,
   inspectorRef,
 }: {
+  onAsk?:(ask:string)=>void;
   finding: Finding | null;
   candidateVersion: string;
   index: number;
@@ -84,6 +85,8 @@ export function WorkbenchInspector({
       }`}
     >
       <div className="finding-details">
+        {onAsk&&<details className="dm-ai-options"><summary>Ask AI about this finding</summary>
+        {["Explain this change",...(finding.severity==="breaking"?["Why is this breaking?"]:[]),"Who could be affected?","Suggest a compatible fix","Generate migration steps","Generate regression tests","Explain in simple English"].map(q=><button key={q} onClick={()=>onAsk(q)}>{q}</button>)}</details>}
         <div className="pb-3 border-b border-white/[0.08]">
           <div className="flex items-center justify-between gap-2 mb-1">
             <div className="flex items-center gap-1.5 min-w-0">

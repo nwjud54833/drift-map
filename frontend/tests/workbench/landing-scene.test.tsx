@@ -32,11 +32,20 @@ describe("interactive landing comparison", () => {
     expect(() => compareExample(before, "{", direction)).toThrow();
   });
 
-  it("server-renders the Sell Micro SaaS listing link in the homepage footer", () => {
-    const html = renderToStaticMarkup(<LandingV4 />);
-    expect(html).toContain("Listed on Sell Micro SaaS");
-    expect(html).toContain('href="https://sellmicrosaas.com/listing/https-driftmap-in-saas/"');
-    expect(html).toContain('target="_blank"');
-    expect(html).toContain('rel="noopener noreferrer"');
+  it("gates the Sell Micro SaaS listing link behind NEXT_PUBLIC_SHOW_LISTING_LINK", () => {
+    const prev = process.env.NEXT_PUBLIC_SHOW_LISTING_LINK;
+    try {
+      delete process.env.NEXT_PUBLIC_SHOW_LISTING_LINK;
+      expect(renderToStaticMarkup(<LandingV4 />)).not.toContain("Listed on Sell Micro SaaS");
+      process.env.NEXT_PUBLIC_SHOW_LISTING_LINK = "on";
+      const html = renderToStaticMarkup(<LandingV4 />);
+      expect(html).toContain("Listed on Sell Micro SaaS");
+      expect(html).toContain('href="https://sellmicrosaas.com/listing/https-driftmap-in-saas/"');
+      expect(html).toContain('target="_blank"');
+      expect(html).toContain('rel="noopener noreferrer"');
+    } finally {
+      if (prev === undefined) delete process.env.NEXT_PUBLIC_SHOW_LISTING_LINK;
+      else process.env.NEXT_PUBLIC_SHOW_LISTING_LINK = prev;
+    }
   });
 });

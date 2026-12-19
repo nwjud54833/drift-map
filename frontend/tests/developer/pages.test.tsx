@@ -20,7 +20,7 @@ describe("developer docs pages SSR", () => {
       </DocsShell>,
     );
     expect(html).toContain("Introduction to DriftMap");
-    expect(html).toContain("Search 50 guides");
+    expect(html).toContain("Search 59 guides");
     expect(html).toContain("/docs/playground");
     expect(html).toContain("/docs/api-reference");
     expect(html).toContain("/docs/integrations");

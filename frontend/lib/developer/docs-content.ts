@@ -54,6 +54,7 @@ export const DOC_GROUPS = [
   "Security",
   "Troubleshooting",
   "Tools",
+  "Intelligence",
 ] as const;
 
 export function docHref(slug: string): string {
@@ -1043,6 +1044,200 @@ const ENRICHMENTS: Record<string, ArticleEnrichment> = {
       },
     ],
   },
+  ai: {
+    toolLink: { href: "/workbench", label: "Open Workbench" },
+    relatedSlugs: ["ai/getting-started", "ai/privacy", "ai/usage"],
+    sections: [
+      {
+        id: "capabilities",
+        heading: "Built-in analysis modes",
+        table: {
+          headers: ["Action", "Purpose", "Runs offline"],
+          rows: [
+            ["Explain", "Summarize what changed and why the engine flagged it.", "Yes"],
+            ["Analyze Impact", "Outline affected readers, writers, and downstream workflows.", "Yes"],
+            ["Suggest Fix", "Propose a backward-compatible transition strategy.", "Yes"],
+            ["Generate Migration", "Create unverified adapter templates in 6 languages.", "Yes"],
+            ["Generate Tests", "Create unverified regression templates for 6 targets.", "Yes"],
+            ["Release Report", "Draft stakeholder-specific summaries with MD/JSON/TXT/PDF export.", "Yes"],
+          ],
+        },
+      },
+      {
+        id: "boundaries",
+        heading: "Deterministic engine remains authoritative",
+        callout: {
+          tone: "info",
+          title: "Advisory output only",
+          body: "AI output cannot override compatibility severity, alter stored diffs, modify schemas, execute generated code, or approve a deployment.",
+        },
+      },
+    ],
+  },
+  "ai/getting-started": {
+    toolLink: { href: "/workbench", label: "Try in Workbench" },
+    relatedSlugs: ["ai", "ai/migration-assistant", "ai/test-generation"],
+    sections: [
+      {
+        id: "workflow",
+        heading: "Step-by-step workflow",
+        bullets: [
+          "Load or paste baseline and candidate payloads (or OpenAPI 3.0 specs) and select a finding row.",
+          "Click Ask AI in the toolbar or press Alt+I to open the Intelligence side panel.",
+          "Expand Evidence to verify each finding reference (F1–F12) and its aliased pointer.",
+          "Use Local Analysis immediately at zero cost, or review an approved external model if enabled.",
+          "Press Ctrl+Enter (Cmd+Enter on macOS) to run and Escape to close the panel.",
+        ],
+      },
+    ],
+  },
+  "ai/providers": {
+    relatedSlugs: ["ai/byok", "ai/privacy", "ai/usage"],
+    sections: [
+      {
+        id: "supported-protocols",
+        heading: "Supported provider adapters",
+        table: {
+          headers: ["Provider", "Endpoint type", "Customer BYOK"],
+          rows: [
+            ["OpenAI", "Chat Completions SSE", "Supported when approved"],
+            ["Google Gemini", "streamGenerateContent SSE (thinking tokens billed)", "Supported when approved"],
+            ["Anthropic", "Messages API SSE", "Supported when approved"],
+            ["OpenRouter", "Chat Completions SSE (fallbacks disabled)", "Supported when approved"],
+            ["Compatible", "Operator-pinned public HTTPS host with DNS pinning", "Platform key only"],
+            ["Local", "Server-side 127.0.0.1:11434", "Platform key only"],
+          ],
+        },
+      },
+      {
+        id: "fail-closed",
+        heading: "No silent fallbacks",
+        paragraphs: [
+          "If a provider fails or returns an interrupted stream, DriftMap never retries a generation or reroutes your prompt to another vendor automatically. Switch explicitly and approve a new preview first.",
+        ],
+      },
+    ],
+  },
+  "ai/byok": {
+    relatedSlugs: ["ai/providers", "ai/privacy", "ai/usage"],
+    sections: [
+      {
+        id: "lifecycle",
+        heading: "Key lifecycle and storage",
+        bullets: [
+          "Keys are encrypted at rest with versioned AES-256-GCM envelopes bound to your account and provider origin.",
+          "Saved secrets are never returned to the browser, logged, or exposed in administrator views.",
+          "Testing validates model listing access (and /key on OpenRouter) without generating text.",
+          "Disabling pauses future calls immediately; deleting removes the encrypted record.",
+        ],
+      },
+      {
+        id: "billing-distinction",
+        heading: "Platform limits still apply",
+        callout: {
+          tone: "warning",
+          title: "Not unlimited",
+          body: "BYOK shifts token billing to your own provider account, but DriftMap still enforces request counts, token caps, rate limits, and enabled capabilities.",
+        },
+      },
+    ],
+  },
+  "ai/privacy": {
+    relatedSlugs: ["ai/byok", "ai/usage", "ai/troubleshooting"],
+    sections: [
+      {
+        id: "sanitization",
+        heading: "Data minimization by default",
+        bullets: [
+          "Raw payload samples, secrets, authorization headers, and cookies are never included in prompts.",
+          "JSON pointers are aliased to /p1/p2 segments; up to 12 findings are summarized structurally.",
+          "Questions are screened for API key prefixes, emails, URLs, IP addresses, and secret-like tokens.",
+          "Every external call requires explicit preview review and consent before leaving the browser.",
+        ],
+      },
+      {
+        id: "retention",
+        heading: "Retention boundaries",
+        paragraphs: [
+          "Open-panel conversation history lives only in browser memory and clears whenever you switch findings, clear history, or close the panel. Server-side request metadata (counts, tokens, cost estimates, consent hash) is retained for accounting and owner audit compliance.",
+        ],
+      },
+    ],
+  },
+  "ai/usage": {
+    relatedSlugs: ["ai/providers", "ai/byok", "ai/troubleshooting"],
+    sections: [
+      {
+        id: "reservations",
+        heading: "How reservations protect budgets",
+        bullets: [
+          "Every external attempt atomically reserves one request credit and its maximum estimated microdollar cost.",
+          "Global daily/monthly, provider monthly, and customer monthly ceilings apply even when general quotas are in observe mode.",
+          "Missing or incomplete usage metadata holds the full reservation rather than treating unknown cost as zero.",
+          "Owner alerts fire at 50%, 80%, 90%, and 100% reservations; actual cost overruns auto-disable external processing.",
+        ],
+      },
+    ],
+  },
+  "ai/migration-assistant": {
+    relatedSlugs: ["ai/getting-started", "ai/test-generation", "ai/privacy"],
+    sections: [
+      {
+        id: "languages",
+        heading: "Generated adapter templates",
+        bullets: [
+          "TypeScript, JavaScript, and Python receive path-aware non-mutating adapter starters for JSON payload changes.",
+          "Java, Go, and C# provide typed conversion wrapper starters.",
+          "Inspect the side-by-side Before / after view, then copy or download the snippet for review in an isolated branch.",
+        ],
+      },
+      {
+        id: "safety-note",
+        heading: "Human review required",
+        paragraphs: [
+          "Always confirm rename candidates, unit conversions, and missing-value defaults with the owning service team before deploying.",
+        ],
+      },
+    ],
+  },
+  "ai/test-generation": {
+    relatedSlugs: ["ai/migration-assistant", "ai/getting-started", "ai/troubleshooting"],
+    sections: [
+      {
+        id: "targets",
+        heading: "Supported test targets",
+        table: {
+          headers: ["Target", "Output format", "Validation status"],
+          rows: [
+            ["Vitest / Jest", "Type, boundary, null, and omission assertions (or SDK OpenAPI checks)", "Unverified"],
+            ["Pytest", "Parametrized legacy type checks and missing-field tests", "Unverified"],
+            ["HTTP", "Raw HTTP/1.1 example requests", "Unverified"],
+            ["JSON", "Structural JSON Schema validation stub", "Unverified"],
+            ["Compatibility", "Assertion wrapper using private local SDK", "Unverified"],
+          ],
+        },
+      },
+    ],
+  },
+  "ai/troubleshooting": {
+    relatedSlugs: ["ai/providers", "ai/usage", "ai/privacy"],
+    sections: [
+      {
+        id: "common-causes",
+        heading: "Quick diagnostics",
+        table: {
+          headers: ["Symptom", "Likely cause", "Resolution"],
+          rows: [
+            ["External AI is disabled", "Server gate off, policy disabled, or account restriction.", "Use Local Analysis or ask an owner to verify /admin/ai."],
+            ["Duplicate request (409)", "Same request ID submitted concurrently.", "Refresh remaining credits before regenerating."],
+            ["Model terms changed (409)", "Pricing or output cap updated after preview opened.", "Re-open Review request to accept refreshed terms."],
+            ["Unverifiable response", "Stream cited an unknown F#/p# or disallowed claim/URL.", "Check usage history before retrying or switch to Local Analysis."],
+            ["Budget unavailable (429)", "Global, provider, or customer cap reached.", "Wait for UTC reset or ask an owner to adjust limits."],
+          ],
+        },
+      },
+    ],
+  },
 };
 
 export const DOC_ARTICLES: readonly DocArticle[] = (articlesData as DocArticleMeta[]).map((meta) => {
@@ -1057,7 +1252,7 @@ export const DOC_ARTICLES: readonly DocArticle[] = (articlesData as DocArticleMe
         paragraphs: [meta.lead, meta.detail],
       },
     ],
-    relatedSlugs: enrichment?.relatedSlugs ?? [""],
+    relatedSlugs: enrichment?.relatedSlugs ?? (meta.group==="Intelligence"?["ai/getting-started","ai/privacy","ai/usage"].filter(s=>s!==meta.slug):[""]),
     ...(enrichment?.toolLink ? { toolLink: enrichment.toolLink } : {}),
   };
 });
