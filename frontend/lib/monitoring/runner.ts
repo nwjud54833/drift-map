@@ -560,9 +560,13 @@ export async function canRunMonthlyCheck(tx: Tx, userId: string, now = new Date(
   const { limits, suspended } = await effectiveMonitorLimits(tx, userId, now);
   if (suspended) return false;
   if (quotaMode() === "off") return true;
-  const { periodFor, entitlement } = await import("@/lib/saas/ledger");
-  const access = await entitlement(tx, userId, now);
-  const period = await periodFor(tx, access);
+  // Read-only lookup avoids creating UsagePeriod rows concurrently without holding lockCustomer.
+  const period = await tx.usagePeriod.findFirst({
+    where: { userId, end: { gt: now } },
+    orderBy: { start: "desc" },
+    select: { id: true },
+  });
+  if (!period) return limits.monthlyChecks > 0;
   const counter = await tx.usageCounter.findUnique({
     where: { periodId_resource: { periodId: period.id, resource: "monitorChecks" } },
   });
