@@ -348,5 +348,68 @@
     "group": "Tools",
     "lead": "Connect DriftMap to GitHub Actions (pinned by verified commit SHA), GitLab CI, Bitbucket Pipelines, Jenkins, Azure Pipelines, CircleCI, Slack, Discord, HTTPS webhooks, and Postman.",
     "detail": "Keep promotion credentials in protected branch environments and route best-effort notifications only to public HTTPS endpoints on port 443."
+  },
+  {
+    "slug": "ai",
+    "title": "DriftMap Intelligence",
+    "lead": "Inspect a selected finding without leaving the Workbench. Local Analysis uses contract rules. It does not call a model.",
+    "detail": "The engine owns the classification. Advice cannot change a comparison or approve a release. External processing requires sign-in, an approved model, funding and review.",
+    "group": "Intelligence"
+  },
+  {
+    "slug": "ai/getting-started",
+    "title": "Review your first finding",
+    "lead": "Compare two documents in the Workbench, select a row and choose Ask AI or press Alt+I.",
+    "detail": "Start with Explain, then Analyze Impact. Expand Evidence to see which reference belongs to each finding. Choose Release Report for an audience-specific draft. Print to save a PDF in your browser.",
+    "group": "Intelligence"
+  },
+  {
+    "slug": "ai/providers",
+    "title": "Provider access",
+    "lead": "Only enabled models approved for your account appear. The platform starts with external requests disabled.",
+    "detail": "OpenAI, Gemini, Anthropic, OpenRouter and operator-configured compatible endpoints use different streaming protocols. Local model hosting runs on the application server, not your device. A model listing is not proof of generation support. If your administrator configures a fallback, switch explicitly and review a new request. DriftMap never retries generation on another provider automatically.",
+    "group": "Intelligence"
+  },
+  {
+    "slug": "ai/byok",
+    "title": "Bring your own key",
+    "lead": "Open Providers & privacy and test an approved provider. Saving replaces its encrypted credential. Disable stops future use. Delete removes the active record.",
+    "detail": "Choose My key before reviewing a request. Your provider bills that account and DriftMap still applies request limits. Testing checks model availability and, on OpenRouter, key validity. It does not generate an answer. Never paste credentials into a question.",
+    "group": "Intelligence"
+  },
+  {
+    "slug": "ai/privacy",
+    "title": "What leaves the browser",
+    "lead": "Local Analysis runs in your tab. The signed-in panel loads account settings from DriftMap. No model receives information until you review and agree to send.",
+    "detail": "External prompts contain up to twelve aliased findings, counts, types, rule IDs, your question and any opted-in questions. Inspect the preview. Do not share secrets or personal information. Providers may retain requests. Panel history is memory-only. Closing it drops history. Request metadata, usage and audit records remain for accounting.",
+    "group": "Intelligence"
+  },
+  {
+    "slug": "ai/usage",
+    "title": "Credits and reservations",
+    "lead": "A new external attempt reserves one request credit and, for platform funding, an estimated upper cost. Regeneration is a new attempt. Local Analysis is free.",
+    "detail": "UTC day and month boundaries apply. Unreported usage retains the full reservation, even on interruption. Credits do not imply a dollar value. The owner sets model prices and financial limits independently from ordinary quotas.",
+    "group": "Intelligence"
+  },
+  {
+    "slug": "ai/migration-assistant",
+    "title": "Plan a compatible migration",
+    "lead": "Choose Generate Migration and select the target language. Review the old and new types side by side.",
+    "detail": "Local templates are starting points. Confirm proposed renames and conversions with the API owner. Copy or download code for review in a sandbox. DriftMap never runs it or edits your schema.",
+    "group": "Intelligence"
+  },
+  {
+    "slug": "ai/test-generation",
+    "title": "Prepare regression tests",
+    "lead": "Choose Generate Tests and pick a framework. Use the original contract to define expected behavior and replace template validators with your actual decoder.",
+    "detail": "Review missing and null values separately. Exercise arrays, enum fallbacks and bounds using synthetic data. OpenAPI declarations can require additional assertions. All generated code is unverified.",
+    "group": "Intelligence"
+  },
+  {
+    "slug": "ai/troubleshooting",
+    "title": "Troubleshoot Intelligence",
+    "lead": "If external AI is disabled, use Local Analysis. Check eligibility, credential status, budget, request size and the server gate with your administrator.",
+    "detail": "Unrecognized evidence or partial output can stop a response. Check usage before retrying. Selecting another model requires a new review. Closing the panel stops the browser request but does not guarantee a provider refund.",
+    "group": "Intelligence"
   }
 ]

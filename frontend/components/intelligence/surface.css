@@ -1,0 +1,327 @@
+.ai-ui,
+.ai-reopen {
+  color-scheme: dark;
+  background: #090909;
+  color: #f7f7f7;
+  font: 14px/1.55 var(--font-ui);
+  overflow-wrap: anywhere;
+  accent-color: #fff;
+}
+.ai-panel {
+  position: fixed;
+  inset: 0 0 0 auto;
+  height: 100dvh;
+  max-height: none;
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-left: 1px solid #424242;
+  box-shadow: -12px 0 50px #0009;
+}
+.ai-panel[open] {
+  display: flex;
+  flex-direction: column;
+}
+.ai-panel::backdrop {
+  background: #0004;
+}
+.ai-panel header,
+.ai-panel footer {
+  padding: 12px 20px;
+  border-bottom: 1px solid #323232;
+  background: #101010;
+}
+.ai-panel footer {
+  border-top: 1px solid #333;
+  border-bottom: none;
+  padding-bottom: max(12px, env(safe-area-inset-bottom));
+}
+.ai-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  margin: 10px 0;
+}
+.ai-panel header.ai-row {
+  margin: 0;
+  flex-wrap: nowrap;
+}
+.ai-row h2,
+.ai-row small,
+.ai-row strong {
+  flex: 1;
+}
+.ai-ui h2,
+.ai-ui h3,
+.ai-admin h1 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+.ai-ui h2 {
+  font-size: 19px;
+}
+.ai-ui h3 {
+  font-size: 16px;
+  margin: 16px 0 5px;
+}
+.ai-ui .ai-pointer {
+  font: 500 15px/1.6 var(--font-code, monospace);
+  margin: 4px 0;
+}
+.ai-pointer span {
+  text-transform: uppercase;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+}
+.ai-pointer [data-level="breaking"],
+.ai-ui [role="alert"] {
+  color: #ff8189;
+}
+.ai-pointer [data-level="warning"] {
+  color: #ffbd56;
+}
+.ai-pointer [data-level="safe"] {
+  color: #46dfa4;
+}
+.ai-ui p,
+.ai-ui label {
+  color: #d2d2d2;
+  margin: 6px 0;
+}
+.ai-ui details {
+  border-block-end: 1px solid #282828;
+  padding: 10px 0;
+}
+.ai-ui summary {
+  cursor: pointer;
+  font-weight: 500;
+}
+.ai-ui :is(button, input:not([type="checkbox"]), select, textarea),
+.ai-reopen {
+  border: 1px solid #393939;
+  background: #121212;
+  color: #eee;
+  border-radius: 6px;
+  font: 500 13px/1.4 var(--font-ui);
+  min-height: 34px;
+  max-width: 100%;
+  padding: 6px 10px;
+}
+.ai-ui :is(input:not([type="checkbox"]), textarea) {
+  width: 100%;
+  background: black;
+}
+.ai-ui textarea {
+  resize: vertical;
+  max-height: 21vh;
+}
+.ai-ui button,
+.ai-reopen {
+  cursor: pointer;
+  transition: border-color 0.12s;
+}
+.ai-ui button:hover,
+.ai-ui button[aria-pressed="true"] {
+  background: #252525;
+  border-color: #a6a6a6;
+  color: white;
+}
+.ai-ui button:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+.ai-ui button svg {
+  height: 16px;
+  width: 16px;
+}
+.ai-ui :focus-visible {
+  outline: 2px solid #eee;
+  outline-offset: 2px;
+}
+.ai-ui .ai-primary,
+.ai-ui .ai-primary:hover {
+  background: linear-gradient(#fff, #c3c3c3 70%, #eee);
+  border-color: white;
+  color: #050505;
+  font-weight: 600;
+}
+.ai-scroll {
+  padding: 20px;
+  overflow: auto;
+  flex: 1;
+  overscroll-behavior: contain;
+  scrollbar-color: #555 #090909;
+}
+.ai-wide :is(.ai-scroll, footer) {
+  width: min(100%, 960px);
+  margin-inline: auto;
+}
+.ai-resize {
+  position: absolute;
+  inset: 0 auto 0 -1px;
+  width: 7px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.ai-resize:hover {
+  background: #ddd5;
+}
+.ai-reopen {
+  position: fixed;
+  bottom: 18px;
+  right: 18px;
+  z-index: 999;
+}
+.ai-ui pre,
+.ai-ui code,
+.ai-meta,
+.ai-admin textarea {
+  font: 12px/1.65 var(--font-geist-mono, monospace);
+}
+.ai-ui pre {
+  padding: 12px;
+  background: #030303;
+  overflow: auto;
+  border: 1px solid #242424;
+  border-radius: 6px;
+  max-height: 320px;
+  white-space: pre-wrap;
+}
+.ai-meta,
+.ai-ui small,
+.ai-ui blockquote {
+  color: #bcbcbc;
+}
+.ai-ui .ai-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 14px 0;
+}
+.ai-ui article {
+  margin-top: 18px;
+  padding-block: 15px;
+  border-top: 1px solid #303030;
+}
+.ai-ui .ai-answer p {
+  white-space: pre-wrap;
+}
+.ai-code b {
+  color: #f0c897;
+  font-weight: 500;
+}
+.ai-code b.str {
+  color: #90dfc1;
+}
+.ai-review {
+  max-height: 45dvh;
+  overflow: auto;
+}
+.ai-ui .ai-compare,
+.ai-admin .ai-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(175px, 100%), 1fr));
+  gap: 12px;
+}
+.ai-admin {
+  max-width: 1160px;
+  padding: 24px 0;
+  margin: auto;
+  min-width: 0;
+}
+.ai-admin h1 {
+  font-size: 32px;
+}
+.ai-admin section {
+  padding: 22px 0;
+  border-top: 1px solid #323232;
+  margin-top: 16px;
+}
+.ai-admin .ai-stat {
+  border-left: 1px solid #444;
+  padding: 0 12px;
+  color: #aaa;
+}
+.ai-admin .ai-stat b {
+  display: block;
+  font-size: 20px;
+  font-weight: 500;
+  color: white;
+}
+.ai-admin .ai-table {
+  overflow: auto;
+}
+.ai-admin td,
+.ai-admin th {
+  text-align: left;
+  padding: 7px 12px;
+  border-bottom: 1px solid #262626;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.ai-admin .ai-save {
+  position: sticky;
+  bottom: 0;
+  background: #101010;
+  padding: 14px;
+  z-index: 1;
+}
+@media (max-width: 680px) {
+  .ai-panel {
+    width: 100% !important;
+  }
+  .ai-ui .ai-resize {
+    display: none;
+  }
+  .ai-panel header,
+  .ai-scroll,
+  .ai-panel footer {
+    padding: 12px;
+  }
+  .ai-ui h2 {
+    font-size: 16px;
+  }
+  .ai-ui button {
+    min-height: 38px;
+  }
+  .ai-ui .ai-row button {
+    padding-inline: 7px;
+  }
+  .ai-ui footer .ai-row {
+    margin-bottom: 0;
+  }
+  .ai-ui select {
+    max-width: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ai-ui button {
+    transition: none;
+  }
+}
+@media print {
+  body:has(.ai-panel) > :not(.ai-panel),
+  .ai-panel :is(header, footer, fieldset, button, details, .ai-row) {
+    display: none !important;
+  }
+  .ai-panel[open],
+  .ai-panel .ai-scroll,
+  .ai-panel article,
+  .ai-panel pre {
+    display: block !important;
+    position: static !important;
+    overflow: visible !important;
+    height: auto !important;
+    width: 100% !important;
+    max-height: none !important;
+  }
+  .ai-panel *,
+  .ai-panel {
+    background: white !important;
+    color: black !important;
+    box-shadow: none !important;
+  }
+}

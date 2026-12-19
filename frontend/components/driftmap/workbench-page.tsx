@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
+import "../intelligence/trigger.css"
 import { useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { Images } from "lucide-react";
@@ -476,6 +478,14 @@ export function WorkbenchPage({ billing = true }: { billing?: boolean } = {}) {
     return () => window.cancelAnimationFrame(frame);
   }, [comparisonReady, findings, visibleFindings, severity, query]);
 
+  const [ask,setAsk]=useState<string|null>(null);
+  useEffect(()=>{
+   function shortcut(e:KeyboardEvent){
+   if(e.altKey&&e.key.toLowerCase()==="i"&&!isReadOnlyReview){e.preventDefault();setAsk("")}
+   }
+   window.addEventListener("keydown",shortcut)
+   return ()=>window.removeEventListener("keydown",shortcut)
+  },[isReadOnlyReview])
   const selected = visibleFindings[selectedIndex] ?? visibleFindings[0] ?? null;
 
   const counts = useMemo(() => {
@@ -1004,7 +1014,9 @@ export function WorkbenchPage({ billing = true }: { billing?: boolean } = {}) {
   return (
     <main id="view-workbench" className="relative flex-1 flex flex-col min-w-0">
       <h1 className="sr-only">API contract workbench</h1>
+      {ask!==null&&!isReadOnlyReview&&<Intelligence key={JSON.stringify([session?.user?.id,active?.id,baseline?.id,candidate?.id,candidateVersion,direction,selected?.id,comparisonReady])} finding={comparisonReady?selected:null} findings={comparisonReady?findings:[]} direction={direction} label={(baseline?.versionLabel??"Baseline")+" → "+candidateVersion} signedIn={!!session?.user?.id} initial={ask} close={()=>setAsk(null)}/>}
       {!isReadOnlyReview && <WorkbenchToolbar
+        onAsk={()=>setAsk("")}
         workspaces={workspaces}
         active={active}
         mode={mode}
@@ -1142,6 +1154,7 @@ export function WorkbenchPage({ billing = true }: { billing?: boolean } = {}) {
 
         <PaneDivider side="inspector" />
         <WorkbenchInspector
+          onAsk={isReadOnlyReview?undefined:setAsk}
           finding={selected}
           candidateVersion={candidateVersion}
           index={selectedIndex}
@@ -1235,3 +1248,5 @@ function snapshotRevisionStops(snapshots: readonly ContractSnapshot[]): import("
     candidateContract: snapshot.contract as never,
   }));
 }
+
+const Intelligence=dynamic(()=>import("../intelligence/panel"),{ssr:false});

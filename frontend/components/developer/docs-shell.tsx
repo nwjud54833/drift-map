@@ -20,6 +20,7 @@ export function DocsShell({ children }: { children: ReactNode }) {
   const [query, setQuery] = useState("");
   const [drawerOpen, setDrawerOpen] = useState(false);
   const groups = useMemo(() => getDocsByGroup(), []);
+  const totalGuides = useMemo(() => groups.reduce((sum, g) => sum + g.articles.length, 0), [groups]);
 
   const filteredGroups = useMemo(() => {
     const normalized = query.trim().toLowerCase();
@@ -59,7 +60,7 @@ export function DocsShell({ children }: { children: ReactNode }) {
           type="search"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search 50 guides…"
+          placeholder={`Search ${totalGuides} guides…`}
           aria-label="Search documentation"
           className="dm-docs-search"
         />

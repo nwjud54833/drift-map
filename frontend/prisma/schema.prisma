@@ -54,6 +54,8 @@ enum ChangeSeverity {
 }
 
 model User {
+  aiRequests AiRequest[]
+  aiCredentials AiCredential[]
   id              String                @id @default(cuid())
   registeredAt    DateTime?             @default(now()) @db.Timestamptz(3)
   notifications   Notification[]
@@ -672,4 +674,47 @@ model MonitorSystemState {
   lastDueCount       Int       @default(0)
   lastOldestDueSec   Int       @default(0)
   updatedAt          DateTime  @default(now()) @updatedAt @db.Timestamptz(3)
+}
+
+model AiPolicy {
+  id String @id
+  settings Json @default("{}")
+  updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+}
+
+model AiCredential {
+  id String @id
+  userId String?
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider String
+  envelope String
+  enabled Boolean @default(true)
+  testedAt DateTime @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+  @@index([userId])
+}
+
+model AiRequest {
+  id String @id
+  userId String?
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  finishedAt DateTime? @db.Timestamptz(6)
+  provider String
+  model String
+  tier String
+  capability String
+  byok Boolean
+  state String @default("reserved")
+  reservedMicros BigInt?
+  costMicros BigInt?
+  inputTokens Int?
+  outputTokens Int?
+  cachedTokens Int?
+  durationMs Int?
+  firstMs Int?
+  consentHash String
+  @@index([createdAt])
+  @@index([userId,createdAt])
+  @@index([state,createdAt])
 }
