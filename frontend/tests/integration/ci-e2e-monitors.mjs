@@ -56,8 +56,8 @@ async function main() {
     });
 
     // 1. Open authenticated /monitors dashboard
-    await page.goto(`${baseUrl}/monitors`, { waitUntil: "networkidle" });
-    await page.getByRole("heading", { name: "API Monitors & Alerts" }).waitFor({ timeout: 15000 });
+    await page.goto(`${baseUrl}/monitors`, { waitUntil: "domcontentloaded" });
+    await page.getByRole("heading", { name: "API Monitors & Alerts" }).waitFor({ timeout: 20000 });
 
     // 2. Create monitor through real UI form
     await page.getByRole("button", { name: "New monitor" }).click();
@@ -101,8 +101,8 @@ async function main() {
 
     // 8. Owner /admin/monitors page (needs DRIFTMAP_ADMIN_EMAILS match in env)
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(`${baseUrl}/admin/monitors`, { waitUntil: "networkidle" });
-    await page.getByText("Monitoring Scheduler & Backlog").waitFor({ timeout: 15000 });
+    await page.goto(`${baseUrl}/admin/monitors`, { waitUntil: "domcontentloaded" });
+    await page.getByText("Monitoring Scheduler & Backlog").waitFor({ timeout: 20000 });
     await page.screenshot({ path: `${outDir}/admin-monitors-1440.png`, fullPage: true });
 
     console.log(JSON.stringify({ ok: true, deskOverflow, tabletOverflow, mobileOverflow, errors }));

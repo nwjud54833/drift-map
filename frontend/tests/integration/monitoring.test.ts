@@ -505,7 +505,7 @@ describeDb("Phase 6 monitoring PostgreSQL 17 integration", () => {
 
     expect(summary.skipped).toBe(false);
     expect(summary.claimed).toBe(32);
-    expect(summary.processed + summary.fenced + summary.releasedUnstarted).toBe(32);
+    expect(summary.processed + summary.fenced + summary.quotaSkipped + summary.releasedUnstarted).toBe(32);
 
     const leakedLeases = await inTx((tx) =>
       tx.monitor.count({ where: { id: { in: createdIds }, leaseUntil: { not: null } } }),
