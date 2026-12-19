@@ -251,12 +251,17 @@ export async function generate(
         });
   if (!response.ok || !response.body) throw Error("Provider unavailable");
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  const onAbort = () => {
+    void reader.cancel().catch(() => {});
+  };
+  signal.addEventListener("abort", onAbort, { once: true });
   const usage: Usage = {};
   let buffer = "",
     size = 0,
     finished = false,
     hasText = false;
   try {
+    if (signal.aborted) throw Error("stopped");
     while (!finished) {
       const chunk = await reader.read();
       buffer += chunk.value ?? "";
@@ -318,6 +323,7 @@ export async function generate(
     if (!finished || !hasText) throw Error("Interrupted stream");
     return usage;
   } finally {
+    signal.removeEventListener("abort", onAbort);
     await reader.cancel().catch(() => {});
   }
 }

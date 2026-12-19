@@ -19,8 +19,10 @@ export async function POST(req: Request) {
     const stop = new AbortController();
     const signal = AbortSignal.any([stop.signal, req.signal, AbortSignal.timeout(35000)]);
     const encoder = new TextEncoder();
+    let clientCancelled = false;
     const stream = new ReadableStream({
       cancel() {
+        clientCancelled = true;
         stop.abort();
       },
       async start(controller) {
@@ -51,7 +53,13 @@ export async function POST(req: Request) {
           }
         };
         const send = (obj: unknown) => {
-          if (!stop.signal.aborted) controller.enqueue(encoder.encode(JSON.stringify(obj) + "\n"));
+          if (!clientCancelled) {
+            try {
+              controller.enqueue(encoder.encode(JSON.stringify(obj) + "\n"));
+            } catch {
+              /* stream already closed */
+            }
+          }
         };
         const flush = async (part: string) => {
           await ensureActive();
@@ -94,7 +102,13 @@ export async function POST(req: Request) {
         } catch {
           send({ error: "Usage reconciliation pending. Do not resubmit automatically." });
         } finally {
-          if (!stop.signal.aborted) controller.close();
+          if (!clientCancelled) {
+            try {
+              controller.close();
+            } catch {
+              /* stream already closed */
+            }
+          }
         }
       },
     });
