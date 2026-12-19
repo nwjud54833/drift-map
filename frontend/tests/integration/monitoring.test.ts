@@ -1,6 +1,13 @@
 import { PrismaPg } from "@prisma/adapter-pg";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PrismaClient } from "@/generated/prisma/client";
+
+vi.hoisted(() => {
+  if (process.env.TEST_DATABASE_URL && !process.env.DATABASE_URL) {
+    process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
+  }
+});
+
 import { createMonitor } from "@/lib/monitoring/config";
 import { enqueueAlerts } from "@/lib/monitoring/deliveries";
 import { processIncidentTransition } from "@/lib/monitoring/incidents";
