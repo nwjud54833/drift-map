@@ -28,6 +28,7 @@ export interface WorkbenchToolbarProps {
   onSelectWorkspace: (id: string) => void;
   onOpenDrawer: () => void;
   onFormatJSON: () => void;
+  onAnalyze?:()=>void;
   onAsk?:()=>void;
   onInferAndCompare: () => void;
   streaming: boolean;
@@ -64,7 +65,7 @@ export function WorkbenchToolbar({
   onSelectWorkspace,
   onOpenDrawer,
   onFormatJSON,
-  onInferAndCompare, onAsk,
+  onInferAndCompare, onAsk, onAnalyze,
   streaming,
   onToggleStreaming,
   payloadBytes,
@@ -131,6 +132,7 @@ export function WorkbenchToolbar({
       </div>
       <div className="dm-tool-group dm-compare-tools" role="group" aria-label="Compare documents">
         <ControlDisclosure label="Inputs">
+          {onAnalyze && <button className="btn-geist-secondary" onClick={onAnalyze}>Contract studio</button>}
           <select
             id="preset-loader"
             value=""

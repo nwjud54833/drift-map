@@ -58,11 +58,11 @@ program.emit(undefined, (name, data) => {
 
 const sanitize = (source, key) =>
   source
-    .replace(/^import .*|^export \* from .*/gm, "")
+    .replace(/^import .*|^export (?:\*|\{.*\}) from .*/gm, "")
     .replaceAll('import("@/lib/contract/types").', "")
     .replace(/\bWorkspace\b/g, key === "types" ? "StoredWorkspace" : "Workspace");
 
-const output = ["types", "engine", "sdk"]
+const output = ["types", "insights", "engine", "sdk"]
   .map((key) => {
     const content = files[`${key}.d.ts`];
     if (!content) throw new Error(`Expected emitted declaration for ${key}.d.ts`);

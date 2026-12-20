@@ -18,6 +18,10 @@ inputs:
   github-token:
     description: "Token with pull-requests: write permission to create/update the report comment."
     required: true
+  insights:
+    description: Include advisory compatibility and possible field moves in the PR summary.
+    required: false
+    default: "false"
   config-path:
     description: Optional path to a DriftMap JSON rule override file.
     required: false
@@ -49,6 +53,7 @@ runs:
         DRIFTMAP_BASELINE_PATH: ${{ inputs.baseline-path }}
         DRIFTMAP_CANDIDATE_PATH: ${{ inputs.candidate-path }}
         DRIFTMAP_FAIL_ON: ${{ inputs.fail-on }}
+        DRIFTMAP_INSIGHTS: ${{ inputs.insights }}
         DRIFTMAP_CONFIG_PATH: ${{ inputs.config-path }}
         DRIFTMAP_GITHUB_TOKEN: ${{ inputs.github-token }}
         DRIFTMAP_BASELINE_TOKEN: ${{ inputs.baseline-token }}
