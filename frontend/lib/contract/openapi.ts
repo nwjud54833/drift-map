@@ -1,3 +1,4 @@
+import {convertImport,securityRequirements,schema31} from "./imports";
 import { load as loadYaml } from "js-yaml";
 import { z } from "zod";
 import type { ChangeKind, ChangeSeverity, ContractNode, JsonKind, JsonValue, OpenApiContract, OpenApiOperation } from "./types";
@@ -48,12 +49,15 @@ function decodePointerPart(part: string): string {
 }
 
 function resolveReferences(root: unknown): unknown {
-  let expansions = 0;
+  let expansions = 0, visits = 0;
   const visit = (value: unknown, stack: Set<string>): unknown => {
+    if (++visits > 150000 || stack.size>80) throw new OpenApiParseError("The specification is too complex to expand safely.");
     if (Array.isArray(value)) return value.map((item) => visit(item, stack));
     if (!isRecord(value)) return value;
 
+    if ("$ref" in value && typeof value.$ref!=="string") throw new OpenApiParseError("Expected a local reference string.");
     if (typeof value.$ref === "string") {
+      if(isRecord(root)&&String(root.openapi).startsWith("3.1.")&&Object.keys(value).some(k=>!["$ref","description","summary"].includes(k)))throw new OpenApiParseError("Inline OpenAPI 3.1 schema references with sibling constraints.");
       const ref = value.$ref;
       if (!ref.startsWith("#/")) throw new OpenApiParseError("Remote or external $ref values are not supported. Inline the referenced definition in the document.");
       if (stack.has(ref)) return { $ref: ref, circular: true };
@@ -83,10 +87,10 @@ function resolveReferences(root: unknown): unknown {
 }
 
 const openApiSchemaTypes = new Set(["string", "number", "integer", "boolean", "object", "array"]);
-function validateSchema(value: unknown, label: string): asserts value is Record<string, unknown> {
+function validateSchema(value: unknown, label: string, modern=false): asserts value is Record<string, unknown> {
   if (!isRecord(value)) throw new OpenApiParseError(`${label} must be a Schema Object.`);
   if (value.circular === true && typeof value.$ref === "string") return;
-  if (value.type !== undefined && !(typeof value.type === "string" && openApiSchemaTypes.has(value.type))) {
+  if (value.type !== undefined && !(modern&&(value.type==="null"||Array.isArray(value.type))) && !(typeof value.type === "string" && openApiSchemaTypes.has(value.type))) {
     throw new OpenApiParseError(`${label} has an invalid OpenAPI 3.0 schema type.`);
   }
   for (const key of ["nullable", "readOnly", "writeOnly", "deprecated", "uniqueItems", "additionalProperties"]) {
@@ -95,21 +99,21 @@ function validateSchema(value: unknown, label: string): asserts value is Record<
   if (value.required !== undefined && (!Array.isArray(value.required) || !value.required.every((item) => typeof item === "string"))) throw new OpenApiParseError(`${label}.required must be an array of property names.`);
   if (value.properties !== undefined && !isRecord(value.properties)) throw new OpenApiParseError(`${label}.properties must be an object.`);
   if (Array.isArray(value.properties)) throw new OpenApiParseError(`${label}.properties must be an object.`);
-  for (const [name, child] of Object.entries(isRecord(value.properties) ? value.properties : {})) validateSchema(child, `${label}.properties.${name}`);
-  if (value.items !== undefined) validateSchema(value.items, `${label}.items`);
-  if (isRecord(value.additionalProperties)) validateSchema(value.additionalProperties, `${label}.additionalProperties`);
+  for (const [name, child] of Object.entries(isRecord(value.properties) ? value.properties : {})) validateSchema(child, `${label}.properties.${name}`,modern);
+  if (value.items !== undefined) validateSchema(value.items, `${label}.items`,modern);
+  if (isRecord(value.additionalProperties)) validateSchema(value.additionalProperties, `${label}.additionalProperties`,modern);
   for (const key of ["allOf", "oneOf", "anyOf"]) {
     if (value[key] !== undefined && (!Array.isArray(value[key]) || (value[key] as unknown[]).length === 0)) throw new OpenApiParseError(`${label}.${key} must be a non-empty array of schemas.`);
-    if (Array.isArray(value[key])) (value[key] as unknown[]).forEach((child, index) => validateSchema(child, `${label}.${key}[${index}]`));
+    if (Array.isArray(value[key])) (value[key] as unknown[]).forEach((child, index) => validateSchema(child, `${label}.${key}[${index}]`,modern));
   }
-  if (value.not !== undefined) validateSchema(value.not, `${label}.not`);
+  if (value.not !== undefined) validateSchema(value.not, `${label}.not`,modern);
 }
 
-function validateMediaContent(value: unknown, label: string): void {
+function validateMediaContent(value: unknown, label: string,modern=false): void {
   if (!isRecord(value) || Object.keys(value).length === 0) throw new OpenApiParseError(`${label}.content must be a non-empty media-type object.`);
   for (const [media, item] of Object.entries(value)) {
     if (!isRecord(item)) throw new OpenApiParseError(`${label}.content.${media} must be a Media Type Object.`);
-    if (item.schema !== undefined) validateSchema(item.schema, `${label}.content.${media}.schema`);
+    if(item.schema!==undefined){if(modern)schema31(item.schema);validateSchema(item.schema,`${label}.content.${media}.schema`,modern)}
   }
 }
 
@@ -173,25 +177,27 @@ export function parseOpenApiText(rawText: string): OpenApiContract {
     throw new OpenApiParseError("Unable to parse the specification. Check JSON/YAML syntax and duplicate keys.");
   }
   validateParsedTree(parsed);
+  try {parsed=convertImport(parsed)} catch(e){throw new OpenApiParseError(e instanceof Error?e.message:"Invalid collection.")}
+  validateParsedTree(parsed);
   const validJson = jsonValueSchema.safeParse(parsed);
   if (!validJson.success || !isRecord(parsed)) throw new OpenApiParseError("The document must be an OpenAPI 3.0 object.");
   if (typeof parsed.asyncapi === "string") throw new OpenApiParseError("AsyncAPI documents are not supported; import an OpenAPI 3.0 document.");
   if (typeof parsed.swagger === "string") throw new OpenApiParseError("Swagger 2.0 is not supported yet; convert it to OpenAPI 3.0 first.");
   if (typeof parsed.openapi !== "string") throw new OpenApiParseError("Missing OpenAPI version. Expected an OpenAPI 3.0 document.");
-  if (!/^3\.0\.\d+(?:[-+].*)?$/.test(parsed.openapi)) {
-    if (/^3\.1\./.test(parsed.openapi)) throw new OpenApiParseError("OpenAPI 3.1 is not supported yet; import an OpenAPI 3.0 document.");
-    throw new OpenApiParseError("Unsupported API specification version. Expected OpenAPI 3.0.x.");
-  }
+  if (!/^3\.[01]\.\d+(?:[-+].*)?$/.test(parsed.openapi)) throw new OpenApiParseError("Expected OpenAPI 3.0.x or 3.1.x.");
+  const modern=parsed.openapi.startsWith("3.1.")
   if (!isRecord(parsed.info) || typeof parsed.info.title !== "string" || !parsed.info.title.trim() || typeof parsed.info.version !== "string" || !parsed.info.version.trim()) throw new OpenApiParseError("OpenAPI info.title and info.version are required.");
   if (!isRecord(parsed.paths)) throw new OpenApiParseError("OpenAPI paths must be an object.");
 
   const resolved = resolveReferences(parsed);
+  validateParsedTree(resolved);
+  const checkSchema=(v:unknown,label:string)=>{if(modern)schema31(v);validateSchema(v,label,modern)}
   if (!isRecord(resolved) || !isRecord(resolved.paths)) throw new OpenApiParseError("OpenAPI paths must be an object.");
   if (isRecord(resolved.components)) {
     const components = resolved.components;
     if (components.schemas !== undefined) {
       if (!isRecord(components.schemas)) throw new OpenApiParseError("OpenAPI components.schemas must be an object.");
-      for (const [name, schema] of Object.entries(components.schemas)) validateSchema(schema, `components.schemas.${name}`);
+      for (const [name, schema] of Object.entries(components.schemas)) checkSchema(schema, `components.schemas.${name}`);
     }
   }
   const operations: OpenApiOperation[] = [];
@@ -219,9 +225,9 @@ export function parseOpenApiText(rawText: string): OpenApiContract {
         if (parameter.in === "path" && parameter.required !== true) throw new OpenApiParseError(`Path parameter ${parameter.name} must be required.`);
         if (parameter.schema === undefined && parameter.content === undefined) throw new OpenApiParseError(`Parameter ${parameter.name} must define schema or content.`);
         if (parameter.schema !== undefined && parameter.content !== undefined) throw new OpenApiParseError(`Parameter ${parameter.name} must define either schema or content, not both.`);
-        if (parameter.schema !== undefined) validateSchema(parameter.schema, `parameter ${parameter.name}.schema`);
+        if (parameter.schema !== undefined) checkSchema(parameter.schema, `parameter ${parameter.name}.schema`);
         if (parameter.content !== undefined) {
-          validateMediaContent(parameter.content, `parameter ${parameter.name}`);
+          validateMediaContent(parameter.content, `parameter ${parameter.name}`,modern);
           if (isRecord(parameter.content) && Object.keys(parameter.content).length !== 1) throw new OpenApiParseError(`Parameter ${parameter.name} content must contain exactly one media type.`);
         }
         const checked = jsonValueSchema.safeParse(parameter);
@@ -232,7 +238,7 @@ export function parseOpenApiText(rawText: string): OpenApiContract {
       if (requestBody !== undefined && !isRecord(requestBody)) throw new OpenApiParseError(`Operation ${method.toUpperCase()} ${path} requestBody must be an object.`);
       if (isRecord(requestBody)) {
         if (requestBody.required !== undefined && typeof requestBody.required !== "boolean") throw new OpenApiParseError(`Operation ${method.toUpperCase()} ${path} requestBody.required must be a boolean.`);
-        validateMediaContent(requestBody.content, `Operation ${method.toUpperCase()} ${path} requestBody`);
+        validateMediaContent(requestBody.content, `Operation ${method.toUpperCase()} ${path} requestBody`,modern);
       }
       const requestBodyChecked = requestBody === undefined ? null : jsonValueSchema.safeParse(requestBody);
       if (requestBodyChecked && !requestBodyChecked.success) throw new OpenApiParseError(`Operation ${method.toUpperCase()} ${path} contains an invalid request body.`);
@@ -244,7 +250,7 @@ export function parseOpenApiText(rawText: string): OpenApiContract {
           if (!isRecord(response.content)) throw new OpenApiParseError(`Operation ${method.toUpperCase()} ${path} response ${status} content must be an object.`);
           for (const [media, item] of Object.entries(response.content)) {
             if (!isRecord(item)) throw new OpenApiParseError(`Response ${status} content ${media} must be a Media Type Object.`);
-            if (item.schema !== undefined) validateSchema(item.schema, `response ${status} content ${media}.schema`);
+            if (item.schema !== undefined) checkSchema(item.schema, `response ${status} content ${media}.schema`);
           }
         }
         const checked = jsonValueSchema.safeParse(response);
@@ -254,6 +260,7 @@ export function parseOpenApiText(rawText: string): OpenApiContract {
       operations.push({
         key: `${path}#${method.toLowerCase()}`, path, method: method.toLowerCase(),
         operationId: typeof rawOperation.operationId === "string" ? rawOperation.operationId : null,
+        security:securityRequirements(rawOperation.security??resolved.security),
         summary: typeof rawOperation.summary === "string" ? rawOperation.summary : null,
         parameters: [...parameterMap.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([, parameter]) => parameter),
         requestBody: requestBodyChecked?.success ? requestBodyChecked.data : null,
@@ -267,7 +274,7 @@ export function parseOpenApiText(rawText: string): OpenApiContract {
   const checkedDocument = jsonValueSchema.safeParse(normalized);
   if (!checkedDocument.success) throw new OpenApiParseError("The specification contains values that cannot be normalized safely.");
   const orderedOperations = operations.sort((a, b) => a.key.localeCompare(b.key));
-  return { kind: "openapi", version: "3.0", title: parsed.info.title.trim(), document: checkedDocument.data, operations: orderedOperations, nodes: makeDisplayNodes(orderedOperations) };
+  return { kind: "openapi", version: modern?"3.1":"3.0", title: parsed.info.title.trim(), document: checkedDocument.data, operations: orderedOperations, nodes: makeDisplayNodes(orderedOperations) };
 }
 
 export interface OpenApiChange {
@@ -399,7 +406,7 @@ function change(pointer: string, kind: ChangeKind, severity: ChangeSeverity, tit
 
 function contentSchemas(value: unknown): Record<string, unknown> {
   if (!isRecord(value) || !isRecord(value.content)) return {};
-  return Object.fromEntries(Object.entries(value.content).map(([media, item]) => [media, isRecord(item) ? item.schema : undefined]));
+  return Object.fromEntries(Object.entries(value.content).map(([media, item]) => [media, isRecord(item) ? item.schema ?? {} : undefined]));
 }
 
 export function compareOpenApiContracts(before: OpenApiContract, after: OpenApiContract): OpenApiChange[] {
@@ -412,6 +419,12 @@ export function compareOpenApiContracts(before: OpenApiContract, after: OpenApiC
     const operationPointer = `/paths/${escapePointerSegment(operation.path)}/${operation.method}`;
     if (!oldOp) { addChange(output, change(operationPointer, "endpoint-added", "safe", "Operation added", "A new path and HTTP method are available; existing operations are unchanged.", null, key)); continue; }
     if (!newOp) { addChange(output, change(operationPointer, "endpoint-removed", "breaking", "Operation removed", "Removing a documented HTTP operation can break existing callers.", key, null)); continue; }
+    const oldAuth=oldOp.security??[],newAuth=newOp.security??[]
+    if(!jsonSetEqual(oldAuth,newAuth)){
+      const publicNow=!newAuth.length||newAuth.some(s=>isRecord(s)&&!Object.keys(s).length)
+      const removed=!oldAuth.length||oldAuth.some(a=>!newAuth.some(b=>jsonEqual(a,b)))
+      addChange(output,change(operationPointer+"/security","parameter-changed",removed&&!publicNow?"breaking":"warning","Authentication requirements changed","Verify credentials and OAuth scopes for existing callers.",null,null))
+    }
     const oldParams = new Map(oldOp.parameters.map((parameter) => [isRecord(parameter) ? `${String(parameter.in)}:${String(parameter.name)}` : "", parameter]));
     const newParams = new Map(newOp.parameters.map((parameter) => [isRecord(parameter) ? `${String(parameter.in)}:${String(parameter.name)}` : "", parameter]));
     for (const paramKey of new Set([...oldParams.keys(), ...newParams.keys()])) {

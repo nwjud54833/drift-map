@@ -346,7 +346,7 @@ function isStoredContract(value: unknown): value is StoredContract {
   if (!value || typeof value !== "object") return false;
   const contract = value as Record<string, unknown>;
   if (contract.kind === "openapi") {
-    return contract.version === "3.0" && Array.isArray(contract.operations) && Array.isArray(contract.nodes);
+    return (contract.version === "3.0" || contract.version === "3.1") && Array.isArray(contract.operations) && Array.isArray(contract.nodes);
   }
   return Array.isArray(contract.rootKinds)
     && Array.isArray(contract.nodes)
@@ -666,6 +666,7 @@ export function errorBlock(message: string): string {
 function hintFor(message: string): string {
   if (message.includes("Unable to read") || message.includes("is not a file")) return "check that the path exists and is readable.";
   if (message.includes("capped at 2 MB")) return "trim the payload or export fewer samples under the shared 2 MB cap.";
+  if(message.includes("does not define any HTTP operations"))return "add at least one HTTP operation.";
   if (message.includes("is not supported yet") || message.includes("Swagger") || message.includes("AsyncAPI")) return "convert the document to OpenAPI 3.0, or compare against an earlier version.";
   if (message.includes("Unable to parse JSON") || message.includes("valid JSON")) return "fix the file's JSON syntax, or import a supported OpenAPI 3.0 document.";
   if (message.includes("Provide exactly two") || message.includes("Unknown command") || message.includes("must be one of") || message.includes("Unexpected extra") || message.startsWith("Option ") || message.includes("flag") && message.includes("does not take")) return "run with --help for the flag reference.";

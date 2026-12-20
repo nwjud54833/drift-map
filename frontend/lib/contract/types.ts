@@ -37,8 +37,8 @@ export interface ContractNode {
   sampleFormats?: StringFormatEvidence[];
 }
 export interface InferredContract { rootKinds: JsonKind[]; nodes: ContractNode[]; fingerprint: string; generatedAt: IsoDateString; inferenceVersion: 1 }
-export interface OpenApiOperation { key: string; path: string; method: string; operationId: string | null; summary: string | null; parameters: JsonValue[]; requestBody: JsonValue | null; responses: Record<string, JsonValue> }
-export interface OpenApiContract { kind: "openapi"; version: "3.0"; title: string; document: JsonValue; operations: OpenApiOperation[]; nodes: ContractNode[] }
+export interface OpenApiOperation { security?: JsonValue[]; key: string; path: string; method: string; operationId: string | null; summary: string | null; parameters: JsonValue[]; requestBody: JsonValue | null; responses: Record<string, JsonValue> }
+export interface OpenApiContract { kind: "openapi"; version: "3.0" | "3.1"; title: string; document: JsonValue; operations: OpenApiOperation[]; nodes: ContractNode[] }
 export type StoredContract = InferredContract | OpenApiContract;
 export type ImportArtifact = { format: "samples"; samples: PayloadSample[] } | { format: "openapi"; contract: OpenApiContract };
 export interface ContractSnapshot { id: string; workspaceId: string; versionLabel: string; notes: string; sourceFileName: string | null; samples: PayloadSample[]; contract: StoredContract; createdAt: IsoDateString }
