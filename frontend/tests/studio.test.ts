@@ -72,3 +72,14 @@ it("orders real versions by instant and never scores the first", () => {
   expect(rows[0].score).toBeNull();
   expect(rows[1]).toMatchObject({ breaking: 1, previous: "1", score: 80 });
 });
+
+import { impact, trace } from "@/components/studio/impact";
+it("traces declared consumers once through cycles", () => {
+  const d = impact(
+    "/a -> service:x\nservice:x -> app:y\napp:y -> service:x\n/abc -> app:z",
+    analyze(infer({ a: 1 }), infer({ b: 1 }), "response").rows,
+  );
+  expect(d.consumers).toEqual(["service:x", "app:y"]);
+  expect(trace(d.affected, "app:y")).toEqual(["/a", "service:x", "app:y"]);
+  expect(() => impact("unknown", [])).toThrow();
+});

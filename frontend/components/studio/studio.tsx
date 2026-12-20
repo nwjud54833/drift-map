@@ -3,6 +3,8 @@ import { useState, useRef, useEffect, useMemo } from "react";
 import type { ContractSnapshot, ContractDirection } from "@/lib/contract/types";
 import type { Analysis } from "./analysis";
 import "./studio.css";
+import dynamic from "next/dynamic";
+const Graph = dynamic(() => import("./graph"));
 import Timeline from "./timeline";
 type Props = {
   snapshots: ContractSnapshot[];
@@ -23,6 +25,7 @@ export default function Studio({
   const ref = useRef<HTMLDialogElement>(null);
   const [first, left] = useState(baseline?.id ?? ""),
     [second, right] = useState(candidate?.id ?? "");
+  const [links, declare] = useState("");
   const [tab, go] = useState("Compare");
   const a = snapshots.find((s) => s.id === first),
     b = snapshots.find((s) => s.id === second);
@@ -63,7 +66,7 @@ export default function Studio({
         <button onClick={onClose}>Close</button>
       </header>
       <nav>
-        {["Compare", "Time machine"].map((t) => (
+        {["Compare", "Time machine", "Impact"].map((t) => (
           <button key={t} aria-pressed={tab === t} onClick={() => go(t)}>
             {t}
           </button>
@@ -88,6 +91,12 @@ export default function Studio({
             </label>
           ))}
         </div>
+        {tab === "Impact" &&
+          (result ? (
+            <Graph result={result} text={links} update={declare} />
+          ) : (
+            <p>Select two snapshots to inspect impact.</p>
+          ))}
         {tab === "Time machine" && (
           <Timeline
             snapshots={snapshots}

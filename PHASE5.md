@@ -7,3 +7,7 @@ In Workbench choose Inputs → Contract studio. Split uses one scroll container 
 ## 5.2 Time machine
 
 Inspect adjacent releases in chronological order, filter by UTC date or pointer, or select any pair in Compare. Annotations use existing snapshot notes. Restoring a baseline changes the workspace pointer after confirmation and does not erase history. JSON downloads contain version labels and pointers, no samples.
+
+## 5.3 Impact
+
+Declare producer -> consumer edges for this studio session only. Use literal pointers, api:, endpoint:, app:, service: and consumer: names. Affected counts include distinct declared services, applications and consumers downstream of breaking paths. Clusters are bounded pages of 24, focus draws up to 48 nodes. Exports contain the current diagram.
