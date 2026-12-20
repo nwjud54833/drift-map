@@ -11,3 +11,7 @@ Inspect adjacent releases in chronological order, filter by UTC date or pointer,
 ## 5.3 Impact
 
 Declare producer -> consumer edges for this studio session only. Use literal pointers, api:, endpoint:, app:, service: and consumer: names. Affected counts include distinct declared services, applications and consumers downstream of breaking paths. Clusters are bounded pages of 24, focus draws up to 48 nodes. Exports contain the current diagram.
+
+## 5.4 Playground
+
+Local simulation handles JSON bodies, scalar types, enums, objects, required fields, arrays and basic bounds. Unsupported constraints produce diagnostics. Snippets use example.invalid, without credentials. Replace path templates before use. Last 20 request timestamps, operation names and statuses persist on this browser only. No bodies are recorded.

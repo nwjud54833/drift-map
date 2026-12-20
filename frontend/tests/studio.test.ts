@@ -83,3 +83,16 @@ it("traces declared consumers once through cycles", () => {
   expect(trace(d.affected, "app:y")).toEqual(["/a", "service:x", "app:y"]);
   expect(() => impact("unknown", [])).toThrow();
 });
+
+import { mock, snippets } from "@/components/studio/mock";
+it("simulates JSON without interpreting scripts or unsafe schemas", () => {
+  const schema = {
+    type: "object",
+    properties: { a: { type: "integer", minimum: 4 } },
+    required: ["a"],
+  };
+  expect(mock(schema)).toEqual({ a: 4 });
+  expect(() => mock(schema, {})).toThrow();
+  expect(() => mock({ type: "string", pattern: "evil" })).toThrow();
+  expect(snippets("POST", "/orders", "{}").Fetch).toContain("example.invalid");
+});

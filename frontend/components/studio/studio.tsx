@@ -4,6 +4,7 @@ import type { ContractSnapshot, ContractDirection } from "@/lib/contract/types";
 import type { Analysis } from "./analysis";
 import "./studio.css";
 import dynamic from "next/dynamic";
+const Playground = dynamic(() => import("./playground"));
 const Graph = dynamic(() => import("./graph"));
 import Timeline from "./timeline";
 type Props = {
@@ -66,7 +67,7 @@ export default function Studio({
         <button onClick={onClose}>Close</button>
       </header>
       <nav>
-        {["Compare", "Time machine", "Impact"].map((t) => (
+        {["Compare", "Time machine", "Impact", "Playground"].map((t) => (
           <button key={t} aria-pressed={tab === t} onClick={() => go(t)}>
             {t}
           </button>
@@ -91,6 +92,12 @@ export default function Studio({
             </label>
           ))}
         </div>
+        {tab === "Playground" && (
+          <Playground
+            key={second}
+            initial={b && "kind" in b.contract ? b.contract : undefined}
+          />
+        )}
         {tab === "Impact" &&
           (result ? (
             <Graph result={result} text={links} update={declare} />
