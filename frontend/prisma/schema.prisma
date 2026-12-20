@@ -54,6 +54,9 @@ enum ChangeSeverity {
 }
 
 model User {
+  reviewMemberships ReviewMember[]
+  incomingInvites ReviewInvite[] @relation("invitee")
+  issuedInvites ReviewInvite[] @relation("issuer")
   aiRequests AiRequest[]
   aiCredentials AiCredential[]
   id              String                @id @default(cuid())
@@ -149,6 +152,9 @@ model VerificationToken {
 }
 
 model Workspace {
+  members ReviewMember[]
+  invites ReviewInvite[]
+  activity ReviewActivity[]
   id                  String            @id @default(uuid()) @db.Uuid
   userId              String
   name                String
@@ -717,4 +723,42 @@ model AiRequest {
   @@index([createdAt])
   @@index([userId,createdAt])
   @@index([state,createdAt])
+}
+
+model ReviewMember {
+  workspaceId String @db.Uuid
+  userId String
+  role String
+  workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:Cascade)
+  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+  @@id([workspaceId,userId])
+  @@index([userId])
+}
+
+model ReviewInvite {
+  digest String @id
+  workspaceId String @db.Uuid
+  userId String
+  issuerId String
+  role String
+  expiresAt DateTime @db.Timestamptz(3)
+  workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:Cascade)
+  user User @relation("invitee",fields:[userId],references:[id],onDelete:Cascade)
+  issuer User @relation("issuer",fields:[issuerId],references:[id],onDelete:Cascade)
+  @@index([workspaceId])
+}
+
+model ReviewActivity {
+  id String @id @default(uuid()) @db.Uuid
+  workspaceId String @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  actorId String
+  action String
+  subject String?
+  pointer String?
+  body String?
+  baseline String? @db.Uuid
+  candidate String? @db.Uuid
+  workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:Cascade)
+  @@index([workspaceId,createdAt])
 }

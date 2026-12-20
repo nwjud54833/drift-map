@@ -23,3 +23,7 @@ Download HTML, CSV, Markdown and JSON, or use the browser's Print to PDF. Cloud 
 ## 5.6 Imports
 
 3.0 and 3.1 JSON/YAML, nullable type unions, const, security requirements, local references and bounded recursive schemas. Unsupported advanced keywords and constrained reference siblings return diagnostics. Swagger 2 import supports inline operations with body parameters. Postman v2.1 JSON derives structure from saved raw JSON examples (first array item), never runs scripts, and omits credentials. Examples do not prove requiredness or complete coverage.
+
+## 5.7 Team review
+
+Open /team while signed in. Share the invitation ID with the workspace owner over a trusted channel. The owner or admin provides a one-use link, bound to that account for 24 hours. Sign in before opening it. Viewer reads comparison paths and activity. Editor comments and approves the active pair. Admin manages non-admin reviewers. Only the owner controls raw data and CI and may transfer ownership to an existing member with recipient acceptance. Existing members retain review access, prior owner loses access, outstanding grants and invitations are revoked. Attached monitors block transfer. This is review collaboration, not jointly editable payloads or seat billing. Activity follows workspace lifetime.

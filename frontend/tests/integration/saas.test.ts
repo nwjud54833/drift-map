@@ -1078,3 +1078,53 @@ it("isolates private report issuance and rejects revoked links",async()=>{
  await db.accessGrant.update({where:{id:token.split(".")[0]},data:{revokedAt:new Date()}})
  expect((await read()).status).toBe(404)
 })
+
+it("serializes invitation acceptance and checks roles, removal and two-party transfer",async()=>{
+ const team=await import("@/app/api/v1/team/route")
+ const {workspaceId:id}=await (await workspace()).params
+ const other=await customer(), outsider=await customer()
+ const call=(command:object)=>team.POST(post({id,command}))
+ const read=()=>call({action:"read",page:0})
+ const invite=await call({action:"invite",role:"viewer",target:other})
+ expect(invite.status).toBe(200)
+ const accept={action:"accept",token:(await invite.json()).token,confirm:true}
+ session.id=outsider
+ expect((await read()).status).toBe(404)
+ expect((await call(accept)).status).toBe(404)
+ session.id=other
+ const both=await Promise.all([call(accept),call(accept)])
+ expect(both.map(r=>r.status).sort()).toEqual([200,404])
+ const {baseline,candidate}=await (await read()).json()
+ expect((await call({action:"approve",baseline,candidate})).status).toBe(404)
+ expect((await call({action:"role",role:"admin",target:other})).status).toBe(404)
+ session.id=userId
+ expect((await call({action:"role",target:other,role:"editor"})).status).toBe(200)
+ session.id=other
+ expect((await call({action:"comment",pointer:"/a",body:"Check",baseline,candidate})).status).toBe(200)
+ expect((await call({action:"approve",baseline,candidate})).status).toBe(200)
+ expect((await call({action:"approve",baseline:randomUUID(),candidate})).status).toBe(409)
+ session.id=userId
+ const stale=await (await call({action:"transfer",target:other,confirm:true})).json()
+ expect((await call({action:"remove",target:other})).status).toBe(200)
+ session.id=other
+ expect((await read()).status).toBe(404)
+ expect((await call({...accept,token:stale.token})).status).toBe(404)
+})
+it("transfers only to a confirmed member and removes the previous owner's access",async()=>{
+ const team=await import("@/app/api/v1/team/route")
+ const {workspaceId:id}=await (await workspace()).params
+ const other=await customer()
+ const call=(command:object)=>team.POST(post({id,command}))
+ const read=()=>call({action:"read",page:0})
+ const accept={action:"accept",confirm:true}
+ const another=await (await call({action:"invite",role:"admin",target:other})).json()
+ session.id=other
+ expect((await call({...accept,token:another.token})).status).toBe(200)
+ session.id=userId
+ const transfer=await (await call({action:"transfer",target:other,confirm:true})).json()
+ session.id=other
+ expect((await call({...accept,token:transfer.token})).status).toBe(200)
+ expect((await(await read()).json()).mine).toBe("owner")
+ session.id=userId
+ expect((await read()).status).toBe(404)
+})
