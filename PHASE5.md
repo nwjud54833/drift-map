@@ -3,3 +3,7 @@
 ## 5.1 Contract studio
 
 In Workbench choose Inputs → Contract studio. Split uses one scroll container for aligned schema columns. Tree groups JSON pointers. The advisory score starts at 100, deducts 20 per breaking finding and 5 per warning and floors at zero. Incompatible formats have no score. Sample presence is evidence, not a declared guarantee. The bounded search combines name edit distance, normalized tokens, parent context, type overlap and child shape. Percentages are similarity, not calibrated probabilities. Alternatives remain suggestions. Original CI exit thresholds still apply. Use CLI diff --insights or SDK compare(a,b,{insights:true}).
+
+## 5.2 Time machine
+
+Inspect adjacent releases in chronological order, filter by UTC date or pointer, or select any pair in Compare. Annotations use existing snapshot notes. Restoring a baseline changes the workspace pointer after confirmation and does not erase history. JSON downloads contain version labels and pointers, no samples.

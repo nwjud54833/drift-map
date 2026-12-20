@@ -3,11 +3,13 @@ import { useState, useRef, useEffect, useMemo } from "react";
 import type { ContractSnapshot, ContractDirection } from "@/lib/contract/types";
 import type { Analysis } from "./analysis";
 import "./studio.css";
+import Timeline from "./timeline";
 type Props = {
   snapshots: ContractSnapshot[];
   baseline: ContractSnapshot | null;
   candidate: ContractSnapshot | null;
   direction: ContractDirection;
+  save: (s: ContractSnapshot, notes?: string) => Promise<void>;
   onClose: () => void;
 };
 export default function Studio({
@@ -16,6 +18,7 @@ export default function Studio({
   candidate,
   direction,
   onClose,
+  save,
 }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const [first, left] = useState(baseline?.id ?? ""),
@@ -60,7 +63,7 @@ export default function Studio({
         <button onClick={onClose}>Close</button>
       </header>
       <nav>
-        {["Compare"].map((t) => (
+        {["Compare", "Time machine"].map((t) => (
           <button key={t} aria-pressed={tab === t} onClick={() => go(t)}>
             {t}
           </button>
@@ -85,6 +88,18 @@ export default function Studio({
             </label>
           ))}
         </div>
+        {tab === "Time machine" && (
+          <Timeline
+            snapshots={snapshots}
+            direction={direction}
+            save={save}
+            choose={(a, b) => {
+              left(a);
+              right(b);
+              go("Compare");
+            }}
+          />
+        )}
         {error && <p role="alert">{error}</p>}
         {tab === "Compare" &&
           (result ? (

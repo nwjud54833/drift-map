@@ -52,3 +52,23 @@ it("treats a mixed request enum replacement as a breaking removal", () => {
     expect.objectContaining({ kind: "enum-changed", severity: "breaking" }),
   );
 });
+
+import { timeline } from "@/components/studio/history";
+it("orders real versions by instant and never scores the first", () => {
+  const snap = (id: string, date: string) => ({
+    id,
+    createdAt: date,
+    workspaceId: "1",
+    versionLabel: id,
+    notes: "",
+    samples: [],
+    sourceFileName: null,
+    contract: infer(id === "1" ? { a: 1, b: 2 } : { a: 2 }),
+  });
+  const rows = timeline(
+    [snap("2", "2026-02-01T00:01Z"), snap("1", "2026-02-01T01:59+02:00")],
+    "response",
+  );
+  expect(rows[0].score).toBeNull();
+  expect(rows[1]).toMatchObject({ breaking: 1, previous: "1", score: 80 });
+});

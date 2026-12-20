@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import "../intelligence/trigger.css"
+import {saveSnapshot as saveAnnotatedSnapshot} from "@/lib/db/contract-atlas-db"
 const Studio = dynamic(()=>import("../studio/studio"),{ssr:false})
 import { useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
@@ -1017,7 +1018,21 @@ export function WorkbenchPage({ billing = true }: { billing?: boolean } = {}) {
     <main id="view-workbench" className="relative flex-1 flex flex-col min-w-0">
       <h1 className="sr-only">API contract workbench</h1>
       {ask!==null&&!isReadOnlyReview&&<Intelligence key={JSON.stringify([session?.user?.id,active?.id,baseline?.id,candidate?.id,candidateVersion,direction,selected?.id,comparisonReady])} finding={comparisonReady?selected:null} findings={comparisonReady?findings:[]} direction={direction} label={(baseline?.versionLabel??"Baseline")+" → "+candidateVersion} signedIn={!!session?.user?.id} initial={ask} close={()=>setAsk(null)}/>}
-      {studio&&!isReadOnlyReview&&<Studio key={active?.id??"empty"} snapshots={snapshots.filter(s=>s.workspaceId===active?.id)} baseline={baseline} candidate={candidate} direction={direction} onClose={()=>setStudio(false)} />}
+      {studio&&!isReadOnlyReview&&<Studio key={active?.id??"empty"} snapshots={snapshots.filter(s=>s.workspaceId===active?.id)} baseline={baseline} candidate={candidate} direction={direction} save={async (snapshot,notes)=>{
+        if(!active||snapshot.workspaceId!==active.id)throw new Error("Select a workspace.")
+        if(notes!==undefined){
+          if(mode==="cloud"){
+            const response=await fetch("/api/v1/snapshots/"+snapshot.id,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({notes})})
+            if(!response.ok)throw new Error("Unable to annotate.")
+          }else await saveAnnotatedSnapshot({...snapshot,notes})
+          setSnapshots(current=>current.map(s=>s.id===snapshot.id?{...s,notes}:s))
+        }else{
+          const next={...active,baselineSnapshotId:snapshot.id,updatedAt:new Date().toISOString()}
+          if(mode==="cloud") await updateCloudWorkspace(active.id,{baselineSnapshotId:snapshot.id})
+          else await saveWorkspace(next)
+          setWorkspaces(current=>current.map(w=>w.id===active.id?next:w))
+        }
+      }} onClose={()=>setStudio(false)} />}
       {!isReadOnlyReview && <WorkbenchToolbar
         onAnalyze={()=>setStudio(true)}
         onAsk={()=>setAsk("")}
