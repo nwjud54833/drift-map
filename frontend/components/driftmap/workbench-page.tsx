@@ -76,7 +76,12 @@ const LIVE_TRAFFIC_INTERVAL_MS = 1350;
  */
 export function WorkbenchPage({ billing = true }: { billing?: boolean } = {}) {
   const searchParams = useSearchParams();
-  const reviewParam = searchParams.get("review");
+  const [localReview, setLocalReview] = useState<string | null>(null);
+  useEffect(() => {
+    const hash = new URLSearchParams(window.location.hash.slice(1)).get("review");
+    if (hash?.startsWith("z.") && hash.length <= 7000) setLocalReview(hash);
+  }, []);
+  const reviewParam = searchParams.get("review") || localReview;
   const focusPathParam = useMemo(() => parseFocusPathParam(searchParams.get(FOCUS_PATH_PARAM)), [searchParams]);
   const { data: session, status: sessionStatus } = useSession();
 
