@@ -4,10 +4,12 @@ import type { ContractSnapshot, ContractDirection } from "@/lib/contract/types";
 import type { Analysis } from "./analysis";
 import "./studio.css";
 import dynamic from "next/dynamic";
+const Reports = dynamic(() => import("./reports"));
 const Playground = dynamic(() => import("./playground"));
 const Graph = dynamic(() => import("./graph"));
 import Timeline from "./timeline";
 type Props = {
+  cloud: boolean;
   snapshots: ContractSnapshot[];
   baseline: ContractSnapshot | null;
   candidate: ContractSnapshot | null;
@@ -17,6 +19,7 @@ type Props = {
 };
 export default function Studio({
   snapshots,
+  cloud,
   baseline,
   candidate,
   direction,
@@ -67,11 +70,13 @@ export default function Studio({
         <button onClick={onClose}>Close</button>
       </header>
       <nav>
-        {["Compare", "Time machine", "Impact", "Playground"].map((t) => (
-          <button key={t} aria-pressed={tab === t} onClick={() => go(t)}>
-            {t}
-          </button>
-        ))}
+        {["Compare", "Time machine", "Impact", "Playground", "Reports"].map(
+          (t) => (
+            <button key={t} aria-pressed={tab === t} onClick={() => go(t)}>
+              {t}
+            </button>
+          ),
+        )}
       </nav>
       <main>
         <div className="tools">
@@ -92,6 +97,19 @@ export default function Studio({
             </label>
           ))}
         </div>
+        {tab === "Reports" &&
+          (result && a && b ? (
+            <Reports
+              key={first + second}
+              a={a}
+              b={b}
+              result={result}
+              links={links}
+              cloud={cloud}
+            />
+          ) : (
+            <p>Select two saved versions.</p>
+          ))}
         {tab === "Playground" && (
           <Playground
             key={second}

@@ -1018,7 +1018,7 @@ export function WorkbenchPage({ billing = true }: { billing?: boolean } = {}) {
     <main id="view-workbench" className="relative flex-1 flex flex-col min-w-0">
       <h1 className="sr-only">API contract workbench</h1>
       {ask!==null&&!isReadOnlyReview&&<Intelligence key={JSON.stringify([session?.user?.id,active?.id,baseline?.id,candidate?.id,candidateVersion,direction,selected?.id,comparisonReady])} finding={comparisonReady?selected:null} findings={comparisonReady?findings:[]} direction={direction} label={(baseline?.versionLabel??"Baseline")+" → "+candidateVersion} signedIn={!!session?.user?.id} initial={ask} close={()=>setAsk(null)}/>}
-      {studio&&!isReadOnlyReview&&<Studio key={active?.id??"empty"} snapshots={snapshots.filter(s=>s.workspaceId===active?.id)} baseline={baseline} candidate={candidate} direction={direction} save={async (snapshot,notes)=>{
+      {studio&&!isReadOnlyReview&&<Studio cloud={mode==="cloud"} key={active?.id??"empty"} snapshots={snapshots.filter(s=>s.workspaceId===active?.id)} baseline={baseline} candidate={candidate} direction={direction} save={async (snapshot,notes)=>{
         if(!active||snapshot.workspaceId!==active.id)throw new Error("Select a workspace.")
         if(notes!==undefined){
           if(mode==="cloud"){

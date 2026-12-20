@@ -96,3 +96,16 @@ it("simulates JSON without interpreting scripts or unsafe schemas", () => {
   expect(() => mock({ type: "string", pattern: "evil" })).toThrow();
   expect(snippets("POST", "/orders", "{}").Fetch).toContain("example.invalid");
 });
+
+import { format, summary } from "@/components/studio/report";
+it("excludes samples and escapes HTML and formula injection in exports", () => {
+  const r = summary(
+    analyze(infer({ a: "customer-private" }), infer({ b: 2 }), "response"),
+    "=1",
+    "<script>",
+    [],
+  );
+  expect(format(r, "html")).not.toContain("<script>");
+  expect(format(r, "csv")).toContain("'=1");
+  expect(format(r, "json")).not.toContain("customer-private");
+});

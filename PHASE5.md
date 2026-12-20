@@ -15,3 +15,7 @@ Declare producer -> consumer edges for this studio session only. Use literal poi
 ## 5.4 Playground
 
 Local simulation handles JSON bodies, scalar types, enums, objects, required fields, arrays and basic bounds. Unsupported constraints produce diagnostics. Snippets use example.invalid, without credentials. Replace path templates before use. Last 20 request timestamps, operation names and statuses persist on this browser only. No bodies are recorded.
+
+## 5.5 Reports
+
+Download HTML, CSV, Markdown and JSON, or use the browser's Print to PDF. Cloud reports use a new random bearer link in a URL fragment. The server stores only its digest with the existing review grant. The live report compares the authorized snapshot IDs with current workspace direction. URLs expire in 1–30 days or can be revoked through Billing. Shared output omits samples, versions and local mappings, but includes field paths. Treat paths as potentially sensitive. Existing Workbench review links are a distinct raw-document feature.
