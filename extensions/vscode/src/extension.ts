@@ -37,17 +37,20 @@ export function activate(ctx: v.ExtensionContext) {
       if (watched.has(e.document.uri.toString())) clear();
     }),
   );
-  const command = (key: string, cb: () => unknown) =>
+  const command = (key: string, cb: (...args: unknown[]) => unknown) =>
     ctx.subscriptions.push(
-      v.commands.registerCommand("driftmap." + key, async () => {
-        try {
-          await cb();
-        } catch {
-          v.window.showErrorMessage(
-            "DriftMap could not compare these files. Check file access, JSON or OpenAPI syntax, and the 2 MiB per-file limit.",
-          );
-        }
-      }),
+      v.commands.registerCommand(
+        "driftmap." + key,
+        async (...args: unknown[]) => {
+          try {
+            await cb(...args);
+          } catch {
+            v.window.showErrorMessage(
+              "DriftMap could not compare these files. Check file access, JSON or OpenAPI syntax, and the 2 MiB per-file limit.",
+            );
+          }
+        },
+      ),
     );
   const pick = async (title: string) =>
     (
@@ -58,7 +61,9 @@ export function activate(ctx: v.ExtensionContext) {
       })
     )?.[0];
   const history = () => ctx.workspaceState.get<string[]>("history", []);
+  let generation = 0;
   async function run(a: v.Uri, b: v.Uri) {
+    const ticket = ++generation;
     clear();
     const docs = await Promise.all(
       [a, b].map(async (uri) => {
@@ -70,6 +75,7 @@ export function activate(ctx: v.ExtensionContext) {
         return v.workspace.openTextDocument(uri);
       }),
     );
+    if (ticket !== generation) return;
     const texts = docs.map((x) => x.getText()),
       indices = texts.map(indexKeys);
     const { summary, items: changes } = inspect(texts[0], texts[1]);
@@ -117,7 +123,9 @@ export function activate(ctx: v.ExtensionContext) {
     );
     await v.commands.executeCommand("driftmap.findings.focus");
   }
-  command("compare", async () => {
+  command("compare", async (left, right) => {
+    if (left instanceof v.Uri && right instanceof v.Uri)
+      return run(left, right);
     const a = await pick("Choose baseline");
     if (a) {
       const b = await pick("Choose candidate");
@@ -129,7 +137,7 @@ export function activate(ctx: v.ExtensionContext) {
     if (a?.scheme !== "file")
       return v.window.showInformationMessage("Open a saved local file first.");
     await ctx.workspaceState.update("baseline", a.toString());
-    return v.window.showInformationMessage(
+    void v.window.showInformationMessage(
       "Baseline file selected. Comparisons use its current contents.",
     );
   });

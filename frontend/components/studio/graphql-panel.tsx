@@ -14,6 +14,7 @@ export default function Graphql({
     [error, fail] = useState(""),
     [busy, working] = useState(false),
     [tab, go] = useState("Review");
+  const loads = useRef([0, 0]);
   const pending = useRef<Worker | null>(null);
   useEffect(() => () => pending.current?.terminate(), []);
   function cancel() {
@@ -22,6 +23,7 @@ export default function Graphql({
     working(false);
   }
   function change(i: number, text: string) {
+    loads.current[i]++;
     cancel();
     fail("");
     set(undefined);
@@ -68,6 +70,7 @@ export default function Graphql({
             {i ? "New schema" : "Old schema"}
             <input
               type="file"
+              aria-label={i ? "Import new schema" : "Import old schema"}
               accept=".gql,.graphql,.graphqls,.json,.txt"
               onChange={async (e) => {
                 const file = e.target.files?.[0];
@@ -77,10 +80,13 @@ export default function Graphql({
                   fail("Limit each schema to 2 MiB.");
                   return;
                 }
+                change(i, "");
+                const ticket = loads.current[i];
                 try {
-                  change(i, await file.text());
+                  const text = await file.text();
+                  if (ticket === loads.current[i]) change(i, text);
                 } catch {
-                  fail("Cannot read that file.");
+                  if (ticket === loads.current[i]) fail("Cannot read that file.");
                 }
               }}
             />

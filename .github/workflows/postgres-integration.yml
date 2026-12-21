@@ -3,6 +3,10 @@ name: PostgreSQL 17 integration tests
 on:
   pull_request:
     paths:
+      - "frontend/components/studio/**"
+      - "frontend/lib/contract/**"
+      - "frontend/tests/studio*.ts"
+      - "extensions/vscode/**"
       - "frontend/lib/saas/**"
       - "frontend/lib/monitoring/**"
       - "frontend/lib/intelligence/**"
@@ -27,6 +31,33 @@ permissions:
   contents: read
 
 jobs:
+  platform-validation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install locked dependencies
+        run: |
+          npm ci --prefix frontend
+          npm ci --prefix packages/driftmap
+      - name: Typecheck, lint and test frontend
+        working-directory: frontend
+        run: |
+          npm run typecheck
+          npm run lint
+          npm test
+      - name: CLI, SDKs and editor extension
+        run: |
+          npm test --prefix packages/driftmap
+          npm test --prefix packages/sdk
+          (cd packages/python && python3 -m unittest discover -s tests)
+          npm test --prefix extensions/vscode
+
   saas-integration:
     runs-on: ubuntu-latest
     services:
@@ -104,7 +135,7 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d driftmap_test -c "ALTER ROLE dm_app_owner PASSWORD 'disposable_owner_pw';"
       - name: Apply migrations as dm_app_owner
         run: node tests/integration/setup-db.mjs
-      - name: Verify RLS & zero role grants on all 38 tables
+      - name: Verify RLS & zero role grants on all application tables
         run: RUN_DB_TESTS=1 npx vitest run tests/integration/database-security.test.ts
       - name: Stop loopback PostgreSQL 17 container
         if: always()
@@ -172,6 +203,7 @@ jobs:
             if curl -fsS http://localhost:3000/api/health >/dev/null 2>&1; then break; fi
             sleep 1
           done
+          curl -fsS http://localhost:3000/api/health >/dev/null
           npx tsx tests/integration/ci-e2e-monitors.mjs
       - name: Upload authenticated E2E screenshots
         if: success()
@@ -245,6 +277,7 @@ jobs:
             if curl -fsS http://localhost:3000/api/health >/dev/null 2>&1; then break; fi
             sleep 1
           done
+          curl -fsS http://localhost:3000/api/health >/dev/null
           npx tsx tests/integration/ci-e2e-intelligence.mjs
       - name: Upload authenticated AI E2E screenshots
         if: success()

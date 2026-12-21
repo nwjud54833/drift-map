@@ -42,16 +42,28 @@ export function mock(schema: unknown, value?: unknown, depth = 0): unknown {
   const invalid = () => {
     throw Error("Expected " + type + " satisfying the declared constraints.");
   };
-  if (check && value === null && schema.nullable === true) return null;
+  if (
+    check &&
+    value === null &&
+    schema.nullable === true &&
+    (!Array.isArray(schema.enum) || schema.enum.includes(null))
+  )
+    return null;
   if (Array.isArray(schema.enum)) {
     const v = check ? value : schema.enum[0];
-    if (!schema.enum.includes(v)) return invalid();
+    if (!schema.enum.length || !schema.enum.includes(v)) return invalid();
     return mock({ ...schema, enum: undefined }, v, depth + 1);
   }
   if (type === "object") {
     if (check && !object(value)) return invalid();
     const props = object(schema.properties) ? schema.properties : {};
     const result: Record<string, unknown> = Object.create(null);
+    if (
+      !check &&
+      Array.isArray(schema.required) &&
+      schema.required.some((k) => !Object.hasOwn(props, k))
+    )
+      throw Error("Cannot generate an undeclared required property.");
     if (object(value)) {
       if (
         Array.isArray(schema.required) &&
@@ -97,7 +109,11 @@ export function mock(schema: unknown, value?: unknown, depth = 0): unknown {
   if (type === "number" || type === "integer") {
     const min = Number(schema.minimum ?? -Infinity),
       max = Number(schema.maximum ?? Infinity);
-    const number = check ? value : Math.min(max, Math.max(min, 1));
+    const number = check
+      ? value
+      : type === "integer"
+        ? Math.min(Math.floor(max), Math.max(Math.ceil(min), 1))
+        : Math.min(max, Math.max(min, 1));
     return typeof number === "number" &&
       Number.isFinite(number) &&
       number >= min &&
@@ -112,7 +128,7 @@ export function mock(schema: unknown, value?: unknown, depth = 0): unknown {
     const v = check
       ? value
       : "example".slice(0, max).padEnd(Math.min(128, min), "x");
-    return typeof v === "string" && v.length >= min && v.length <= max
+    return typeof v === "string" && [...v].length >= min && [...v].length <= max
       ? v
       : invalid();
   }

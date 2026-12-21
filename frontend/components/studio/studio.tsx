@@ -309,6 +309,7 @@ function Explore({ result }: { result: Analysis }) {
               style={{ top: (start + i) * 44 }}
               className="entry"
               title={r.pointer}
+              aria-label={[r.severity, r.pointer || "/", r.title, "Baseline " + r.left, "Candidate " + r.right].join(" · ")}
               aria-pressed={index === i + start}
               onClick={() => {
                 select(start + i);

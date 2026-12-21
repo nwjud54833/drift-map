@@ -183,15 +183,17 @@ export function convertImport(doc: unknown): unknown {
   return doc;
 }
 export function securityRequirements(raw: unknown): JsonValue[] {
-  return array(raw).map((s) => {
+  const options = array(raw);
+  if (options.length > 128) throw Error("Limit security alternatives to 128 per operation.");
+  return options.map((s) => {
     if (!record(s)) throw Error("Invalid security requirement.");
     return Object.fromEntries(
       Object.entries(s).map(([name, scopes]) => {
         if (
-          !Array.isArray(scopes) ||
+          !Array.isArray(scopes) || scopes.length > 256 ||
           !scopes.every((x) => typeof x === "string")
         )
-          throw Error("Security scopes must be strings.");
+          throw Error("Use up to 256 string scopes per security scheme.");
         return [name, [...scopes].sort()];
       }),
     );

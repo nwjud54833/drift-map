@@ -39,3 +39,5 @@ Open Contract studio → GraphQL. Import SDL or introspection JSON including __s
 ## 5.10 Review and handoff
 
 Read the [buyer and operator guide](docs/phase5-handoff.md) and [verification record](docs/phase5-verification.md). The public docs describe local analysis and import boundaries. The legacy /contract-atlas redirect and gated Sell Micro SaaS backlink remain. No external AI, billing or infrastructure activation is required.
+
+See the [Phase 5.11 verification and architecture diagrams](docs/phase5-validation.md) for local and hosted validation boundaries.

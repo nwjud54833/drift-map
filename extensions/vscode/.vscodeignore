@@ -4,3 +4,4 @@ tests.cjs
 dist/check.cjs
 node_modules/**
 **/*.vsix
+host-test.cjs

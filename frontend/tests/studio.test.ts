@@ -173,3 +173,31 @@ it("matches only pointer segment boundaries in both directions", () => {
   const model=impact("/order -> app:shop\n/lines/* -> service:orders\n/orders -> app:other",rows)
   expect(model.consumers.sort()).toEqual(["app:shop","service:orders"])
 })
+
+it("distinguishes tightening OAuth scopes from relaxing them", () => {
+  const spec = (scopes: string[]) => ({
+    openapi: "3.1.0", info: { title: "scope", version: "1" },
+    paths: { "/items": { get: { security: [{oauth: scopes}], responses: {200:{description:"ok"}} } } },
+  });
+  expect(() => infer(spec(Array(257).fill("read")))).toThrow();
+  const one = spec(["read"]), two = spec(["read","edit"]);
+  expect(compare(one, two).breaking).toBe(true);
+  expect(compare(two, one).changes[0].severity).toBe("warning");
+  expect(compare(two, spec(["edit","read"])).changes).toHaveLength(0);
+});
+it("compares own properties and escapes required-field pointers", () => {
+  const spec = (required: string[], properties: object) => ({
+    openapi: "3.1.0", info: { title: "props", version: "1" },
+    paths: { "/items": { get: { responses: {200:{description:"ok",content:{"application/json":{schema:{type:"object",properties,required}}}}} } } },
+  });
+  const keys = {"a/b~": {type:"string"}};
+  const results = compare(spec(["a/b~"], {...keys, constructor:{type:"string"}}),spec([], keys));
+  expect(results.changes.some(x => x.kind === "property-removed" && x.pointer.endsWith("/constructor"))).toBe(true);
+  expect(results.changes.some(x => x.pointer.endsWith("/required/a~1b~0"))).toBe(true);
+});
+it("rejects impossible mocks and validates Unicode and enum bounds", () => {
+  expect(()=>mock({type:"object",required:["missing"]})).toThrow();
+  expect(()=>mock({type:"string",nullable:true, enum:["ok"]},null)).toThrow();
+  expect(mock({type:"string",maxLength:1},"💡")).toBe("💡");
+  expect(mock({type:"integer",minimum:1.1,maximum:2.2})).toBe(2);
+});

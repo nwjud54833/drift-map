@@ -154,9 +154,6 @@
   .studio .pair {
     grid-template-columns: 1fr;
   }
-  .studio .entry {
-    min-width: 590px;
-  }
   .studio header span {
     display: none;
   }

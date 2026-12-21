@@ -96,6 +96,7 @@ function validateSchema(value: unknown, label: string, modern=false): asserts va
   for (const key of ["nullable", "readOnly", "writeOnly", "deprecated", "uniqueItems", "additionalProperties"]) {
     if (value[key] !== undefined && typeof value[key] !== "boolean" && !(key === "additionalProperties" && isRecord(value[key]))) throw new OpenApiParseError(`${label}.${key} has an invalid value.`);
   }
+  if (value.enum !== undefined && (!Array.isArray(value.enum) || !value.enum.length)) throw new OpenApiParseError("Expected a non-empty enum array.");
   if (value.required !== undefined && (!Array.isArray(value.required) || !value.required.every((item) => typeof item === "string"))) throw new OpenApiParseError(`${label}.required must be an array of property names.`);
   if (value.properties !== undefined && !isRecord(value.properties)) throw new OpenApiParseError(`${label}.properties must be an object.`);
   if (Array.isArray(value.properties)) throw new OpenApiParseError(`${label}.properties must be an object.`);
@@ -180,10 +181,9 @@ export function parseOpenApiText(rawText: string): OpenApiContract {
   try {parsed=convertImport(parsed)} catch(e){throw new OpenApiParseError(e instanceof Error?e.message:"Invalid collection.")}
   validateParsedTree(parsed);
   const validJson = jsonValueSchema.safeParse(parsed);
-  if (!validJson.success || !isRecord(parsed)) throw new OpenApiParseError("The document must be an OpenAPI 3.0 object.");
-  if (typeof parsed.asyncapi === "string") throw new OpenApiParseError("AsyncAPI documents are not supported; import an OpenAPI 3.0 document.");
-  if (typeof parsed.swagger === "string") throw new OpenApiParseError("Swagger 2.0 is not supported yet; convert it to OpenAPI 3.0 first.");
-  if (typeof parsed.openapi !== "string") throw new OpenApiParseError("Missing OpenAPI version. Expected an OpenAPI 3.0 document.");
+  if (!validJson.success || !isRecord(parsed)) throw new OpenApiParseError("The document must be an OpenAPI 3.0 or 3.1 object.");
+  if (typeof parsed.asyncapi === "string") throw new OpenApiParseError("AsyncAPI documents are not supported; import an OpenAPI 3.0 or 3.1 document.");
+  if (typeof parsed.openapi !== "string") throw new OpenApiParseError("Missing OpenAPI version. Expected an OpenAPI 3.0 or 3.1 document.");
   if (!/^3\.[01]\.\d+(?:[-+].*)?$/.test(parsed.openapi)) throw new OpenApiParseError("Expected OpenAPI 3.0.x or 3.1.x.");
   const modern=parsed.openapi.startsWith("3.1.")
   if (!isRecord(parsed.info) || typeof parsed.info.title !== "string" || !parsed.info.title.trim() || typeof parsed.info.version !== "string" || !parsed.info.version.trim()) throw new OpenApiParseError("OpenAPI info.title and info.version are required.");
@@ -298,8 +298,12 @@ function addChange(output: OpenApiChange[], item: OpenApiChange): void {
 }
 
 function jsonEqual(a: unknown, b: unknown): boolean { return JSON.stringify(stable(a)) === JSON.stringify(stable(b)); }
+function valueSet(values: unknown[]) {
+  return new Set(values.map((item) => JSON.stringify(stable(item))));
+}
 function jsonSetEqual(a: unknown[], b: unknown[]): boolean {
-  return a.length === b.length && a.every((value) => b.some((candidate) => jsonEqual(value, candidate)));
+  const left = valueSet(a), right = valueSet(b);
+  return left.size === right.size && [...left].every((key) => right.has(key));
 }
 function compositionEqual(key: string, a: unknown, b: unknown): boolean {
   if (["allOf", "oneOf", "anyOf"].includes(key) && Array.isArray(a) && Array.isArray(b)) {
@@ -329,8 +333,9 @@ function compareSchema(before: unknown, after: unknown, pointer: string, request
   const beforeEnum = Array.isArray(before.enum) ? before.enum : null;
   const afterEnum = Array.isArray(after.enum) ? after.enum : null;
   if (!(beforeEnum !== null && afterEnum !== null && jsonSetEqual(beforeEnum, afterEnum)) && (beforeEnum !== null || afterEnum !== null)) {
-    const narrowed = beforeEnum === null ? afterEnum !== null : afterEnum !== null && afterEnum.every((value) => beforeEnum.some((old) => jsonEqual(value, old)));
-    const replaced = beforeEnum && afterEnum && !narrowed && beforeEnum.some(value => !afterEnum.some(next => jsonEqual(value, next)));
+    const previous = valueSet(beforeEnum ?? []), next = valueSet(afterEnum ?? []);
+    const narrowed = afterEnum !== null && (beforeEnum === null || [...next].every(key => previous.has(key)));
+    const replaced = beforeEnum && afterEnum && !narrowed && [...previous].some(key => !next.has(key));
     const severity = request ? (narrowed || replaced ? "breaking" : "safe") : (narrowed ? "safe" : "warning");
     const title = replaced ? "Enum values added and removed" : beforeEnum === null ? "Enum values constrained" : afterEnum === null ? "Enum constraint removed" : narrowed ? "Enum values removed" : "Enum values added";
     addChange(output, change(`${pointer}/enum`, "enum-changed", severity, title, request ? "Request enum changes alter the values callers may send." : "Response enum changes alter the values consumers may receive.", beforeEnum as JsonValue, afterEnum as JsonValue));
@@ -363,15 +368,15 @@ function compareSchema(before: unknown, after: unknown, pointer: string, request
   const afterRequired = new Set(Array.isArray(after.required) ? after.required.filter((item): item is string => typeof item === "string") : []);
   const beforeProps = isRecord(before.properties) ? before.properties : {};
   const afterProps = isRecord(after.properties) ? after.properties : {};
-  for (const field of new Set([...beforeRequired, ...afterRequired])) if (beforeRequired.has(field) !== afterRequired.has(field) && field in beforeProps && field in afterProps) {
+  for (const field of new Set([...beforeRequired, ...afterRequired])) if (beforeRequired.has(field) !== afterRequired.has(field) && Object.hasOwn(beforeProps, field) && Object.hasOwn(afterProps, field)) {
     const added = afterRequired.has(field);
     const severity = request ? (added ? "breaking" : "safe") : (added ? "warning" : "breaking");
-    addChange(output, change(`${pointer}/required/${field}`, "requiredness-changed", severity, added ? "Property became required" : "Property became optional", request ? "Request requiredness changes affect what callers must send." : "Response requiredness changes affect what consumers may rely on.", beforeRequired.has(field), afterRequired.has(field)));
+    addChange(output, change(`${pointer}/required/${escapePointerSegment(field)}`, "requiredness-changed", severity, added ? "Property became required" : "Property became optional", request ? "Request requiredness changes affect what callers must send." : "Response requiredness changes affect what consumers may rely on.", beforeRequired.has(field), afterRequired.has(field)));
   }
   for (const name of new Set([...Object.keys(beforeProps), ...Object.keys(afterProps)])) {
     const childPointer = `${pointer}/properties/${name.replace(/~/g, "~0").replace(/\//g, "~1")}`;
-    if (!(name in beforeProps)) addChange(output, change(childPointer, "property-added", request ? (afterRequired.has(name) ? "breaking" : "safe") : (afterRequired.has(name) ? "warning" : "safe"), "Property added", "A schema property was added. Requiredness is taken from the declared required list.", null, afterProps[name] as JsonValue));
-    else if (!(name in afterProps)) addChange(output, change(childPointer, "property-removed", request ? (beforeRequired.has(name) ? "breaking" : "safe") : "breaking", "Property removed", "A schema property was removed.", beforeProps[name] as JsonValue, null));
+    if (!Object.hasOwn(beforeProps, name)) addChange(output, change(childPointer, "property-added", request ? (afterRequired.has(name) ? "breaking" : "safe") : (afterRequired.has(name) ? "warning" : "safe"), "Property added", "A schema property was added. Requiredness is taken from the declared required list.", null, afterProps[name] as JsonValue));
+    else if (!Object.hasOwn(afterProps, name)) addChange(output, change(childPointer, "property-removed", request ? (beforeRequired.has(name) ? "breaking" : "safe") : "breaking", "Property removed", "A schema property was removed.", beforeProps[name] as JsonValue, null));
     else compareSchema(beforeProps[name], afterProps[name], childPointer, request, output);
   }
   if (!jsonEqual(before.items, after.items) && (before.items !== undefined || after.items !== undefined)) compareSchema(before.items, after.items, `${pointer}/items`, request, output);
@@ -422,7 +427,14 @@ export function compareOpenApiContracts(before: OpenApiContract, after: OpenApiC
     const oldAuth=oldOp.security??[],newAuth=newOp.security??[]
     if(!jsonSetEqual(oldAuth,newAuth)){
       const publicNow=!newAuth.length||newAuth.some(s=>isRecord(s)&&!Object.keys(s).length)
-      const removed=!oldAuth.length||oldAuth.some(a=>!newAuth.some(b=>jsonEqual(a,b)))
+      // Alternatives are OR, schemes inside an alternative are AND. Removing
+      // a required scope or scheme keeps existing callers compatible.
+      const removed = !publicNow && (!oldAuth.length || oldAuth.some(old => !newAuth.some(next =>
+        isRecord(old) && isRecord(next) && Object.entries(next).every(([scheme, scopes]) => {
+          const had = old[scheme];
+          return Array.isArray(had) && Array.isArray(scopes) && scopes.every(scope => had.includes(scope));
+        })
+      )))
       addChange(output,change(operationPointer+"/security","parameter-changed",removed&&!publicNow?"breaking":"warning","Authentication requirements changed","Verify credentials and OAuth scopes for existing callers.",null,null))
     }
     const oldParams = new Map(oldOp.parameters.map((parameter) => [isRecord(parameter) ? `${String(parameter.in)}:${String(parameter.name)}` : "", parameter]));
@@ -442,7 +454,7 @@ export function compareOpenApiContracts(before: OpenApiContract, after: OpenApiC
           else if (oldSchema !== undefined && newSchema === undefined) addChange(output, change(contentPointer, "parameter-changed", "breaking", "Parameter representation removed", "A request parameter no longer accepts a content representation.", oldSchema, null));
           else compareSchema(oldSchema, newSchema, contentPointer, true, output);
         }
-        if (isRecord(left) && isRecord(right) && left.required !== right.required) addChange(output, change(`${pointer}/required`, "parameter-changed", right.required === true ? "breaking" : "safe", "Parameter requiredness changed", "Making a request parameter required can break existing callers; making it optional relaxes the request contract.", left.required === true, right.required === true));
+        if (isRecord(left) && isRecord(right) && (left.required === true) !== (right.required === true)) addChange(output, change(`${pointer}/required`, "parameter-changed", right.required === true ? "breaking" : "safe", "Parameter requiredness changed", "Making a request parameter required can break existing callers; making it optional relaxes the request contract.", left.required === true, right.required === true));
         const serializationKeys = ["style", "explode", "allowReserved", "allowEmptyValue"];
         if (isRecord(left) && isRecord(right) && serializationKeys.some((name) => left[name] !== right[name])) addChange(output, change(`${pointer}/serialization`, "parameter-changed", "warning", "Parameter serialization changed", "Parameter encoding changed; compatibility depends on client and server serialization behavior.", left as JsonValue, right as JsonValue));
       }

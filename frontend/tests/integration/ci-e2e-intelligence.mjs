@@ -73,10 +73,15 @@ async function main() {
       { name: "authjs.session-token", value: userToken, url: baseUrl, httpOnly: true, sameSite: "Lax" },
     ]);
     const userPage = await userCtx.newPage();
+    userPage.on("response", (res) => {
+      const path = new URL(res.url()).pathname;
+      if (res.status() >= 400 && !([403, 404].includes(res.status()) &&
+        ["/admin/ai", "/api/v1/admin/ai"].includes(path))) errors.push("Unexpected customer HTTP " + res.status());
+    });
     const deniedPage = await userPage.goto(`${baseUrl}/admin/ai`, { waitUntil: "domcontentloaded" });
     const deniedApi = await userPage.evaluate(async () => (await fetch("/api/v1/admin/ai")).status);
     console.log("Non-owner /admin/ai status:", deniedPage?.status(), "API:", deniedApi);
-    if ((deniedPage?.status() ?? 200) < 400 || ![403, 404].includes(deniedApi)) {
+    if (![403, 404].includes(deniedPage?.status()) || ![403, 404].includes(deniedApi)) {
       throw new Error(`Expected non-owner denial, got page=${deniedPage?.status()} api=${deniedApi}`);
     }
     await userCtx.close();
@@ -87,6 +92,12 @@ async function main() {
       { name: "authjs.session-token", value: ownerToken, url: baseUrl, httpOnly: true, sameSite: "Lax" },
     ]);
     const page = await ownerCtx.newPage();
+    page.on("response", (res) => {
+      if (res.status() < 400) return;
+      // Avoid logging query strings, fragments, secrets, dynamic IDs or response bodies.
+      const path = new URL(res.url()).pathname.replace(/\/[^/]*[0-9a-f]{8}[^/]*/gi, "/:id");
+      errors.push(`HTTP ${res.status()} ${res.request().method()} ${path}`);
+    });
     page.on("pageerror", () => errors.push("pageerror"));
     page.on("console", (msg) => {
       if (msg.type() === "error") errors.push("console.error");
@@ -154,7 +165,7 @@ async function main() {
   }
 }
 
-main().catch((err) => {
-  console.error("AI E2E failed:", err?.message ?? err);
+main().catch(() => {
+  console.error("AI E2E failed. Sensitive diagnostics suppressed.");
   process.exit(1);
 });

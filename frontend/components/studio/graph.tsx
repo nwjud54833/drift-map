@@ -52,7 +52,7 @@ export default function Graph({
   const related = new Set(
     focus
       ? [
-          ...trace(model?.affected ?? new Map(), focus),
+          ...trace(model?.affected ?? new Map(), focus).slice(-48),
           ...(model?.edges.get(focus) ?? []),
           ...list.filter((k) => model?.edges.get(k)?.has(focus)),
         ]
@@ -173,6 +173,7 @@ export default function Graph({
               background: "black",
             }}
             onPointerDown={(e) =>
+              !(e.target as Element).closest('[role="button"]') &&
               e.currentTarget.setPointerCapture(e.pointerId)
             }
             onPointerMove={(e) => {

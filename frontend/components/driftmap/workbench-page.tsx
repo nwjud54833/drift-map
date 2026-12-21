@@ -235,6 +235,7 @@ export function WorkbenchPage({ billing = true }: { billing?: boolean } = {}) {
   }, [searchParams, setCenterMode]);
 
   const [studio,setStudio]=useState(false);
+  const studioTrigger = useRef<HTMLElement | null>(null);
   const isReadOnlyReview = Boolean(reviewParam);
   const active = reviewPreview?.workspace ?? (workspaces.find((workspace) => workspace.id === activeId) ?? null);
   const baseline = reviewPreview?.baseline ?? (snapshots.find((snapshot) => snapshot.id === active?.baselineSnapshotId) ?? null);
@@ -1045,9 +1046,12 @@ export function WorkbenchPage({ billing = true }: { billing?: boolean } = {}) {
           else await saveWorkspace(next)
           setWorkspaces(current=>current.map(w=>w.id===active.id?next:w))
         }
-      }} onClose={()=>setStudio(false)} />}
+      }} onClose={() => {
+        setStudio(false);
+        requestAnimationFrame(() => studioTrigger.current?.focus());
+      }} />}
       {!isReadOnlyReview && <WorkbenchToolbar
-        onAnalyze={()=>setStudio(true)}
+        onAnalyze={(trigger) => { studioTrigger.current = trigger; setStudio(true); }}
         onAsk={()=>setAsk("")}
         workspaces={workspaces}
         active={active}

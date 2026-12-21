@@ -1,4 +1,6 @@
-# Phase 5 local verification
+# Phase 5 local verification at 4e5efa1
+
+Historical baseline. See [Phase 5.11 validation](phase5-validation.md) for the current results, including 722 passing cases, the installed VS Code extension host, and the follow-up on the 503.
 
 Review base is draft PR #29 at 98f408573922023df860b54f453392217496e74b. All checks below concern a local worktree, synthetic contracts and a dedicated local test database. No production verification is implied. Full checks were grouped across phases and repeated on the integrated candidate. There is no independent six-width or build certification for each intermediate commit.
 
@@ -43,4 +45,4 @@ The local script took 1.28–1.31 s from opening Inputs to observing Studio rows
 
 ## Release decision
 
-Ready for local review. Hold production until PR #29 dependency order, protected remote checks, Vercel preview authorization, hosted role compatibility, backup/rollback, OAuth smoke, real extension-host interaction and the intermittent 503 have been resolved. Additional coverage still needed for very large contracts, every unsupported schema edge, browser printing, assistive technology, historical restore across multiple devices, and manual invitation exchange. No claim of full JSON Schema coverage, automatic consumer discovery or shared live document editing.
+Superseded by the Phase 5.11 engineering review.
