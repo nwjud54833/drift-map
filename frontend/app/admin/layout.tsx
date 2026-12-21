@@ -13,6 +13,7 @@ export const metadata: Metadata = {
 const ADMIN_NAV_ITEMS = [
   { href: "/admin", label: "Overview" },
   { href: "/admin/analytics", label: "Analytics" },
+  { href: "/admin/ai", label: "Intelligence" },
   { href: "/admin/monitors", label: "Monitors" },
   { href: "/admin/commerce", label: "Subscriptions" },
   { href: "/admin/users", label: "Users" },

@@ -1,0 +1,38 @@
+.dm-ai-trigger,
+.dm-ai-options summary {
+  border: 1px solid #454545;
+  border-radius: 6px;
+  padding: 5px 10px;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.dm-ai-options {
+  margin-bottom: 12px;
+  color: #eee;
+  font-size: 13px;
+}
+.dm-ai-options button {
+  display: block;
+  text-align: left;
+  padding: 6px;
+  width: 100%;
+}
+.dm-ai-options button:hover {
+  background: #1d1d1d;
+}
+@media (max-width: 760px) {
+  #view-workbench .dm-toolbar .dm-compare-tools {
+    grid-column: 1/-1;
+    grid-row: 2;
+    display: flex;
+  }
+  #view-workbench .dm-toolbar .dm-cloud-tools {
+    grid-row: 1;
+    grid-column: 2;
+  }
+  #view-workbench .dm-toolbar .dm-compare-tools .dm-ai-trigger {
+    flex: none;
+    padding: 4px 10px;
+  }
+}
