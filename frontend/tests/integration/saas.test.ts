@@ -1128,3 +1128,16 @@ it("transfers only to a confirmed member and removes the previous owner's access
  session.id=userId
  expect((await read()).status).toBe(404)
 })
+
+it("rejects an expired invitation without granting review access", async () => {
+  const team = await import("@/app/api/v1/team/route");
+  const {workspaceId: id} = await (await workspace()).params;
+  const target = await customer();
+  const invite = await team.POST(post({id,command:{action:"invite",role:"editor",target}}));
+  expect(invite.status).toBe(200);
+  await db.reviewInvite.updateMany({where:{workspaceId:id},data:{expiresAt:new Date(0)}});
+  session.id = target;
+  const token = (await invite.json()).token;
+  expect((await team.POST(post({id,command:{action:"accept",token,confirm:true}}))).status).toBe(404);
+  expect(await db.reviewMember.count({where:{workspaceId:id}})).toBe(0);
+});

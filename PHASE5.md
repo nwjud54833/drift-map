@@ -35,3 +35,7 @@ See extensions/vscode/README.md for local packaging, commands and exposure limit
 ## 5.9 GraphQL
 
 Open Contract studio → GraphQL. Import SDL or introspection JSON including __schema. Schema analysis is a separate local worker with a 2 MiB input limit and 15 second timeout. Output nullability widening, input narrowing, removals and required arguments are breaking. Enum/union growth and default changes need review. Use /graphql/Type/field in declared dependencies. The inspection does not run operations, prove resolver behavior or interpret custom directive semantics. Reports use generic schema labels. No schema is synced.
+
+## 5.10 Review and handoff
+
+Read the [buyer and operator guide](docs/phase5-handoff.md) and [verification record](docs/phase5-verification.md). The public docs describe local analysis and import boundaries. The legacy /contract-atlas redirect and gated Sell Micro SaaS backlink remain. No external AI, billing or infrastructure activation is required.

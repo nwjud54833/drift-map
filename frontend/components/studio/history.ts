@@ -1,7 +1,10 @@
 import type { ContractSnapshot, ContractDirection } from "@/lib/contract/types";
 import { analyze } from "./analysis";
 export function timeline(
-  items: ContractSnapshot[],
+  items: Pick<
+    ContractSnapshot,
+    "id" | "versionLabel" | "createdAt" | "contract"
+  >[],
   direction: ContractDirection,
 ) {
   const ordered = items

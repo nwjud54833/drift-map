@@ -1,4 +1,4 @@
-import { useRef, useMemo, useState } from "react";
+import { useRef, useMemo, useState, useEffect } from "react";
 import { impact, trace } from "./impact";
 import type { Analysis } from "./analysis";
 import { download } from "./timeline";
@@ -18,6 +18,23 @@ export default function Graph({
   const [zoom, scale] = useState(1),
     [xy, pan] = useState([0, 0]);
   const svg = useRef<SVGSVGElement>(null);
+  const [columns, setColumns] = useState(3);
+  useEffect(() => {
+    const mobile = window.matchMedia("(max-width: 650px)");
+    const tablet = window.matchMedia("(max-width: 900px)");
+    const resize = () => {
+      setColumns(mobile.matches ? 1 : tablet.matches ? 2 : 3);
+      reset();
+    };
+    resize();
+    mobile.addEventListener("change", resize);
+    tablet.addEventListener("change", resize);
+    return () => {
+      mobile.removeEventListener("change", resize);
+      tablet.removeEventListener("change", resize);
+    };
+  }, []);
+  const width = columns * 300;
   const data = useMemo(() => {
     try {
       return impact(text, result.rows);
@@ -43,22 +60,23 @@ export default function Graph({
   );
   const nodes = [...related].slice(0, 48);
   const point = (i: number) => [
-    10 + (i % 3) * 300,
-    18 + Math.floor(i / 3) * 78,
+    10 + (i % columns) * 300,
+    18 + Math.floor(i / columns) * 78,
   ];
-  const height = Math.max(180, Math.ceil(nodes.length / 3) * 78 + 30);
+  const height = Math.max(180, Math.ceil(nodes.length / columns) * 78 + 42);
   function save(png: boolean) {
     if (!svg.current) return;
     const clone = svg.current.cloneNode(true) as SVGSVGElement;
     clone.querySelector("g")?.removeAttribute("transform");
-    clone.setAttribute("width", "900");
+    clone.removeAttribute("style");
+    clone.setAttribute("width", String(width));
     clone.setAttribute("height", String(height));
     const source = new XMLSerializer().serializeToString(clone);
     if (!png) return download(source, "dependencies.svg", "image/svg+xml");
     const image = new Image();
     image.onload = () => {
       const c = document.createElement("canvas");
-      c.width = 1800;
+      c.width = width * 2;
       c.height = height * 2;
       c.getContext("2d")!.drawImage(image, 0, 0, c.width, c.height);
       const a = document.createElement("a");
@@ -148,19 +166,35 @@ export default function Graph({
           )}
           <svg
             ref={svg}
-            viewBox={"0 0 900 " + height}
-            style={{ width: "100%", touchAction: "none", background: "black" }}
+            viewBox={"0 0 " + width + " " + height}
+            style={{
+              width: "100%",
+              touchAction: columns === 1 && zoom === 1 ? "pan-y" : "none",
+              background: "black",
+            }}
             onPointerDown={(e) =>
               e.currentTarget.setPointerCapture(e.pointerId)
             }
             onPointerMove={(e) => {
-              if (e.buttons === 1)
-                pan(([x, y]) => [
-                  x + (900 * e.movementX) / e.currentTarget.clientWidth,
-                  y + (900 * e.movementY) / e.currentTarget.clientWidth,
-                ]);
+              if (e.buttons !== 1) return;
+              const unit = width / e.currentTarget.clientWidth;
+              const dx = e.movementX * unit,
+                dy = e.movementY * unit;
+              pan(([x, y]) => [x + dx, y + dy]);
             }}
           >
+            <defs>
+              <marker
+                id="impact-tip"
+                markerWidth="6"
+                markerHeight="6"
+                refX="5"
+                refY="3"
+                orient="auto"
+              >
+                <path d="M0 0L6 3L0 6Z" fill="#ddd" />
+              </marker>
+            </defs>
             <rect width="100%" height="100%" fill="#050505" />
             <g
               transform={"translate(" + xy.join(" ") + ") scale(" + zoom + ")"}
@@ -174,19 +208,15 @@ export default function Graph({
                   return (
                     <path
                       key={k + " " + to}
+                      markerEnd="url(#impact-tip)"
                       d={
-                        "M" +
-                        (x + 136) +
-                        " " +
-                        (y + 38) +
-                        " Q" +
-                        (u + 130) +
-                        " " +
-                        (y + 74) +
-                        " " +
-                        (u + 130) +
-                        " " +
-                        v
+                        columns === 1 && Math.abs(i - j) > 1
+                          ? `M${x + 272} ${y + 20} H293 V${v + 20} H${u + 273}`
+                          : y === v
+                            ? `M${x + 136} ${y + 38} C${x + 136} ${y + 78} ${u + 136} ${v + 78} ${u + 136} ${v + 39}`
+                            : y < v
+                              ? `M${x + 136} ${y + 38} C${x + 136} ${y + 66} ${u + 136} ${v - 23} ${u + 136} ${v - 1}`
+                              : `M${x + 136} ${y} C${x + 136} ${y - 30} ${u + 136} ${v + 66} ${u + 136} ${v + 39}`
                       }
                       stroke={model.affected.has(k) ? "#ff4856" : "#aaa"}
                       strokeWidth="2"
@@ -196,7 +226,25 @@ export default function Graph({
                 });
               })}
               {nodes.map((k, i) => (
-                <g key={k} transform={"translate(" + point(i).join(" ") + ")"}>
+                <g
+                  role="button"
+                  aria-label={"Inspect " + k}
+                  tabIndex={0}
+                  style={{ cursor: "pointer" }}
+                  onClick={() => {
+                    select(k);
+                    reset();
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      select(k);
+                      reset();
+                    }
+                  }}
+                  key={k}
+                  transform={"translate(" + point(i).join(" ") + ")"}
+                >
                   <title>{k}</title>
                   <rect
                     width="272"

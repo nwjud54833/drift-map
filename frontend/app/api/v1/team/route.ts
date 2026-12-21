@@ -69,7 +69,15 @@ export async function GET() {
 }
 async function locked(tx: Tx, id: string) {
   await tx.$queryRaw`SELECT id FROM "Workspace" WHERE id=${id}::uuid FOR UPDATE`;
-  return tx.workspace.findUnique({ where: { id } });
+  return tx.workspace.findUnique({
+    where: { id },
+    select: {
+      userId: true,
+      baselineSnapshotId: true,
+      candidateSnapshotId: true,
+      direction: true,
+    },
+  });
 }
 export async function POST(req: Request) {
   const auth = await requireAuthenticatedMutation(req, {
@@ -181,6 +189,12 @@ export async function POST(req: Request) {
           return denied();
         if (invite.role === "owner") {
           if (!mine || issuer !== "owner") return denied();
+          // Other workspace mutations hold their owner's subscription lock.
+          // A transfer must serialize with them without waiting in reverse lock order.
+          const previous = await tx.$queryRaw<
+            { userId: string }[]
+          >`SELECT "userId" FROM "Subscription" WHERE "userId"=${w.userId} FOR UPDATE SKIP LOCKED`;
+          if (!previous.length) return conflict();
           if (await tx.monitor.count({ where: { workspaceId: id } }))
             return apiError(
               "Transfer is blocked while monitoring is attached.",

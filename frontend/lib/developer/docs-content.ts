@@ -76,7 +76,7 @@ const ENRICHMENTS: Record<string, ArticleEnrichment> = {
         id: "overview",
         heading: "What DriftMap compares",
         paragraphs: [
-          "DriftMap infers structural API contracts from JSON payload samples or reads OpenAPI 3.0.x specifications in JSON or YAML. It compares a baseline against a candidate and groups every difference into four severity tiers: breaking, warning, safe, and info.",
+          "DriftMap infers structural API contracts from JSON payload samples or reads OpenAPI 3.0.x or 3.1.x specifications in JSON or YAML. It compares a baseline against a candidate and groups every difference into four severity tiers: breaking, warning, safe, and info.",
         ],
         table: {
           headers: ["Surface", "Runs where", "Account required"],
@@ -87,6 +87,15 @@ const ENRICHMENTS: Record<string, ArticleEnrichment> = {
             ["GitHub Action & Cloud Sync", "CI runner + DriftMap API", "Yes (scoped bearer token)"],
           ],
         },
+      },
+      {
+        id: "contract-studio",
+        heading: "Inspect changes in Contract studio",
+        paragraphs: [
+          "Open Workbench, choose Inputs and select Contract studio. Compare two saved versions, annotate releases in Time machine or declare field dependencies in Impact. The similarity score is advisory. A suggested rename never clears a breaking change.",
+          "GraphQL accepts schema definitions and introspection JSON in a separate local editor. The Playground simulates JSON responses without sending requests. Reports omit raw samples but may contain sensitive field names.",
+          "Sign in and visit /team for account-bound review invitations. Reviewers see paths and activity. Only owners can access raw samples through the private workspace API."
+        ],
       },
       {
         id: "quick-example",
@@ -106,7 +115,7 @@ const ENRICHMENTS: Record<string, ArticleEnrichment> = {
         id: "pipeline",
         heading: "Three-stage comparison pipeline",
         bullets: [
-          "Parse & validate: detect JSON sample object, sample array, or OpenAPI 3.0.x JSON/YAML (max 2 MiB per document).",
+          "Parse & validate: detect JSON sample object, sample array, or OpenAPI 3.0.x or 3.1.x JSON/YAML (max 2 MiB per document).",
           "Normalize to ContractNode paths: object properties map to JSON pointers and array items fold under /* wildcards.",
           "Classify in direction: evaluate removals, additions, type shifts, nullability, requiredness, enums, and constraints for response, request, or event direction.",
         ],
@@ -231,7 +240,7 @@ const ENRICHMENTS: Record<string, ArticleEnrichment> = {
         id: "two-sources",
         heading: "Inferred vs declared contracts",
         paragraphs: [
-          "JSON samples produce an InferredContract with rootKinds, observed nodes, a fingerprint, and inferenceVersion: 1. OpenAPI 3.0.x files produce an OpenApiContract containing extracted operations, parameters, request bodies, and response schemas.",
+          "JSON samples produce an InferredContract with rootKinds, observed nodes, a fingerprint, and inferenceVersion: 1. OpenAPI 3.0.x or 3.1.x files produce an OpenApiContract containing extracted operations, parameters, request bodies, and response schemas.",
         ],
       },
       {
@@ -473,7 +482,7 @@ const ENRICHMENTS: Record<string, ArticleEnrichment> = {
         id: "supported",
         heading: "Supported OpenAPI subset",
         bullets: [
-          "OpenAPI 3.0.x in JSON or YAML (up to 2 MiB).",
+          "OpenAPI 3.0.x or 3.1.x in JSON or YAML (up to 2 MiB).",
           "Local structural #/... $ref expansion (circular references are marked without infinite recursion).",
           "HTTP operations, parameters, request bodies, response status codes, enums, nullability, requiredness, and supported validation constraints.",
         ],
@@ -483,8 +492,8 @@ const ENRICHMENTS: Record<string, ArticleEnrichment> = {
         heading: "Explicitly rejected",
         callout: {
           tone: "warning",
-          title: "No implicit conversion or remote fetching",
-          body: "External $ref URLs are never fetched. OpenAPI 3.1, Swagger 2.0, and AsyncAPI documents are rejected rather than converted implicitly.",
+          title: "Import boundaries",
+          body: "External $ref URLs are never fetched. AsyncAPI and advanced JSON Schema keywords such as $dynamicRef are unsupported. Swagger 2.0 inline parameters and Postman v2.1 saved JSON examples can be converted. Imported scripts never run.",
         },
       },
     ],
@@ -843,7 +852,7 @@ const ENRICHMENTS: Record<string, ArticleEnrichment> = {
         heading: "Common input errors",
         bullets: [
           "Empty array [] or primitive top-level JSON.",
-          "Malformed YAML or OpenAPI 3.1 / Swagger 2.0 / AsyncAPI headers.",
+          "Malformed YAML, unsupported schema constraints or AsyncAPI headers.",
           "External $ref links (DriftMap never fetches remote schemas).",
           "Documents exceeding the 2 MiB UTF-8 byte cap.",
         ],
@@ -905,7 +914,7 @@ const ENRICHMENTS: Record<string, ArticleEnrichment> = {
           headers: ["Question", "Answer"],
           rows: [
             ["Do I need an account?", "No for the docs playground, local Workbench, and offline CLI comparisons."],
-            ["Can I compare YAML?", "Yes, for OpenAPI 3.0.x documents up to 2 MiB."],
+            ["Can I compare YAML?", "Yes, for OpenAPI 3.0.x or 3.1.x documents up to 2 MiB."],
             ["Can a read token promote a baseline?", "No. Promotion requires a separate promote-scoped token."],
             ["Are SDKs published on npm or PyPI?", "Not yet. Both packages remain private local candidates in this repo."],
             ["Why did my diff return zero findings?", "Verify both inputs, direction (request/response/event), and whether samples cover optional fields."],

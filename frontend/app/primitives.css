@@ -531,3 +531,21 @@
   .theme-toggle-label { display: none; }
   .theme-toggle button { padding: 0 var(--space-1); }
 }
+
+/* Shared keyboard and narrow viewport treatment, including account and admin pages. */
+:is(header,nav,main,footer) :is(a,button,summary,select,textarea,input):focus-visible {
+  outline: 2px solid var(--dm-silver, #c0c0c0);
+  outline-offset: 2px;
+}
+main :is(h1,h2,h3) { text-wrap: balance; }
+main :is(code,kbd) { font-variant-ligatures: none; }
+main :is(td,th,time,output) { font-variant-numeric: tabular-nums; }
+main :is(p,td,form label) { overflow-wrap: anywhere; }
+main :is(input,textarea,select), .dm-docs-shell pre { max-width:100%; }
+@media (max-width: 650px) {
+  main form :is(select,textarea,input:not([type="checkbox"]):not([type="radio"])) { min-height:44px; font-size:16px; }
+  main form button { min-height:42px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(header,nav,main,footer) :is(a,button,details,summary) { transition:none !important; animation:none !important; }
+}

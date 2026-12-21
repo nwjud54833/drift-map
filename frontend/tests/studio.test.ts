@@ -167,3 +167,9 @@ it("handles 3.1 null unions, security and saved Postman examples without scripts
     }),
   ).toMatchObject({ operations: [{ path: "/x" }] });
 });
+
+it("matches only pointer segment boundaries in both directions", () => {
+  const rows=analyze(infer({order:{id:1}, lines:[1]}),infer({order:{}, extra:true}),"response").rows
+  const model=impact("/order -> app:shop\n/lines/* -> service:orders\n/orders -> app:other",rows)
+  expect(model.consumers.sort()).toEqual(["app:shop","service:orders"])
+})

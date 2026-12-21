@@ -42,7 +42,7 @@ function validate(text: string): ValidationState {
   if (!result.ok) return { state: "invalid", message: result.message };
   if (result.format === "openapi") {
     const operations = result.artifact.format === "openapi" ? result.artifact.contract.operations.length : 0;
-    return { state: "valid", message: `✓ OpenAPI 3.0 · ${operations} operation${operations === 1 ? "" : "s"}` };
+    return { state: "valid", message: `✓ OpenAPI ${result.artifact.format === "openapi" ? result.artifact.contract.version : ""} · ${operations} operation${operations === 1 ? "" : "s"}` };
   }
   const samples = result.artifact.format === "samples" ? result.artifact.samples.length : 0;
   return { state: "valid", message: `✓ Valid JSON · ${samples} sample${samples === 1 ? "" : "s"}` };
@@ -112,7 +112,7 @@ export const WorkbenchInputPane = forwardRef<WorkbenchInputHandle, WorkbenchInpu
         <EditorBlock
           side="before"
           label="Baseline"
-          hint={<>Paste a single JSON object, an array of payloads <code className="text-[#9496A1]">[sample1, sample2]</code>, or an OpenAPI 3.0 document.</>}
+          hint={<>Paste a single JSON object, an array of payloads <code className="text-[#9496A1]">[sample1, sample2]</code>, or a supported OpenAPI, Swagger 2.0 or Postman v2.1 document.</>}
           value={drafts.before}
           snapshot={baseline}
           active={activeSide === "before"}
