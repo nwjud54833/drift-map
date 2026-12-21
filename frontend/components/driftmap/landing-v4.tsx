@@ -14,7 +14,7 @@ function Workflow() {
     <section id="how" className="atlas-section">
       <div><div className="atlas-label">01 / How it works</div><h2>From payload to<br/>consumer impact.</h2></div>
       <div className="atlas-steps">
-        <div><h3>Infer the contract</h3><p>Start with a baseline and a candidate. DriftMap infers field types, presence and nullability from JSON samples, or reads an OpenAPI 3.0 contract.</p></div>
+        <div><h3>Infer the contract</h3><p>Start with a baseline and a candidate. DriftMap infers field types, presence and nullability from JSON samples, or reads a supported OpenAPI 3.0 or 3.1 contract.</p></div>
         <div><h3>Compare by path</h3><p>DriftMap matches fields by JSON pointer, grouping array items under <code>{"/*"}</code>. Choose request, response or event direction to check compatibility.</p></div>
         <div><h3>Inspect the evidence</h3><p>Select a breaking, warning, safe or info finding to review the rule and evidence. For example, dropping a required currency field can leave a payment consumer unable to interpret the amount.</p></div>
         <details id="limits"><summary>What are the limits of inference?</summary><p>Samples only describe observed values. A missing example can hide an optional field, and a structural comparison cannot detect a change in business meaning.</p></details>
@@ -69,7 +69,7 @@ export function PricingSection({ onOpenWorkbench }: { onOpenWorkbench: () => voi
     </div>
     <div className="atlas-steps">
       <h3>Team CI Cloud · Early access</h3>
-      <p>Join the waitlist for shared default-branch baselines, automatic PR comparisons and team review history.</p>
+      <p>Sign in to review changes with invited teammates. Join the waitlist for shared default-branch baselines and automatic PR comparisons.</p>
       {checkoutUrl && <a className="btn bp" href={checkoutUrl} target="_blank" rel="noopener noreferrer">Upgrade to Team CI Cloud ↗</a>}
       {!submitted && <form aria-label="Request Team Cloud early access" onSubmit={requestEarlyAccess} noValidate>
         <label>Email<input type="email" name="email" required autoComplete="email" maxLength={254} placeholder="you@company.com" value={email} onChange={e=>setEmail(e.target.value)} /></label>

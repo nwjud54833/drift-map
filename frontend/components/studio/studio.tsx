@@ -67,7 +67,9 @@ export default function Studio({
     >
       <header>
         <strong>Contract studio</strong>
-        <span>Local analysis · {direction}</span>
+        <span>
+          Local analysis · {tab === "GraphQL" ? "GraphQL schema" : direction}
+        </span>
         <button onClick={onClose}>Close</button>
       </header>
       <nav>
@@ -90,24 +92,26 @@ export default function Studio({
           <Graphql Viewer={Explore} />
         ) : (
           <>
-            <div className="tools">
-              {[first, second].map((id, i) => (
-                <label key={i}>
-                  {i ? "Candidate" : "Baseline"}{" "}
-                  <select
-                    value={id}
-                    onChange={(e) => (i ? right : left)(e.target.value)}
-                  >
-                    <option value="">Choose snapshot</option>
-                    {snapshots.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.versionLabel} · {s.createdAt.slice(0, 10)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              ))}
-            </div>
+            {(tab === "Compare" || tab === "Reports" || tab === "Impact") && (
+              <div className="tools versions">
+                {[first, second].map((id, i) => (
+                  <label key={i}>
+                    {i ? "Candidate" : "Baseline"}{" "}
+                    <select
+                      value={id}
+                      onChange={(e) => (i ? right : left)(e.target.value)}
+                    >
+                      <option value="">Choose snapshot</option>
+                      {snapshots.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.versionLabel} · {s.createdAt.slice(0, 10)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ))}
+              </div>
+            )}
             {tab === "Reports" &&
               (result && a && b ? (
                 <Reports
@@ -217,6 +221,7 @@ function Explore({ result }: { result: Analysis }) {
   }
   function reset() {
     select(0);
+    offset(0);
     table.current?.scrollTo(0, 0);
   }
   return (
@@ -279,8 +284,21 @@ function Explore({ result }: { result: Analysis }) {
         <button onClick={() => jump(index - 1)}>Previous</button>
         <button onClick={() => jump(index + 1)}>Next</button>
       </div>
+      <div className="columns" aria-hidden="true">
+        <span>Severity</span>
+        <span>Field or operation</span>
+        {view === "Split" ? (
+          <>
+            <span>Baseline</span>
+            <span>Candidate</span>
+          </>
+        ) : (
+          <span>Change</span>
+        )}
+      </div>
       <div
         className="scroll"
+        style={{ height: `min(${Math.max(66, 44 * rows.length + 3)}px,36dvh)` }}
         ref={table}
         onScroll={(e) => offset(e.currentTarget.scrollTop)}
       >
@@ -291,6 +309,7 @@ function Explore({ result }: { result: Analysis }) {
               style={{ top: (start + i) * 44 }}
               className="entry"
               title={r.pointer}
+              aria-label={[r.severity, r.pointer || "/", r.title, "Baseline " + r.left, "Candidate " + r.right].join(" · ")}
               aria-pressed={index === i + start}
               onClick={() => {
                 select(start + i);

@@ -167,3 +167,57 @@ it("handles 3.1 null unions, security and saved Postman examples without scripts
     }),
   ).toMatchObject({ operations: [{ path: "/x" }] });
 });
+
+it("matches only pointer segment boundaries in both directions", () => {
+  const rows=analyze(infer({order:{id:1}, lines:[1]}),infer({order:{}, extra:true}),"response").rows
+  const model=impact("/order -> app:shop\n/lines/* -> service:orders\n/orders -> app:other",rows)
+  expect(model.consumers.sort()).toEqual(["app:shop","service:orders"])
+})
+
+it("distinguishes tightening OAuth scopes from relaxing them", () => {
+  const spec = (scopes: string[]) => ({
+    openapi: "3.1.0", info: { title: "scope", version: "1" },
+    paths: { "/items": { get: { security: [{oauth: scopes}], responses: {200:{description:"ok"}} } } },
+  });
+  expect(() => infer(spec(Array(257).fill("read")))).toThrow();
+  const one = spec(["read"]), two = spec(["read","edit"]);
+  expect(compare(one, two).breaking).toBe(true);
+  expect(compare(two, one).changes[0].severity).toBe("warning");
+  expect(compare(two, spec(["edit","read"])).changes).toHaveLength(0);
+});
+it("compares own properties and escapes required-field pointers", () => {
+  const spec = (required: string[], properties: object) => ({
+    openapi: "3.1.0", info: { title: "props", version: "1" },
+    paths: { "/items": { get: { responses: {200:{description:"ok",content:{"application/json":{schema:{type:"object",properties,required}}}}} } } },
+  });
+  const keys = {"a/b~": {type:"string"}};
+  const results = compare(spec(["a/b~"], {...keys, constructor:{type:"string"}}),spec([], keys));
+  expect(results.changes.some(x => x.kind === "property-removed" && x.pointer.endsWith("/constructor"))).toBe(true);
+  expect(results.changes.some(x => x.pointer.endsWith("/required/a~1b~0"))).toBe(true);
+});
+it("rejects impossible mocks and validates Unicode and enum bounds", () => {
+  expect(()=>mock({type:"object",required:["missing"]})).toThrow();
+  expect(()=>mock({type:"string",nullable:true, enum:["ok"]},null)).toThrow();
+  expect(mock({type:"string",maxLength:1},"💡")).toBe("💡");
+  expect(mock({type:"integer",minimum:1.1,maximum:2.2})).toBe(2);
+});
+
+it("keeps history aligned with Studio without disclosing samples or unchanged rows", () => {
+  const spec = infer({ openapi: "3.0.3", info: { title: "Cart", version: "1" }, paths: { "/cart": { get: { responses: { "200": { description: "Cart" } } } } } });
+  const base = infer({ customer_id: "private", same: 1 });
+  const next = infer({ customerId: "private", same: 1 });
+  const snapshots = [base, base, next, spec].map((contract, i) => ({
+    id: String(i), versionLabel: "v" + i, createdAt: new Date(i * 1000).toISOString(), contract,
+  }));
+  const history = timeline(snapshots, "response");
+  expect(history[1]).toMatchObject({ score: 100, changes: [] });
+  expect(history[3].score).toBeNull();
+  for (let i = 1; i < snapshots.length; i++) {
+    const full = analyze(snapshots[i - 1].contract, snapshots[i].contract, "response");
+    expect(history[i].score).toBe(full.score);
+    expect(history[i].changes).toEqual(full.rows
+      .filter(row => row.severity !== "unchanged")
+      .map(({ pointer, severity, title }) => ({ pointer, severity, title })));
+  }
+  expect(JSON.stringify(history)).not.toContain("private");
+});

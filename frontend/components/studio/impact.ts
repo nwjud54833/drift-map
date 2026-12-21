@@ -5,9 +5,28 @@ export function impact(text: string, rows: Analysis["rows"]) {
     throw Error("Declaration limit is 100,000 characters.");
   const edges = new Map<string, Set<string>>(),
     affected = new Map<string, string | null>();
-  const paths = rows
-    .filter((r) => r.severity === "breaking")
-    .map((r) => r.pointer);
+  const paths = new Set<string>(),
+    ancestors = new Set<string>();
+  for (const r of rows) {
+    if (r.severity !== "breaking") continue;
+    paths.add(r.pointer);
+    for (
+      let pos = r.pointer.indexOf("/", 1);
+      pos > 0 && pos <= 240;
+      pos = r.pointer.indexOf("/", pos + 1)
+    )
+      ancestors.add(r.pointer.slice(0, pos));
+  }
+  function matches(path: string) {
+    if (ancestors.has(path)) return true;
+    for (
+      let pos = path.length;
+      pos >= 0;
+      pos = pos > 0 ? path.lastIndexOf("/", pos - 1) : -1
+    )
+      if (paths.has(path.slice(0, pos))) return true;
+    return false;
+  }
   for (const line of text.split(/\r?\n/)) {
     if (!line.trim()) continue;
     const pair = line.split(" -> ").map((x) => x.trim());
@@ -36,12 +55,7 @@ export function impact(text: string, rows: Analysis["rows"]) {
   }
   const queue: string[] = [];
   for (const key of edges.keys())
-    if (
-      key.startsWith("/") &&
-      paths.some(
-        (p) => p === key || p.startsWith(key + "/") || key.startsWith(p + "/"),
-      )
-    ) {
+    if (key.startsWith("/") && matches(key)) {
       affected.set(key, null);
       queue.push(key);
     }

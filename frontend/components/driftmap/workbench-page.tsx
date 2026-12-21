@@ -65,7 +65,7 @@ type WorkbenchMode = "local" | "cloud";
 const LIVE_TRAFFIC_INTERVAL_MS = 1350;
 
 /**
- * `/workbench` — the functional local-first Contract Atlas workbench, rendered
+ * `/workbench` — the functional local-first DriftMap workbench, rendered
  * in the Obsidian v2.5 "Spatial" layout.
  *
  * The data layer is unchanged: Dexie IndexedDB in local mode, the authenticated
@@ -78,8 +78,16 @@ export function WorkbenchPage({ billing = true }: { billing?: boolean } = {}) {
   const searchParams = useSearchParams();
   const [localReview, setLocalReview] = useState<string | null>(null);
   useEffect(() => {
-    const hash = new URLSearchParams(window.location.hash.slice(1)).get("review");
+    const readFragment = () => new URLSearchParams(window.location.hash.slice(1)).get("review");
+    const hash = readFragment();
     if (hash?.startsWith("z.") && hash.length <= 7000) setLocalReview(hash);
+    // Keep private editor and read-only review state in separate page lifetimes.
+    const onHash = () => {
+      const next = readFragment();
+      if (next !== hash && (hash?.startsWith("z.") || next?.startsWith("z."))) window.location.reload();
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
   }, []);
   const reviewParam = searchParams.get("review") || localReview;
   const focusPathParam = useMemo(() => parseFocusPathParam(searchParams.get(FOCUS_PATH_PARAM)), [searchParams]);
@@ -227,6 +235,7 @@ export function WorkbenchPage({ billing = true }: { billing?: boolean } = {}) {
   }, [searchParams, setCenterMode]);
 
   const [studio,setStudio]=useState(false);
+  const studioTrigger = useRef<HTMLElement | null>(null);
   const isReadOnlyReview = Boolean(reviewParam);
   const active = reviewPreview?.workspace ?? (workspaces.find((workspace) => workspace.id === activeId) ?? null);
   const baseline = reviewPreview?.baseline ?? (snapshots.find((snapshot) => snapshot.id === active?.baselineSnapshotId) ?? null);
@@ -1037,9 +1046,12 @@ export function WorkbenchPage({ billing = true }: { billing?: boolean } = {}) {
           else await saveWorkspace(next)
           setWorkspaces(current=>current.map(w=>w.id===active.id?next:w))
         }
-      }} onClose={()=>setStudio(false)} />}
+      }} onClose={() => {
+        setStudio(false);
+        requestAnimationFrame(() => studioTrigger.current?.focus());
+      }} />}
       {!isReadOnlyReview && <WorkbenchToolbar
-        onAnalyze={()=>setStudio(true)}
+        onAnalyze={(trigger) => { studioTrigger.current = trigger; setStudio(true); }}
         onAsk={()=>setAsk("")}
         workspaces={workspaces}
         active={active}

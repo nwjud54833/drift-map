@@ -34,7 +34,15 @@ export default function Timeline({
       worker.terminate();
     };
     worker.onerror = () => fail("Timeline unavailable.");
-    worker.postMessage([snapshots, direction]);
+    worker.postMessage([
+      snapshots.map(({ id, versionLabel, createdAt, contract }) => ({
+        id,
+        versionLabel,
+        createdAt,
+        contract,
+      })),
+      direction,
+    ]);
     return () => worker.terminate();
   }, [snapshots, direction]);
   async function edit(id: string, annotate: boolean) {
@@ -67,6 +75,8 @@ export default function Timeline({
       lock(false);
     }
   }
+  const highest =
+    items?.reduce((high, item) => Math.max(high, item.breaking), 1) ?? 1;
   const visible = items?.filter(
     (s) =>
       (!start || s.date.slice(0, 10) >= start) &&
@@ -151,12 +161,7 @@ export default function Timeline({
                   data-s="breaking"
                   title={s.breaking + " breaking changes"}
                 >
-                  Breaking{" "}
-                  <meter
-                    min="0"
-                    max={Math.max(1, ...(items ?? []).map((x) => x.breaking))}
-                    value={s.breaking}
-                  />{" "}
+                  Breaking <meter min="0" max={highest} value={s.breaking} />{" "}
                   {s.breaking}
                 </label>
               </div>

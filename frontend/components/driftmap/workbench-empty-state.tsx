@@ -35,7 +35,7 @@ export function WorkbenchEmptyState({
           <div className="text-[10px] font-mono uppercase tracking-wider text-[var(--dm-secondary)] mb-1">Waiting for both sides</div>
           <p className="text-sm text-[#9496A1] max-w-2xl leading-relaxed">{message}</p>
           <p className="text-[11px] font-mono text-[var(--dm-secondary)] mt-2">
-            Imports are capped at 2 MB per document. OpenAPI 3.0 JSON and YAML are supported; external $ref URLs are rejected.
+            Imports are capped at 2 MB per document. OpenAPI 3.0 and 3.1 support JSON and YAML. External $ref URLs are rejected.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">

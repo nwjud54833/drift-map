@@ -3,12 +3,16 @@ import { parseOpenApiText } from "@/lib/contract/openapi";
 import type { OpenApiContract } from "@/lib/contract/types";
 import { mediaSchema, mock, snippets } from "./mock";
 const pretty = (v: unknown) => JSON.stringify(v, null, 2);
+function initialStatus(responses: Record<string, unknown> = {}) {
+  const first = Object.keys(responses).find((k) => k !== "default");
+  return first?.replace("XX", "00") ?? "200";
+}
 const key = "driftmap.mock.local.v1";
 export default function Playground({ initial }: { initial?: OpenApiContract }) {
   const [doc, input] = useState(""),
     [api, load] = useState(initial),
     [index, choose] = useState(0),
-    [status, code] = useState("200");
+    [status, code] = useState(initialStatus(initial?.operations[0]?.responses));
   const [req, request] = useState("{}"),
     [res, response] = useState("{}"),
     [notice, show] = useState(""),
@@ -24,7 +28,11 @@ export default function Playground({ initial }: { initial?: OpenApiContract }) {
     }
   });
   const op = api?.operations[index],
-    schema = mediaSchema(op?.responses[status] ?? op?.responses.default),
+    schema = mediaSchema(
+      op?.responses[status] ??
+        op?.responses[status[0] + "XX"] ??
+        op?.responses.default,
+    ),
     body = mediaSchema(op?.requestBody);
   const [examples, set] = useState<Record<string, string>>({});
   function run(f: () => void) {
@@ -45,6 +53,7 @@ export default function Playground({ initial }: { initial?: OpenApiContract }) {
         JSON response.
       </p>
       <textarea
+        spellCheck={false}
         maxLength={2097152}
         aria-label="OpenAPI specification"
         placeholder="Paste OpenAPI JSON or YAML"
@@ -58,7 +67,7 @@ export default function Playground({ initial }: { initial?: OpenApiContract }) {
               const a = parseOpenApiText(doc);
               load(a);
               choose(0);
-              code(Object.keys(a.operations[0]?.responses ?? {})[0] ?? "200");
+              code(initialStatus(a.operations[0]?.responses));
             })
           }
         >
@@ -70,7 +79,7 @@ export default function Playground({ initial }: { initial?: OpenApiContract }) {
           onChange={(e) =>
             run(() => {
               choose(+e.target.value);
-              code(Object.keys(api!.operations[+e.target.value].responses)[0]);
+              code(initialStatus(api!.operations[+e.target.value].responses));
             })
           }
         >
@@ -114,6 +123,7 @@ export default function Playground({ initial }: { initial?: OpenApiContract }) {
         <label>
           Request body
           <textarea
+            spellCheck={false}
             maxLength={100000}
             value={req}
             onChange={(e) => {
@@ -126,11 +136,13 @@ export default function Playground({ initial }: { initial?: OpenApiContract }) {
         <label>
           Simulated response
           <textarea
+            spellCheck={false}
             maxLength={100000}
             value={res}
             onChange={(e) => {
               response(e.target.value);
               show("");
+              set({});
             }}
           />
         </label>
@@ -168,7 +180,13 @@ export default function Playground({ initial }: { initial?: OpenApiContract }) {
               ...history,
             ].slice(0, 20);
             save(next);
-            localStorage.setItem(key, JSON.stringify(next));
+            try {
+              localStorage.setItem(key, JSON.stringify(next));
+            } catch {
+              show(
+                "Simulation complete. History is available only in this session.",
+              );
+            }
           })
         }
       >
@@ -193,7 +211,11 @@ export default function Playground({ initial }: { initial?: OpenApiContract }) {
         <button
           onClick={() => {
             save([]);
-            localStorage.removeItem(key);
+            try {
+              localStorage.removeItem(key);
+            } catch {
+              fail("Unable to clear stored history.");
+            }
           }}
         >
           Clear history

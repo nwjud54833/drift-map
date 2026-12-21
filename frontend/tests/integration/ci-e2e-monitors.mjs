@@ -50,12 +50,15 @@ async function main() {
     ]);
 
     const page = await context.newPage();
+    page.on("response", (res) => {
+      if (res.status() < 400) return;
+      // Avoid logging query strings, fragments, secrets, dynamic IDs or response bodies.
+      const path = new URL(res.url()).pathname.replace(/\/[^/]*[0-9a-f]{8}[^/]*/gi, "/:id");
+      errors.push(`HTTP ${res.status()} ${res.request().method()} ${path}`);
+    });
     page.on("pageerror", () => errors.push("pageerror"));
     page.on("console", (msg) => {
       if (msg.type() === "error") errors.push("console.error");
-    });
-    page.on("response", (res) => {
-      if (res.status() >= 400) console.log("HTTP_ERROR", res.status());
     });
 
     // 1. Open authenticated /monitors dashboard
@@ -129,6 +132,7 @@ async function main() {
     await page.screenshot({ mask: [page.locator("[data-sensitive]")], path: `${outDir}/admin-monitors-1440.png`, fullPage: true });
 
     console.log(JSON.stringify({ deskOverflow, tabletOverflow, mobileOverflow, errors }));
+    if (errors.length) throw new Error("Unexpected browser errors");
     if (deskOverflow || tabletOverflow || mobileOverflow) {
       throw new Error(`Horizontal overflow detected: desktop=${deskOverflow} tablet=${tabletOverflow} mobile=${mobileOverflow}`);
     }

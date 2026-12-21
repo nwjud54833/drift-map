@@ -93,7 +93,7 @@ function escapeMarkdownCell(value: string): string {
 function toDocumentString(document: unknown): string {
   if (typeof document === "string") return document;
   if (document === null || document === undefined || typeof document !== "object") {
-    throw new DriftError("input", "Expected a JSON object, object samples array, or OpenAPI 3.0 document.");
+    throw new DriftError("input", "Expected a JSON object, object samples array, or OpenAPI 3.0 or 3.1 document.");
   }
   try {
     const encoded = JSON.stringify(document);
@@ -103,7 +103,7 @@ function toDocumentString(document: unknown): string {
     return encoded;
   } catch (error) {
     if (error instanceof DriftError) throw error;
-    throw new DriftError("input", "Expected a JSON-serializable object, sample array, or OpenAPI 3.0 string.");
+    throw new DriftError("input", "Expected a JSON-serializable object, sample array, or OpenAPI 3.0 or 3.1 string.");
   }
 }
 
@@ -117,7 +117,7 @@ export function infer(document: unknown): StoredContract {
       : result.artifact.contract;
   } catch (error) {
     if (error instanceof DriftError) throw error;
-    throw new DriftError("input", "Expected a JSON object, object samples array, or OpenAPI 3.0 document.");
+    throw new DriftError("input", "Expected a JSON object, object samples array, or OpenAPI 3.0 or 3.1 document.");
   }
 }
 

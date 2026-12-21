@@ -46,10 +46,10 @@ export function OnboardingSurveyForm({ settings }: { settings?: AccountSettings 
 
   return (
     <main className="relative min-h-screen overflow-hidden bg-[#050505] px-5 py-16 text-[#f5f5f5] sm:px-8">
-      <section className="relative mx-auto max-w-xl rounded-xl border border-white/10 bg-[#141414]/90 p-7 shadow-2xl shadow-black/30 sm:p-10">
+      <section className="relative mx-auto max-w-xl rounded-xl border border-white/10 bg-[#141414]/90 p-5 shadow-xl shadow-black/30 sm:p-10">
         <p className="font-mono text-xs uppercase tracking-[0.22em] text-[#c0c0c0]">{settings ? "DriftMap · Profile" : "DriftMap · quick setup"}</p>
         <h1 className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl">{settings ? "Account settings" : "Make your contract reviews fit your team."}</h1>
-        <p className="mt-3 text-sm leading-6 text-[#a6a5b1]">{settings ? settings.identity + " · Update your profile for aggregated product research." : "Three quick answers help us tailor onboarding. Your responses are used as aggregated product research and can be updated later."}</p>
+        <p className="mt-3 text-sm leading-6 text-[#c0c0c0]">{settings ? settings.identity + " · Update your profile for aggregated product research." : "Three quick answers help us tailor onboarding. Your responses are used as aggregated product research and can be updated later."}</p>
 
         <form className="mt-8 space-y-6" onSubmit={submit} onChange={() => setSaved(false)}>
           <label className="block text-sm font-medium" htmlFor="company-size">

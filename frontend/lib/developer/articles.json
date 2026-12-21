@@ -3,7 +3,7 @@
     "slug": "",
     "title": "Introduction to DriftMap",
     "group": "Getting started",
-    "lead": "DriftMap compares API contracts to show where a consumer could fail after a change. Use sample responses when you have traffic examples, or compare two OpenAPI 3.0 specifications when you own the schema.",
+    "lead": "DriftMap compares API contracts to show where a consumer could fail after a change. Use sample responses when you have traffic examples, or compare two supported OpenAPI specifications when you own the schema.",
     "detail": "Begin in the interactive playground with the payment webhook example. Removing currency changes what a checkout client can display. Formatting changes alone do not remove a field."
   },
   {
@@ -127,10 +127,10 @@
   },
   {
     "slug": "openapi",
-    "title": "OpenAPI 3.0",
+    "title": "OpenAPI 3.0 and 3.1",
     "group": "Workbench",
-    "lead": "Import a 3.0.x document in JSON or YAML. Include HTTP operations and descriptions for response objects. DriftMap compares operations, parameters and supported schema changes.",
-    "detail": "External references, Swagger 2.0, AsyncAPI and OpenAPI 3.1 are unsupported. Resolve external definitions before import. Compare like formats."
+    "lead": "Import a 3.0.x or 3.1.x document in JSON or YAML. Include HTTP operations and descriptions for response objects. DriftMap compares operations, parameters and supported schema changes.",
+    "detail": "DriftMap can also convert a subset of Swagger 2.0 and Postman v2.1 collections. AsyncAPI is unsupported. Resolve external definitions before import. Compare like formats."
   },
   {
     "slug": "running",

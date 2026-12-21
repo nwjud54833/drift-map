@@ -58,7 +58,7 @@ export const USAGE = `Usage: driftmap diff <baseline> <candidate> [options]
        driftmap diff --baseline <file-or-url> --candidate <file> [options]
        driftmap promote <baseline-url> <candidate-file>
 
-Compare two JSON payloads, arrays of payload samples, or OpenAPI 3.0 documents
+Compare JSON payloads, arrays of samples or supported OpenAPI 3.0/3.1 documents
 (JSON or YAML). The input type is detected from file contents, not extensions.
 
 Options:

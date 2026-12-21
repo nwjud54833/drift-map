@@ -67,6 +67,12 @@ export default function Team() {
     fail("");
     share("");
     show(undefined);
+    if (workspace !== id) {
+      member("");
+      assign("viewer");
+      focus("");
+      write("");
+    }
     pick(workspace);
     turn(n);
     try {
@@ -86,7 +92,7 @@ export default function Team() {
     } catch (e) {
       fail(String(e));
     } finally {
-      lock(false);
+      if (ticket === serial.current) lock(false);
     }
   }
   const admin = review && ["owner", "admin"].includes(review.mine);
@@ -264,6 +270,7 @@ export default function Team() {
             <div className="flex flex-wrap gap-2">
               <textarea
                 className={field + " w-full"}
+                aria-label="Comment on selected change"
                 placeholder="Discuss this change. Do not include credentials or payloads."
                 maxLength={2000}
                 value={body}

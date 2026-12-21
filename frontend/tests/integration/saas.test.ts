@@ -425,12 +425,23 @@ it("rejects negative adjustments and logs changes", async () => {
 });
 it("rates by user, includes retry metadata and does not consume a comparison", async () => {
   await override({ rpm: 1 });
-  await run();
-  const response = await run();
-  expect(response.status).toBe(429);
-  expect(Number(response.headers.get("Retry-After"))).toBeGreaterThan(0);
-  expect(await used()).toBe(1);
-  expect((await metered(owner, "compare", {}, async () => Response.json({}))).status).toBe(200);
+  // Keep both hits in one fixed minute, ahead of PostgreSQL's real-time bucket cleanup.
+  const boundary = (Math.floor(Date.now() / 60_000) + 3) * 60_000;
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    vi.setSystemTime(boundary - 500);
+    expect((await run()).status).toBe(200);
+    const response = await run();
+    expect(response.status).toBe(429);
+    expect(Number(response.headers.get("Retry-After"))).toBeGreaterThan(0);
+    expect(response.headers.get("Retry-After")).toBe("1");
+    expect(await used()).toBe(1);
+    expect((await metered(owner, "compare", {}, async () => Response.json({}))).status).toBe(200);
+    vi.setSystemTime(boundary);
+    expect((await run()).status).toBe(200);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 it("checks all owner identity factors and serializes first-owner setup", async () => {
   const { initializeOwner } = await import("@/lib/saas/bootstrap");
@@ -1071,6 +1082,9 @@ it("isolates private report issuance and rejects revoked links",async()=>{
  const issued=await reports.POST(post(body))
  expect(issued.status).toBe(200)
  const {token}=await issued.json()
+ const expired=await (await reports.POST(post(body))).json()
+ await db.accessGrant.update({where:{id:expired.token.split(".")[0]},data:{expiresAt:new Date(0)}})
+ expect((await reports.GET(new Request(urlFor("reports"),{headers:{authorization:"Bearer "+expired.token}}))).status).toBe(404)
  const read=()=>reports.GET(new Request(urlFor("reports"),{headers:{authorization:"Bearer "+token}}))
  expect((await read()).status).toBe(200)
  session.id=await customer()
@@ -1128,3 +1142,16 @@ it("transfers only to a confirmed member and removes the previous owner's access
  session.id=userId
  expect((await read()).status).toBe(404)
 })
+
+it("rejects an expired invitation without granting review access", async () => {
+  const team = await import("@/app/api/v1/team/route");
+  const {workspaceId: id} = await (await workspace()).params;
+  const target = await customer();
+  const invite = await team.POST(post({id,command:{action:"invite",role:"editor",target}}));
+  expect(invite.status).toBe(200);
+  await db.reviewInvite.updateMany({where:{workspaceId:id},data:{expiresAt:new Date(0)}});
+  session.id = target;
+  const token = (await invite.json()).token;
+  expect((await team.POST(post({id,command:{action:"accept",token,confirm:true}}))).status).toBe(404);
+  expect(await db.reviewMember.count({where:{workspaceId:id}})).toBe(0);
+});
