@@ -2,10 +2,35 @@ import * as v from "vscode";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 
 export const AUTH_PROVIDER_ID = "driftmap";
-export const AUTH_HOST = "https://driftmap.in";
+export const DEFAULT_AUTH_HOST = "https://driftmap.in";
+export const AUTH_HOST = DEFAULT_AUTH_HOST;
 export const VSCODE_CALLBACK_URI = "vscode://driftmap.driftmap/auth-callback";
 const SECRET_KEY = "driftmap.developer.credential.v1";
 const CALLBACK_TIMEOUT_MS = 120_000;
+
+/**
+ * Resolves the DriftMap auth server origin strictly from the process environment
+ * (never from workspace settings, so untrusted repos cannot redirect sign-in).
+ * HTTPS is required except for explicit loopback development hosts.
+ */
+export function resolveAuthHost(raw?: string): string {
+  const candidate = (raw ?? process.env.DRIFTMAP_HOST ?? DEFAULT_AUTH_HOST).trim().replace(/\/+$/, "");
+  let parsed: URL;
+  try {
+    parsed = new URL(candidate);
+  } catch {
+    throw new Error("Invalid DRIFTMAP_HOST URL.");
+  }
+  const isLoopback =
+    parsed.hostname === "127.0.0.1" || parsed.hostname === "[::1]" || parsed.hostname === "localhost";
+  if (parsed.protocol !== "https:" && !(parsed.protocol === "http:" && isLoopback)) {
+    throw new Error("DRIFTMAP_HOST must use HTTPS (HTTP is allowed only for loopback testing).");
+  }
+  if (parsed.username || parsed.password || parsed.hash || parsed.search || parsed.pathname !== "/") {
+    throw new Error("DRIFTMAP_HOST must be an origin URL without path, query, or credentials.");
+  }
+  return parsed.origin;
+}
 
 export type ConnectionState =
   | "local"
@@ -15,6 +40,7 @@ export type ConnectionState =
   | "offline";
 
 export interface StoredSessionRecord {
+  host?: string;
   accessToken: string;
   refreshToken: string;
   accessExpiresAt: number;
@@ -134,7 +160,11 @@ export class DriftMapAuthProvider implements v.AuthenticationProvider, v.UriHand
         return null;
       }
       const parsed: unknown = JSON.parse(raw);
-      if (!isStoredRecord(parsed)) {
+      const expectedHost = resolveAuthHost();
+      if (
+        !isStoredRecord(parsed) ||
+        (parsed.host !== undefined && parsed.host !== expectedHost)
+      ) {
         await this.ctx.secrets.delete(SECRET_KEY);
         this.cached = null;
         this.setState("local");
@@ -196,7 +226,8 @@ export class DriftMapAuthProvider implements v.AuthenticationProvider, v.UriHand
       ? [...scopes]
       : ["profile:read", "workspaces:read", "contracts:read", "comparisons:read", "reports:read"];
 
-    const authUrl = new URL(`${AUTH_HOST}/auth/developer`);
+    const authHost = resolveAuthHost();
+    const authUrl = new URL(`${authHost}/auth/developer`);
     authUrl.searchParams.set("client_id", "vscode");
     authUrl.searchParams.set("redirect_uri", VSCODE_CALLBACK_URI);
     authUrl.searchParams.set("code_challenge", pkce.challenge);
@@ -222,7 +253,7 @@ export class DriftMapAuthProvider implements v.AuthenticationProvider, v.UriHand
       if (!opened) throw new Error("Could not open your browser to sign in to DriftMap.");
       const code = await codePromise;
 
-      const tokenRes = await fetch(`${AUTH_HOST}/api/developer/auth/token`, {
+      const tokenRes = await fetch(`${authHost}/api/developer/auth/token`, {
         method: "POST",
         redirect: "error",
         signal: AbortSignal.timeout(15_000),
@@ -240,7 +271,7 @@ export class DriftMapAuthProvider implements v.AuthenticationProvider, v.UriHand
         throw new Error(String(tokenData.error_description ?? "Token exchange failed."));
       }
 
-      const meRes = await fetch(`${AUTH_HOST}/api/developer/me`, {
+      const meRes = await fetch(`${authHost}/api/developer/me`, {
         redirect: "error",
         signal: AbortSignal.timeout(15_000),
         headers: { Authorization: `Bearer ${tokenData.access_token}` },
@@ -253,6 +284,7 @@ export class DriftMapAuthProvider implements v.AuthenticationProvider, v.UriHand
       };
 
       const record: StoredSessionRecord = {
+        host: authHost,
         accessToken: tokenData.access_token,
         refreshToken: tokenData.refresh_token,
         accessExpiresAt: Date.now() + safeTtlSeconds(tokenData.expires_in) * 1000,
@@ -289,7 +321,13 @@ export class DriftMapAuthProvider implements v.AuthenticationProvider, v.UriHand
 
     this.inflightRefresh = (async () => {
       try {
-        const res = await fetch(`${AUTH_HOST}/api/developer/auth/token`, {
+        const authHost = rec.host ?? resolveAuthHost();
+        if (authHost !== resolveAuthHost()) {
+          await this.clearLocal(rec);
+          this.setState("local");
+          return null;
+        }
+        const res = await fetch(`${authHost}/api/developer/auth/token`, {
           method: "POST",
           redirect: "error",
           signal: AbortSignal.timeout(15_000),
@@ -339,7 +377,8 @@ export class DriftMapAuthProvider implements v.AuthenticationProvider, v.UriHand
     this.assertTrustedForCloud();
     const rec = await this.refreshIfNeeded();
     if (!rec) throw new Error("Sign in to DriftMap first.");
-    const res = await fetch(`${AUTH_HOST}/api/developer/workspaces`, {
+    const authHost = resolveAuthHost();
+    const res = await fetch(`${authHost}/api/developer/workspaces`, {
       redirect: "error",
       signal: AbortSignal.timeout(15_000),
       headers: { Authorization: `Bearer ${rec.accessToken}` },
@@ -356,7 +395,8 @@ export class DriftMapAuthProvider implements v.AuthenticationProvider, v.UriHand
     this.assertTrustedForCloud();
     const rec = await this.refreshIfNeeded();
     if (!rec) throw new Error("Sign in to DriftMap first.");
-    const res = await fetch(`${AUTH_HOST}/api/developer/workspaces`, {
+    const authHost = resolveAuthHost();
+    const res = await fetch(`${authHost}/api/developer/workspaces`, {
       method: "PATCH",
       redirect: "error",
       signal: AbortSignal.timeout(15_000),
@@ -394,7 +434,8 @@ export class DriftMapAuthProvider implements v.AuthenticationProvider, v.UriHand
     let remoteRevoked = false;
     if (rec) {
       try {
-        const res = await fetch(`${AUTH_HOST}/api/developer/auth/revoke`, {
+        const authHost = rec.host ?? resolveAuthHost();
+        const res = await fetch(`${authHost}/api/developer/auth/revoke`, {
           method: "POST",
           redirect: "error",
           signal: AbortSignal.timeout(10_000),

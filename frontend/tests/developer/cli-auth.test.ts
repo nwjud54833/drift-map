@@ -477,4 +477,72 @@ describe("CLI developer auth", () => {
     },
     20_000,
   );
+
+  it.runIf(process.platform === "darwin" && process.env.DRIFTMAP_TEST_OS_KEYRING === "1")(
+    "round-trips credentials through real macOS Keychain with base64 encoding and cleans up",
+    async () => {
+      const osStore = createOsCredentialStore();
+      expect(osStore.kind).toBe("macOS Keychain");
+      const targetHost = "https://selftest-51620.invalid";
+      const sample: StoredCredential = {
+        host: targetHost,
+        accessToken: "dma_macKeychainRoundtripAccess1234",
+        refreshToken: "dmr_macKeychainRoundtripRefresh123",
+        accessExpiresAt: Date.now() + 60_000,
+        sessionId: 'sess-"special"\\chars',
+        workspaceId: null,
+      };
+      try {
+        await osStore.set(targetHost, sample);
+        const loaded = await osStore.get(targetHost);
+        expect(loaded).toEqual(sample);
+      } finally {
+        await osStore.delete(targetHost);
+      }
+      expect(await osStore.get(targetHost)).toBeNull();
+    },
+    20_000,
+  );
+
+  it.runIf(process.platform === "linux" && process.env.DRIFTMAP_TEST_OS_KEYRING === "1")(
+    "round-trips credentials through real Linux Secret Service with base64 encoding and cleans up",
+    async () => {
+      const osStore = createOsCredentialStore();
+      expect(osStore.kind).toBe("Linux Secret Service");
+      const targetHost = "https://selftest-51620.invalid";
+      const sample: StoredCredential = {
+        host: targetHost,
+        accessToken: "dma_linuxSecretRoundtripAccess123",
+        refreshToken: "dmr_linuxSecretRoundtripRefresh12",
+        accessExpiresAt: Date.now() + 60_000,
+        sessionId: 'sess-"special"\\chars',
+        workspaceId: null,
+      };
+      try {
+        await osStore.set(targetHost, sample);
+        const loaded = await osStore.get(targetHost);
+        expect(loaded).toEqual(sample);
+      } finally {
+        await osStore.delete(targetHost);
+      }
+      expect(await osStore.get(targetHost)).toBeNull();
+    },
+    20_000,
+  );
+
+  it.runIf(process.platform === "linux" && process.env.DRIFTMAP_TEST_NO_KEYRING === "1")(
+    "fails gracefully without plaintext fallback when Linux Secret Service is unavailable",
+    async () => {
+      const osStore = createOsCredentialStore();
+      await expect(
+        osStore.set("https://selftest-nokeyring.invalid", {
+          host: "https://selftest-nokeyring.invalid",
+          accessToken: "dma_noKeyringAccessToken12345678",
+          refreshToken: "dmr_noKeyringRefreshToken1234567",
+          accessExpiresAt: Date.now() + 60_000,
+        }),
+      ).rejects.toThrow(/No OS keyring available/i);
+    },
+    20_000,
+  );
 });

@@ -297,6 +297,55 @@ jobs:
           path: frontend/e2e-ai-screenshots/*.png
           retention-days: 7
 
+  keyring-cross-platform:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install frontend dependencies
+        run: npm ci
+      - name: Verify graceful failure without plaintext fallback (Linux, no keyring)
+        if: runner.os == 'Linux'
+        env:
+          DRIFTMAP_TEST_NO_KEYRING: "1"
+        run: npx vitest run tests/developer/cli-auth.test.ts
+      - name: Verify real Linux Secret Service keyring roundtrip
+        if: runner.os == 'Linux'
+        env:
+          DRIFTMAP_TEST_OS_KEYRING: "1"
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq libsecret-tools gnome-keyring dbus-x11
+          dbus-run-session -- bash -c 'eval "$(printf "\n" | gnome-keyring-daemon --unlock --components=secrets)"; export GNOME_KEYRING_CONTROL; npx vitest run tests/developer/cli-auth.test.ts'
+      - name: Verify real Windows Credential Manager roundtrip
+        if: runner.os == 'Windows'
+        run: npx vitest run tests/developer/cli-auth.test.ts
+      - name: Verify real macOS Keychain roundtrip (disposable unlocked keychain)
+        if: runner.os == 'macOS'
+        env:
+          DRIFTMAP_TEST_OS_KEYRING: "1"
+        run: |
+          KC="$RUNNER_TEMP/driftmap-ci.keychain-db"
+          PREV="$(security default-keychain -d user | tr -d ' "')"
+          security create-keychain -p "" "$KC"
+          security set-keychain-settings "$KC"
+          security unlock-keychain -p "" "$KC"
+          security default-keychain -d user -s "$KC"
+          security list-keychains -d user -s "$KC"
+          trap 'security default-keychain -d user -s "$PREV" || true; security delete-keychain "$KC" || true' EXIT
+          npx vitest run tests/developer/cli-auth.test.ts
+
   bundle-compare:
     runs-on: ubuntu-latest
     if: github.event_name == 'pull_request'

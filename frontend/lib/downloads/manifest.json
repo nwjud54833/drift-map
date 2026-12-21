@@ -3,8 +3,8 @@
     "name": "driftmap-0.2.0.vsix",
     "version": "0.2.0",
     "requires": "^1.90.0",
-    "bytes": 136428,
-    "sha256": "fc4e1ef08256e29d4108b04914d14cc1fefacb46e13cf412a16a5c08be8cc93c",
+    "bytes": 136700,
+    "sha256": "2a576d169f1abf3bd28e749678d976db5caa184ea36e1d38075d8b84531dcfbd",
     "commands": [
       "Compare API Contracts",
       "View Compatibility Report",

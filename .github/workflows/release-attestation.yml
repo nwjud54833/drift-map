@@ -1,0 +1,46 @@
+name: Artifact build & provenance attestation (no publish)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+  attestations: write
+
+jobs:
+  attest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install dependencies
+        run: |
+          npm ci --prefix frontend
+          npm ci --prefix packages/driftmap
+      - name: Build, pack, audit, and verify SHA-256 checksums
+        run: |
+          node scripts/package-downloads.mjs
+          node scripts/audit-packages.mjs
+          (cd frontend/public/downloads && sha256sum -c SHA256SUMS.txt)
+      - name: Attest CLI & VSIX build provenance (free for public repositories)
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            frontend/public/downloads/driftmap-cli-*.tgz
+            frontend/public/downloads/driftmap-*.vsix
+      - name: Upload checksum-verified artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: driftmap-attested-packages
+          path: |
+            frontend/public/downloads/driftmap-cli-*.tgz
+            frontend/public/downloads/driftmap-*.vsix
+            frontend/public/downloads/SHA256SUMS.txt
+            docs/sbom-*.json
+          retention-days: 30

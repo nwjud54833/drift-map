@@ -1,9 +1,9 @@
 import * as v from "vscode";
 import { indexKeys, inspect, review, limit } from "./check";
 import {
-  AUTH_HOST,
   AUTH_PROVIDER_ID,
   DriftMapAuthProvider,
+  resolveAuthHost,
   type ConnectionState,
 } from "./auth";
 
@@ -323,8 +323,8 @@ export function activate(ctx: v.ExtensionContext) {
         : "Session expired or revoked. Sign in again.",
     );
   });
-  command("manageAccess", () => v.env.openExternal(v.Uri.parse(`${AUTH_HOST}/settings/developer-access`)));
-  command("openDashboard", () => v.env.openExternal(v.Uri.parse(`${AUTH_HOST}/workbench`)));
-  command("openDocs", () => v.env.openExternal(v.Uri.parse(`${AUTH_HOST}/docs`)));
-  command("openPrivacy", () => v.env.openExternal(v.Uri.parse(`${AUTH_HOST}/privacy`)));
+  command("manageAccess", () => v.env.openExternal(v.Uri.parse(`${resolveAuthHost()}/settings/developer-access`)));
+  command("openDashboard", () => v.env.openExternal(v.Uri.parse(`${resolveAuthHost()}/workbench`)));
+  command("openDocs", () => v.env.openExternal(v.Uri.parse(`${resolveAuthHost()}/docs`)));
+  command("openPrivacy", () => v.env.openExternal(v.Uri.parse(`${resolveAuthHost()}/privacy`)));
 }

@@ -355,3 +355,55 @@ test("restores valid/corrupt records, handles refresh 401/403/500/network, enfor
   assert.ok(!mock2.messages.error.at(-1).includes("dmr_secretLeak1234567890abcdef"));
   for (const sub of mock2.ctx.subscriptions) sub.dispose();
 });
+
+test("resolveAuthHost enforces HTTPS or loopback HTTP and isolates stored sessions by origin", async () => {
+  const prevHost = process.env.DRIFTMAP_HOST;
+  try {
+    delete process.env.DRIFTMAP_HOST;
+    const mock = createMockVscode({ isTrusted: true });
+    mock.secrets.set(
+      "driftmap.developer.credential.v1",
+      JSON.stringify({
+        host: "http://127.0.0.1:3000",
+        accessToken: "dma_otherOriginVscAccess123456",
+        refreshToken: "dmr_otherOriginVscRefresh12345",
+        accessExpiresAt: Date.now() + 60_000,
+        sessionId: "sess-wrong-host",
+        accountId: "u-1",
+        accountLabel: "wrong@example.com",
+        planName: "Free",
+        workspaceId: null,
+        workspaceName: null,
+        scopes: ["profile:read"],
+      }),
+    );
+    loadExtension(mock);
+    const restored = await mock.provider.provider.restore();
+    assert.equal(restored, null);
+    assert.equal(mock.secrets.size, 0);
+    for (const sub of mock.ctx.subscriptions) sub.dispose();
+
+    // Valid loopback host works via DRIFTMAP_HOST; non-loopback HTTP is rejected.
+    process.env.DRIFTMAP_HOST = "http://127.0.0.1:3000/";
+    const localMock = createMockVscode({ isTrusted: true });
+    loadExtension(localMock);
+    let openedUrl = "";
+    localMock.vscode.env.openExternal = async (uri) => {
+      openedUrl = uri.toString();
+      return false;
+    };
+    await localMock.commands.get("driftmap.signIn")();
+    assert.ok(openedUrl.startsWith("http://127.0.0.1:3000/auth/developer?"));
+    for (const sub of localMock.ctx.subscriptions) sub.dispose();
+
+    process.env.DRIFTMAP_HOST = "http://evil.example";
+    const badMock = createMockVscode({ isTrusted: true });
+    loadExtension(badMock);
+    await badMock.commands.get("driftmap.signIn")();
+    assert.match(badMock.messages.error.at(-1), /HTTPS/i);
+    for (const sub of badMock.ctx.subscriptions) sub.dispose();
+  } finally {
+    if (prevHost === undefined) delete process.env.DRIFTMAP_HOST;
+    else process.env.DRIFTMAP_HOST = prevHost;
+  }
+});
