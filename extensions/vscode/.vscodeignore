@@ -1,0 +1,6 @@
+src/**
+build.cjs
+tests.cjs
+dist/check.cjs
+node_modules/**
+**/*.vsix

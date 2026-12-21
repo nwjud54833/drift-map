@@ -4,6 +4,7 @@ import type { ContractSnapshot, ContractDirection } from "@/lib/contract/types";
 import type { Analysis } from "./analysis";
 import "./studio.css";
 import dynamic from "next/dynamic";
+const Graphql = dynamic(() => import("./graphql-panel"));
 const Reports = dynamic(() => import("./reports"));
 const Playground = dynamic(() => import("./playground"));
 const Graph = dynamic(() => import("./graph"));
@@ -71,83 +72,94 @@ export default function Studio({
       </header>
       <nav>
         {cloud && <a href="/team">Team reviews ↗</a>}
-        {["Compare", "Time machine", "Impact", "Playground", "Reports"].map(
-          (t) => (
-            <button key={t} aria-pressed={tab === t} onClick={() => go(t)}>
-              {t}
-            </button>
-          ),
-        )}
+        {[
+          "Compare",
+          "Time machine",
+          "Impact",
+          "Playground",
+          "Reports",
+          "GraphQL",
+        ].map((t) => (
+          <button key={t} aria-pressed={tab === t} onClick={() => go(t)}>
+            {t}
+          </button>
+        ))}
       </nav>
       <main>
-        <div className="tools">
-          {[first, second].map((id, i) => (
-            <label key={i}>
-              {i ? "Candidate" : "Baseline"}{" "}
-              <select
-                value={id}
-                onChange={(e) => (i ? right : left)(e.target.value)}
-              >
-                <option value="">Choose snapshot</option>
-                {snapshots.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.versionLabel} · {s.createdAt.slice(0, 10)}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ))}
-        </div>
-        {tab === "Reports" &&
-          (result && a && b ? (
-            <Reports
-              key={first + second}
-              a={a}
-              b={b}
-              result={result}
-              links={links}
-              cloud={cloud}
-            />
-          ) : (
-            <p>Select two saved versions.</p>
-          ))}
-        {tab === "Playground" && (
-          <Playground
-            key={second}
-            initial={b && "kind" in b.contract ? b.contract : undefined}
-          />
+        {tab === "GraphQL" ? (
+          <Graphql Viewer={Explore} />
+        ) : (
+          <>
+            <div className="tools">
+              {[first, second].map((id, i) => (
+                <label key={i}>
+                  {i ? "Candidate" : "Baseline"}{" "}
+                  <select
+                    value={id}
+                    onChange={(e) => (i ? right : left)(e.target.value)}
+                  >
+                    <option value="">Choose snapshot</option>
+                    {snapshots.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.versionLabel} · {s.createdAt.slice(0, 10)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ))}
+            </div>
+            {tab === "Reports" &&
+              (result && a && b ? (
+                <Reports
+                  key={first + second}
+                  a={a}
+                  b={b}
+                  result={result}
+                  links={links}
+                  cloud={cloud}
+                />
+              ) : (
+                <p>Select two saved versions.</p>
+              ))}
+            {tab === "Playground" && (
+              <Playground
+                key={second}
+                initial={b && "kind" in b.contract ? b.contract : undefined}
+              />
+            )}
+            {tab === "Impact" &&
+              (result ? (
+                <Graph result={result} text={links} update={declare} />
+              ) : (
+                <p>Select two snapshots to inspect impact.</p>
+              ))}
+            {tab === "Time machine" && (
+              <Timeline
+                snapshots={snapshots}
+                direction={direction}
+                save={save}
+                choose={(a, b) => {
+                  left(a);
+                  right(b);
+                  go("Compare");
+                }}
+              />
+            )}
+            {error && <p role="alert">{error}</p>}
+            {tab === "Compare" &&
+              (result ? (
+                <Explore key={first + second} result={result} />
+              ) : (
+                !error && (
+                  <p role="status">
+                    {a && b
+                      ? "Comparing contracts…"
+                      : "Save two snapshots in this workspace to compare them."}
+                  </p>
+                )
+              ))}
+          </>
         )}
-        {tab === "Impact" &&
-          (result ? (
-            <Graph result={result} text={links} update={declare} />
-          ) : (
-            <p>Select two snapshots to inspect impact.</p>
-          ))}
-        {tab === "Time machine" && (
-          <Timeline
-            snapshots={snapshots}
-            direction={direction}
-            save={save}
-            choose={(a, b) => {
-              left(a);
-              right(b);
-              go("Compare");
-            }}
-          />
-        )}
-        {error && <p role="alert">{error}</p>}
-        {tab === "Compare" &&
-          (result ? (
-            <Explore key={first + second} result={result} />
-          ) : (
-            !error && (
-              <p role="status">
-                {a && b
-                  ? "Comparing contracts…"
-                  : "Save two snapshots in this workspace to compare them."}
-              </p>
-            )
-          ))}
       </main>
     </dialog>
   );

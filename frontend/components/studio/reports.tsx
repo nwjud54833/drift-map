@@ -11,8 +11,10 @@ export default function Reports({
   links,
   cloud,
 }: {
-  a: ContractSnapshot;
-  b: ContractSnapshot;
+  a: Pick<ContractSnapshot, "versionLabel"> &
+    Partial<Pick<ContractSnapshot, "id" | "workspaceId">>;
+  b: Pick<ContractSnapshot, "versionLabel"> &
+    Partial<Pick<ContractSnapshot, "id">>;
   result: Analysis;
   links: string;
   cloud: boolean;

@@ -27,3 +27,11 @@ Download HTML, CSV, Markdown and JSON, or use the browser's Print to PDF. Cloud 
 ## 5.7 Team review
 
 Open /team while signed in. Share the invitation ID with the workspace owner over a trusted channel. The owner or admin provides a one-use link, bound to that account for 24 hours. Sign in before opening it. Viewer reads comparison paths and activity. Editor comments and approves the active pair. Admin manages non-admin reviewers. Only the owner controls raw data and CI and may transfer ownership to an existing member with recipient acceptance. Existing members retain review access, prior owner loses access, outstanding grants and invitations are revoked. Attached monitors block transfer. This is review collaboration, not jointly editable payloads or seat billing. Activity follows workspace lifetime.
+
+## 5.8 Editor integration
+
+See extensions/vscode/README.md for local packaging, commands and exposure limits. Workbench also accepts compressed review state in the URL fragment to keep file contents out of HTTP request URLs.
+
+## 5.9 GraphQL
+
+Open Contract studio → GraphQL. Import SDL or introspection JSON including __schema. Schema analysis is a separate local worker with a 2 MiB input limit and 15 second timeout. Output nullability widening, input narrowing, removals and required arguments are breaking. Enum/union growth and default changes need review. Use /graphql/Type/field in declared dependencies. The inspection does not run operations, prove resolver behavior or interpret custom directive semantics. Reports use generic schema labels. No schema is synced.

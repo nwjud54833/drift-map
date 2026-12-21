@@ -1,0 +1,72 @@
+{
+  "name": "driftmap",
+  "displayName": "DriftMap",
+  "publisher": "driftmap",
+  "version": "0.1.0",
+  "description": "Inspect API contract changes locally in your editor.",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "main": "./dist/extension.cjs",
+  "scripts": {
+    "build": "node build.cjs",
+    "test": "npm run build && node --test tests.cjs",
+    "vscode:prepublish": "npm run build"
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "driftmap.compare",
+        "title": "Compare contract files",
+        "category": "DriftMap",
+        "icon": "$(diff)"
+      },
+      {
+        "command": "driftmap.save",
+        "title": "Save active file as baseline",
+        "category": "DriftMap"
+      },
+      {
+        "command": "driftmap.against",
+        "title": "Compare active file with baseline",
+        "category": "DriftMap"
+      },
+      {
+        "command": "driftmap.history",
+        "title": "Show comparison history",
+        "category": "DriftMap"
+      },
+      {
+        "command": "driftmap.copy",
+        "title": "Copy migration recommendations",
+        "category": "DriftMap"
+      },
+      {
+        "command": "driftmap.open",
+        "title": "Open comparison in Workbench",
+        "category": "DriftMap"
+      }
+    ],
+    "views": {
+      "explorer": [
+        {
+          "id": "driftmap.findings",
+          "name": "DriftMap"
+        }
+      ]
+    },
+    "menus": {
+      "view/title": [
+        {
+          "command": "driftmap.compare",
+          "when": "view == driftmap.findings",
+          "group": "navigation"
+        }
+      ]
+    }
+  }
+}
