@@ -70,6 +70,7 @@ export default function Studio({
         <button onClick={onClose}>Close</button>
       </header>
       <nav>
+        {cloud && <a href="/team">Team reviews ↗</a>}
         {["Compare", "Time machine", "Impact", "Playground", "Reports"].map(
           (t) => (
             <button key={t} aria-pressed={tab === t} onClick={() => go(t)}>

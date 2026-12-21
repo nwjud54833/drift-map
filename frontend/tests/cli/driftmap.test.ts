@@ -349,11 +349,11 @@ describe("input-type detection", () => {
     expect(outcome.output).not.toContain("\n    at ");
   });
 
-  it("rejects OpenAPI 3.1 documents with a clear error", () => {
+  it("rejects empty OpenAPI 3.1 documents with a clear error", () => {
     const outcome = runCompare(options({ baselinePath: fixture("openapi-31.json"), candidatePath: fixture("openapi-31.json") }));
     expect(outcome.exitCode).toBe(2);
-    expect(outcome.output).toContain("OpenAPI 3.1 is not supported yet");
-    expect(outcome.output).toContain("hint: convert the document to OpenAPI 3.0");
+    expect(outcome.output).toContain("does not define any HTTP operations");
+    expect(outcome.output).toContain("hint: add at least one HTTP operation");
   });
 
   it("enforces the shared 2 MB input cap with a clear error", () => {

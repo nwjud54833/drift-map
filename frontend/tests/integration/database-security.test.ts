@@ -42,6 +42,7 @@ const tables = [
   "AlertChannel",
   "AlertDelivery",
   "MonitorOverride",
+  "ReviewMember", "ReviewInvite", "ReviewActivity",
   "MonitorSystemState", "AiPolicy", "AiRequest", "AiCredential",
 ];
 

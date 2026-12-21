@@ -20,8 +20,8 @@ describe("OpenAPI 3.0 import", () => {
 
   it("reports malformed and unsupported documents distinctly", () => {
     expect(() => parseOpenApiText("{oops")).toThrow(/parse the specification/);
-    expect(() => parseOpenApiText(JSON.stringify({ ...documentWith({}), openapi: "3.1.0" }))).toThrow(/3.1 is not supported/);
-    expect(() => parseOpenApiText(JSON.stringify({ swagger: "2.0" }))).toThrow(/Swagger 2.0 is not supported/);
+    expect(() => parseOpenApiText(JSON.stringify({ ...documentWith({}), openapi: "3.1.0" }))).toThrow(/does not define any HTTP operations/);
+    expect(() => parseOpenApiText(JSON.stringify({ swagger: "2.0" }))).toThrow(/Swagger 2.0 requires info and paths/);
     expect(() => parseOpenApiText(JSON.stringify({ asyncapi: "3.0.0", info: { title: "x", version: "1" } }))).toThrow(/AsyncAPI documents are not supported/);
     expect(() => parseOpenApiText(JSON.stringify(documentWith({})))).toThrow(/does not define any HTTP operations/);
   });

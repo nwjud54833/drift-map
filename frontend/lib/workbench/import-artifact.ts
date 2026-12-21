@@ -16,7 +16,7 @@ function looksLikeOpenApi(text: string): boolean {
   if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
     try {
       const value = JSON.parse(text) as Record<string, unknown>;
-      return typeof value === "object" && value !== null && ("openapi" in value || "swagger" in value || "asyncapi" in value);
+      return typeof value === "object" && value !== null && ("openapi" in value || "swagger" in value || "asyncapi" in value || (Array.isArray(value.item) && typeof value.info==="object" && value.info!==null && String((value.info as Record<string,unknown>).schema).includes("schema.getpostman.com")));
     } catch {
       return false;
     }

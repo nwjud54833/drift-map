@@ -109,3 +109,61 @@ it("excludes samples and escapes HTML and formula injection in exports", () => {
   expect(format(r, "csv")).toContain("'=1");
   expect(format(r, "json")).not.toContain("customer-private");
 });
+
+it("handles 3.1 null unions, security and saved Postman examples without scripts", () => {
+  const op = (schema: unknown, security: unknown[] = []) => ({
+    openapi: "3.1.0",
+    security,
+    info: { title: "test", version: "1" },
+    paths: {
+      "/a": {
+        get: {
+          responses: {
+            "200": {
+              description: "ok",
+              content: { "application/json": { schema } },
+            },
+          },
+        },
+      },
+    },
+  });
+  const report = compare(
+    op({ type: "string" }),
+    op({ type: ["string", "null"] }, [{ key: [] }]),
+  );
+  expect(report.changes.map((c) => c.kind)).toEqual(
+    expect.arrayContaining(["nullability-changed", "parameter-changed"]),
+  );
+  expect(() => infer(op({ $ref: "https://example.org" }))).toThrow();
+  const collection = {
+    info: {
+      name: "Demo",
+      schema:
+        "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    },
+    item: [
+      {
+        request: { method: "GET", url: "https://host/items" },
+        event: [{ script: { exec: ["throw Error()"] } }],
+        response: [{ code: 200, body: '{"id":1}' }],
+      },
+    ],
+  };
+  expect(infer(collection)).toMatchObject({ operations: [{ path: "/items" }] });
+  expect(
+    infer({
+      swagger: "2.0",
+      info: { title: "Legacy", version: "1" },
+      paths: {
+        "/x": {
+          get: {
+            responses: {
+              200: { description: "ok", schema: { type: "string" } },
+            },
+          },
+        },
+      },
+    }),
+  ).toMatchObject({ operations: [{ path: "/x" }] });
+});
