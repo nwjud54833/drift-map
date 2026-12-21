@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 
+vi.mock("@/lib/db/prisma", () => ({
+  prisma: {},
+}));
+
 vi.mock("@/auth", () => ({
   auth: vi.fn(async () => null),
 }));

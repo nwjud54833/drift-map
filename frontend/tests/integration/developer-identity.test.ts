@@ -42,12 +42,7 @@ suite("Developer identity PostgreSQL 17 integration", () => {
         { id: otherUserId, email: `${otherUserId}@example.test`, name: "Dev B" },
       ],
     });
-    await prisma.subscription.createMany({
-      data: [
-        { userId, planId: "free", status: "active" },
-        { userId: otherUserId, planId: "free", status: "active" },
-      ],
-    });
+    // The database trigger automatically provisions a free Subscription per User.
     await prisma.workspace.createMany({
       data: [
         { id: wsId, userId, name: "Dev A WS", direction: "response" },
