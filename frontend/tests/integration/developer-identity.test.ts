@@ -100,9 +100,16 @@ suite("Developer identity PostgreSQL 17 integration", () => {
       scopes: ["profile:read"],
       workspaceId: wsId,
     });
+    // CHECK ("expiresAt" > "createdAt") enforces sane timestamp ordering; backdate both to simulate expiry.
+    await expect(
+      prisma.developerAuthorization.update({
+        where: { codeDigest: digestSecret(expiredIssued.code) },
+        data: { expiresAt: new Date(Date.now() - 5000) },
+      }),
+    ).rejects.toThrow(/check constraint|23514/i);
     await prisma.developerAuthorization.update({
       where: { codeDigest: digestSecret(expiredIssued.code) },
-      data: { expiresAt: new Date(Date.now() - 5000) },
+      data: { createdAt: new Date(Date.now() - 65_000), expiresAt: new Date(Date.now() - 5000) },
     });
     await expect(
       exchangePkceAuthorizationCode({ code: expiredIssued.code, codeVerifier: verifier, redirectUri, clientKind: "cli" }),
@@ -231,10 +238,10 @@ suite("Developer identity PostgreSQL 17 integration", () => {
     const rotPrincipal = await authenticateDeveloperToken(rotated.token, ["profile:read"]);
     expect(rotPrincipal.userId).toBe(userId);
 
-    // Expired PAT cannot be rotated.
+    // Expired PAT cannot be rotated (backdate both createdAt and expiresAt to satisfy CHECK constraint).
     await prisma.personalAccessToken.update({
       where: { id: rotated.metadata.id },
-      data: { expiresAt: new Date(Date.now() - 1000) },
+      data: { createdAt: new Date(Date.now() - 60_000), expiresAt: new Date(Date.now() - 1000) },
     });
     await expect(rotatePersonalAccessToken(userId, rotated.metadata.id)).rejects.toThrow(/expired|not found/i);
 
