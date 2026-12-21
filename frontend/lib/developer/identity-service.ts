@@ -294,7 +294,9 @@ export async function exchangePkceAuthorizationCode(params: {
   const codeDigest = digestSecret(params.code);
   const now = new Date();
 
-  return inTransaction(async (tx) => {
+  const outcome = await inTransaction<
+    { ok: true; tokens: TokenPairResponse } | { ok: false; error: Denied }
+  >(async (tx) => {
     const consumed = await tx.$queryRaw<
       {
         codeDigest: string;
@@ -322,7 +324,7 @@ export async function exchangePkceAuthorizationCode(params: {
         clientKind: params.clientKind ?? null,
         metadata: { reason: "invalid_or_reused_code" },
       });
-      throw new Denied("Invalid or already used authorization code.", 400, "invalid_grant");
+      return { ok: false, error: new Denied("Invalid or already used authorization code.", 400, "invalid_grant") };
     }
     const row = consumed[0];
     if (row.expiresAt <= now) {
@@ -332,7 +334,7 @@ export async function exchangePkceAuthorizationCode(params: {
         clientKind: row.clientKind,
         metadata: { reason: "expired_code" },
       });
-      throw new Denied("Authorization code has expired.", 400, "invalid_grant");
+      return { ok: false, error: new Denied("Authorization code has expired.", 400, "invalid_grant") };
     }
     if (row.redirectUri !== params.redirectUri) {
       await recordSecurityEvent(tx, {
@@ -341,10 +343,16 @@ export async function exchangePkceAuthorizationCode(params: {
         clientKind: row.clientKind,
         metadata: { reason: "redirect_uri_mismatch" },
       });
-      throw new Denied("Redirect URI mismatch.", 400, "invalid_grant");
+      return { ok: false, error: new Denied("Redirect URI mismatch.", 400, "invalid_grant") };
     }
     if (params.clientKind && row.clientKind !== params.clientKind) {
-      throw new Denied("Client mismatch.", 400, "invalid_grant");
+      await recordSecurityEvent(tx, {
+        userId: row.userId,
+        event: "login.failed",
+        clientKind: row.clientKind,
+        metadata: { reason: "client_mismatch" },
+      });
+      return { ok: false, error: new Denied("Client mismatch.", 400, "invalid_grant") };
     }
     if (!verifyPkceS256(params.codeVerifier, row.codeChallenge)) {
       await recordSecurityEvent(tx, {
@@ -353,11 +361,11 @@ export async function exchangePkceAuthorizationCode(params: {
         clientKind: row.clientKind,
         metadata: { reason: "pkce_mismatch" },
       });
-      throw new Denied("Invalid PKCE code verifier.", 400, "invalid_grant");
+      return { ok: false, error: new Denied("Invalid PKCE code verifier.", 400, "invalid_grant") };
     }
 
     const clientKind = row.clientKind as DeveloperClientKind;
-    return createSessionWithTokens(tx, {
+    const tokens = await createSessionWithTokens(tx, {
       userId: row.userId,
       workspaceId: row.workspaceId,
       clientKind,
@@ -368,7 +376,10 @@ export async function exchangePkceAuthorizationCode(params: {
       now,
       auditEvent: "login.pkce.success",
     });
+    return { ok: true, tokens };
   });
+  if (!outcome.ok) throw outcome.error;
+  return outcome.tokens;
 }
 
 export async function startDeviceAuthorization(params: {
@@ -484,15 +495,17 @@ export async function pollDeviceToken(deviceCode: string): Promise<TokenPairResp
   const deviceCodeDigest = digestSecret(deviceCode);
   const now = new Date();
 
-  return inTransaction(async (tx) => {
+  const outcome = await inTransaction<
+    { ok: true; tokens: TokenPairResponse } | { ok: false; error: Denied }
+  >(async (tx) => {
     const row = await tx.developerDeviceCode.findUnique({ where: { deviceCodeDigest } });
-    if (!row) throw new Denied("Invalid device code.", 400, "invalid_grant");
-    if (row.expiresAt <= now) throw new Denied("Device code has expired.", 400, "expired_token");
-    if (row.status === "denied") throw new Denied("Authorization was denied.", 400, "access_denied");
-    if (row.status === "consumed") throw new Denied("Device code already used.", 400, "invalid_grant");
+    if (!row) return { ok: false, error: new Denied("Invalid device code.", 400, "invalid_grant") };
+    if (row.expiresAt <= now) return { ok: false, error: new Denied("Device code has expired.", 400, "expired_token") };
+    if (row.status === "denied") return { ok: false, error: new Denied("Authorization was denied.", 400, "access_denied") };
+    if (row.status === "consumed") return { ok: false, error: new Denied("Device code already used.", 400, "invalid_grant") };
 
     if (row.lastPolledAt && +now - +row.lastPolledAt < (row.intervalSeconds - 1) * 1000) {
-      throw new Denied("Polling too frequently.", 400, "slow_down");
+      return { ok: false, error: new Denied("Polling too frequently.", 400, "slow_down") };
     }
 
     if (row.status === "pending") {
@@ -500,7 +513,7 @@ export async function pollDeviceToken(deviceCode: string): Promise<TokenPairResp
         where: { deviceCodeDigest },
         data: { lastPolledAt: now },
       });
-      throw new Denied("Authorization pending.", 400, "authorization_pending");
+      return { ok: false, error: new Denied("Authorization pending.", 400, "authorization_pending") };
     }
 
     const claimed = await tx.$queryRaw<{ userId: string }[]>`
@@ -510,9 +523,9 @@ export async function pollDeviceToken(deviceCode: string): Promise<TokenPairResp
       RETURNING "userId"
     `;
     if (!claimed.length || !row.userId) {
-      throw new Denied("Device code already used.", 400, "invalid_grant");
+      return { ok: false, error: new Denied("Device code already used.", 400, "invalid_grant") };
     }
-    return createSessionWithTokens(tx, {
+    const tokens = await createSessionWithTokens(tx, {
       userId: row.userId,
       workspaceId: row.workspaceId,
       clientKind: row.clientKind as DeveloperClientKind,
@@ -523,23 +536,28 @@ export async function pollDeviceToken(deviceCode: string): Promise<TokenPairResp
       now,
       auditEvent: "login.device.success",
     });
+    return { ok: true, tokens };
   });
+  if (!outcome.ok) throw outcome.error;
+  return outcome.tokens;
 }
 
 export async function rotateRefreshToken(refreshToken: string): Promise<TokenPairResponse> {
   const refreshDigest = digestSecret(refreshToken);
   const now = new Date();
 
-  return inTransaction(async (tx) => {
+  const outcome = await inTransaction<
+    { ok: true; tokens: TokenPairResponse } | { ok: false; error: Denied }
+  >(async (tx) => {
     const existing = await tx.developerRefreshToken.findUnique({
       where: { digest: refreshDigest },
       include: { session: true },
     });
     if (!existing) {
-      throw new Denied("Invalid refresh token.", 401, "invalid_grant");
+      return { ok: false, error: new Denied("Invalid refresh token.", 401, "invalid_grant") };
     }
 
-    // Reuse detection: spending an already-used refresh token revokes the entire token family.
+    // Reuse detection: spending an already-used refresh token commits full family revocation.
     if (existing.usedAt) {
       await tx.developerSession.updateMany({
         where: { familyId: existing.familyId, revokedAt: null },
@@ -551,7 +569,7 @@ export async function rotateRefreshToken(refreshToken: string): Promise<TokenPai
         clientKind: existing.session.clientKind,
         targetId: existing.sessionId,
       });
-      throw new Denied("Refresh token reuse detected. Session family revoked.", 401, "token_revoked");
+      return { ok: false, error: new Denied("Refresh token reuse detected. Session family revoked.", 401, "token_revoked") };
     }
 
     if (
@@ -559,7 +577,7 @@ export async function rotateRefreshToken(refreshToken: string): Promise<TokenPai
       existing.session.revokedAt ||
       existing.session.expiresAt <= now
     ) {
-      throw new Denied("Session has expired or been revoked.", 401, "token_revoked");
+      return { ok: false, error: new Denied("Session has expired or been revoked.", 401, "token_revoked") };
     }
 
     const claimed = await tx.$queryRaw<{ digest: string }[]>`
@@ -579,7 +597,7 @@ export async function rotateRefreshToken(refreshToken: string): Promise<TokenPai
         clientKind: existing.session.clientKind,
         targetId: existing.sessionId,
       });
-      throw new Denied("Refresh token reuse detected. Session family revoked.", 401, "token_revoked");
+      return { ok: false, error: new Denied("Refresh token reuse detected. Session family revoked.", 401, "token_revoked") };
     }
 
     const nextAccess = generateOpaqueToken(TOKEN_PREFIX.access);
@@ -604,15 +622,20 @@ export async function rotateRefreshToken(refreshToken: string): Promise<TokenPai
     });
 
     return {
-      token_type: "Bearer",
-      access_token: nextAccess,
-      expires_in: TOKEN_POLICY.accessTtlSeconds,
-      refresh_token: nextRefresh,
-      scope: existing.session.scopes.join(" "),
-      session_id: existing.sessionId,
-      workspace_id: existing.session.workspaceId,
+      ok: true,
+      tokens: {
+        token_type: "Bearer",
+        access_token: nextAccess,
+        expires_in: TOKEN_POLICY.accessTtlSeconds,
+        refresh_token: nextRefresh,
+        scope: existing.session.scopes.join(" "),
+        session_id: existing.sessionId,
+        workspace_id: existing.session.workspaceId,
+      },
     };
   });
+  if (!outcome.ok) throw outcome.error;
+  return outcome.tokens;
 }
 
 export async function authenticateDeveloperToken(
@@ -627,7 +650,9 @@ export async function authenticateDeveloperToken(
   }
   const tokenDigest = digestSecret(token);
 
-  return inTransaction(async (tx) => {
+  const outcome = await inTransaction<
+    { ok: true; principal: DeveloperPrincipal } | { ok: false; error: Denied }
+  >(async (tx) => {
     let principal: Omit<DeveloperPrincipal, "planId" | "planName" | "subscriptionState">;
     if (isAccess) {
       const session = await tx.developerSession.findUnique({
@@ -640,7 +665,7 @@ export async function authenticateDeveloperToken(
         session.expiresAt <= now ||
         session.accessExpiresAt <= now
       ) {
-        throw new Denied("Access token is expired or revoked.", 401, "token_expired");
+        return { ok: false, error: new Denied("Access token is expired or revoked.", 401, "token_expired") };
       }
       await tx.developerSession.update({
         where: { id: session.id },
@@ -664,7 +689,7 @@ export async function authenticateDeveloperToken(
         include: { user: { select: { id: true, email: true, name: true } } },
       });
       if (!pat || pat.revokedAt || pat.expiresAt <= now) {
-        throw new Denied("Personal access token is invalid, expired, or revoked.", 401, "token_expired");
+        return { ok: false, error: new Denied("Personal access token is invalid, expired, or revoked.", 401, "token_expired") };
       }
       await tx.personalAccessToken.update({
         where: { id: pat.id },
@@ -693,7 +718,7 @@ export async function authenticateDeveloperToken(
         targetId: principal.credentialId,
         metadata: { reason: "account_suspended" },
       });
-      throw new Denied("Account suspended. Contact support.", 403, "suspended");
+      return { ok: false, error: new Denied("Account suspended. Contact support.", 403, "suspended") };
     }
     if (requiredScopes.length && !hasAllScopes(principal.scopes, requiredScopes)) {
       await recordSecurityEvent(tx, {
@@ -704,16 +729,21 @@ export async function authenticateDeveloperToken(
         scopes: requiredScopes,
         metadata: { reason: "insufficient_scope" },
       });
-      throw new Denied("Token lacks required scope.", 403, "insufficient_scope");
+      return { ok: false, error: new Denied("Token lacks required scope.", 403, "insufficient_scope") };
     }
 
     return {
-      ...principal,
-      planId: access.plan.id,
-      planName: access.plan.name,
-      subscriptionState: access.state,
+      ok: true,
+      principal: {
+        ...principal,
+        planId: access.plan.id,
+        planName: access.plan.name,
+        subscriptionState: access.state,
+      },
     };
   });
+  if (!outcome.ok) throw outcome.error;
+  return outcome.principal;
 }
 
 export async function revokeDeveloperCredential(token: string, reason = "logout") {

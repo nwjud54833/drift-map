@@ -201,13 +201,16 @@ suite("Developer identity PostgreSQL 17 integration", () => {
       "PersonalAccessToken",
       "DeveloperSecurityEvent",
     ];
+    const { inTransaction } = await import("@/lib/saas/ledger");
     for (const table of tables) {
-      const rows = await prisma.$queryRaw<{ relrowsecurity: boolean }[]>`
-        SELECT c.relrowsecurity
-        FROM pg_class c
-        JOIN pg_namespace n ON n.oid = c.relnamespace
-        WHERE n.nspname = current_schema() AND c.relname = ${table}
-      `;
+      const rows = await inTransaction((tx) =>
+        tx.$queryRaw<{ relrowsecurity: boolean }[]>`
+          SELECT c.relrowsecurity
+          FROM pg_class c
+          JOIN pg_namespace n ON n.oid = c.relnamespace
+          WHERE n.nspname = current_schema() AND c.relname = ${table}
+        `,
+      );
       expect(rows[0]?.relrowsecurity).toBe(true);
     }
   });
