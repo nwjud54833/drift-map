@@ -258,15 +258,17 @@ export async function processDueDeliveries(
   while (count < limit && Date.now() + 1_000 < deadlineAt) {
     const rows = await inTx(async (tx) => {
       const claimed = await tx.$queryRaw<Array<{ id: string }>>`
-        UPDATE "AlertDelivery"
-        SET "nextRetryAt" = ${new Date(now.getTime() + 120_000)}
-        WHERE id IN (
+        -- Evaluate the locking selection once, even with a nested-loop plan.
+        WITH due AS MATERIALIZED (
           SELECT id FROM "AlertDelivery"
           WHERE state = 'pending' AND ("nextRetryAt" IS NULL OR "nextRetryAt" <= ${now})
           ORDER BY "createdAt" ASC
           LIMIT 1
           FOR UPDATE SKIP LOCKED
         )
+        UPDATE "AlertDelivery"
+        SET "nextRetryAt" = ${new Date(now.getTime() + 120_000)}
+        WHERE id = (SELECT id FROM due)
         RETURNING id`;
       if (!claimed.length) return [];
       return tx.alertDelivery.findMany({

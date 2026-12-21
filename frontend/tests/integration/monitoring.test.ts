@@ -514,6 +514,29 @@ describeDb("Phase 6 monitoring PostgreSQL 17 integration", () => {
     expect(Number(counter.used)).toBe(750);
   });
 
+  it("leases exactly the requested number of deliveries under a nested loop plan", async () => {
+    const t = await seedUser("pro");
+    const channel = await inTx(tx => createAlertChannel(tx, t.userId, {
+      kind: "webhook", name: "Local receiver", url: "https://hooks.example.com/test", events: ["downtime"],
+    }));
+    await prisma.alertDelivery.createMany({ data: Array.from({ length: 8 }, () => ({
+      channelId: channel.id, idempotencyKey: crypto.randomUUID(), event: "downtime",
+    })) });
+    try {
+      const sent = await processDueDeliveries(fn => inTx(async tx => {
+        await tx.$executeRaw`SET LOCAL enable_hashjoin = off`;
+        await tx.$executeRaw`SET LOCAL enable_mergejoin = off`;
+        return fn(tx);
+      }), 1, new Date(), async url => ({
+        status: 204, finalUrl: url, headers: {}, bytes: 0, latencyMs: 1, redirects: 0, body: "",
+      }));
+      expect(sent.sent).toBe(1);
+      expect(await prisma.alertDelivery.count({ where: {channelId: channel.id, attempts: 0, nextRetryAt: null} })).toBe(7);
+    } finally {
+      await prisma.alertChannel.delete({where:{id:channel.id}});
+    }
+  });
+
   it("bounds 32 simultaneous max-timeout monitors inside the tick deadline and leaks zero leases", async () => {
     // Exclude earlier cases from the scheduler's fair-share selection.
     await prisma.monitor.updateMany({ where: { userId: { in: userIds } }, data: { enabled: false } });
