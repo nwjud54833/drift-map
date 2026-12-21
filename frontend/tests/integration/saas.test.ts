@@ -425,12 +425,23 @@ it("rejects negative adjustments and logs changes", async () => {
 });
 it("rates by user, includes retry metadata and does not consume a comparison", async () => {
   await override({ rpm: 1 });
-  await run();
-  const response = await run();
-  expect(response.status).toBe(429);
-  expect(Number(response.headers.get("Retry-After"))).toBeGreaterThan(0);
-  expect(await used()).toBe(1);
-  expect((await metered(owner, "compare", {}, async () => Response.json({}))).status).toBe(200);
+  // Keep both hits in one fixed minute, ahead of PostgreSQL's real-time bucket cleanup.
+  const boundary = (Math.floor(Date.now() / 60_000) + 3) * 60_000;
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    vi.setSystemTime(boundary - 500);
+    expect((await run()).status).toBe(200);
+    const response = await run();
+    expect(response.status).toBe(429);
+    expect(Number(response.headers.get("Retry-After"))).toBeGreaterThan(0);
+    expect(response.headers.get("Retry-After")).toBe("1");
+    expect(await used()).toBe(1);
+    expect((await metered(owner, "compare", {}, async () => Response.json({}))).status).toBe(200);
+    vi.setSystemTime(boundary);
+    expect((await run()).status).toBe(200);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 it("checks all owner identity factors and serializes first-owner setup", async () => {
   const { initializeOwner } = await import("@/lib/saas/bootstrap");
