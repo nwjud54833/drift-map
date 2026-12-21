@@ -122,3 +122,40 @@
   .dm-navbar:has(.dm-account-name) .dm-switch a[href="/pricing"] { display:none }
 }
 @media(min-width:441px) { .dm-navbar .dm-mobile-resource { display:none } }
+
+/* Downloads uses the existing disclosure and collapses into More on small screens. */
+.dm-navbar .dm-switch .dm-disclosure-content a { gap:10px; min-height:40px; padding-inline:12px }
+.dm-navbar .dm-switch .dm-disclosure-content a:last-child { border-top:1px solid var(--dm-border) }
+.dm-switch details:has([aria-current]) summary { background:var(--dm-active); color:var(--dm-text) }
+.dm-navbar .dm-switch .dm-disclosure-content a:focus-visible { outline:2px solid var(--dm-silver); outline-offset:-2px }
+.dm-navbar .dm-mobile-downloads { gap:8px }
+@media (prefers-reduced-motion: no-preference) {
+  .dm-navbar .dm-disclosure > summary > svg:last-child { transition:transform 160ms ease }
+  .dm-navbar .dm-disclosure[open] > summary > svg:last-child { transform:rotate(180deg) }
+  .dm-navbar .dm-disclosure[open] > .dm-disclosure-content { animation:dm-enter 160ms ease-out }
+}
+@media(min-width:901px) {
+  .dm-navbar .dm-nav-tools .dm-mobile-downloads { display:none }
+}
+@media(max-width:900px) {
+  .dm-switch .dm-disclosure { display:none }
+}
+@media(min-width:901px) and (max-width:1410px) {
+  .dm-navbar .dm-command kbd { display:none }
+}
+@media(min-width:1061px) and (max-width:1280px) {
+  .dm-navbar .dm-open { display:none }
+}
+@media(min-width:761px) and (max-width:1120px) {
+  .dm-navbar .dm-command span { display:none }
+  .dm-navbar .dm-command { margin:0; padding-inline:6px }
+}
+@media(min-width:761px) and (max-width:800px) {
+  .dm-navbar .dm-switch > a > svg { display:none }
+}
+@media(max-width:379px) {
+  .dm-navbar .dm-switch a[href="/pricing"] { display:none }
+}
+@media(min-width:380px) {
+  .dm-navbar:not(:has(.dm-account-name)) .dm-mobile-resource { display:none }
+}

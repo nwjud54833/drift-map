@@ -9,22 +9,24 @@ Command-line tool that detects API drift by comparing two JSON payloads (or Open
 Requires Node.js 20 or newer.
 
 ```sh
-npx driftmap-cli diff baseline.json candidate.json
+npx driftmap-cli compare baseline.json candidate.json
 ```
 
 or add it to a project:
 
 ```sh
-npm install --save-dev driftmap-cli
+npm install --save-dev driftmap-cli@0.1.1
 ```
+
+The registry release 0.1.1 uses `compare`. For this newer downloadable build 0.1.2 (including `diff` and `--config`), install the downloaded archive in a separate project with `npm install --save-dev ./driftmap-cli-0.1.2.tgz`. Run `npx driftmap-cli --help` to check available flags.
 
 ## Quick start
 
 ```sh
-npx driftmap-cli diff order_v1.json order_v2.json
-npx driftmap-cli diff --fail-on warning openapi-a.json samples.json
-npx driftmap-cli diff --format json order_v1.json order_v2.json > diff.json
-npx driftmap-cli diff 'samples/v1/**/*.json' 'samples/v2/**/*.json'
+npx driftmap-cli compare order_v1.json order_v2.json
+npx driftmap-cli compare --fail-on warning openapi-a.json samples.json
+npx driftmap-cli compare --format json order_v1.json order_v2.json > diff.json
+npx driftmap-cli compare 'samples/v1/**/*.json' 'samples/v2/**/*.json'
 ```
 
 Detect breaking changes between two payload snapshots or OpenAPI 3.0 (JSON or YAML) specs. Compare result as text, JSON, or Markdown.

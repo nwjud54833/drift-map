@@ -1,0 +1,88 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import Downloads from "@/app/downloads/page";
+import Editor from "@/app/downloads/vscode/page";
+import CLI from "@/app/downloads/cli/page";
+import manifest from "@/lib/downloads/manifest.json";
+import {
+  install,
+  examples,
+  archiveInstall,
+  registry,
+} from "@/lib/downloads/commands";
+import { CLI_VERSION } from "@/lib/driftmap/rule-catalog";
+
+const directory = resolve("public/downloads");
+const sums = readFileSync(resolve(directory, "SHA256SUMS.txt"), "utf8");
+describe("Developer downloads", () => {
+  for (const tool of ["vscode", "cli"] as const) {
+    const artifact = manifest[tool];
+    it(
+      "serves a verified " + tool + " archive for the current source manifest",
+      () => {
+        const source = JSON.parse(
+          readFileSync(
+            resolve(
+              tool === "vscode"
+                ? "../extensions/vscode/package.json"
+                : "../packages/driftmap/package.json",
+            ),
+            "utf8",
+          ),
+        );
+        const bytes = readFileSync(resolve(directory, artifact.name));
+        expect(artifact.name).toBe(
+          source.name +
+            "-" +
+            source.version +
+            (tool === "cli" ? ".tgz" : ".vsix"),
+        );
+        expect(artifact.requires).toBe(
+          source.engines[tool === "cli" ? "node" : "vscode"],
+        );
+        expect(bytes.length).toBe(artifact.bytes);
+        expect(createHash("sha256").update(bytes).digest("hex")).toBe(
+          artifact.sha256,
+        );
+        expect(sums).toContain(artifact.sha256 + "  " + artifact.name);
+        if (tool === "vscode")
+          expect(manifest.vscode.commands).toEqual(
+            source.contributes.commands.map((c: { title: string }) => c.title),
+          );
+        if (tool === "cli") expect(CLI_VERSION).toBe(source.version);
+      },
+    );
+    it("links the same " + tool + " download from the index and guide", () => {
+      const guide = renderToStaticMarkup(tool === "cli" ? <CLI /> : <Editor />);
+      for (const html of [guide, renderToStaticMarkup(<Downloads />)]) {
+        expect(html).toContain('download="' + artifact.name + '"');
+        expect(html).toContain('href="/downloads/' + artifact.name + '"');
+        expect(html).not.toContain("marketplace.visualstudio.com");
+      }
+      expect(guide).toContain(artifact.sha256);
+    });
+  }
+  it("distinguishes registry and archive commands", () => {
+    const html = renderToStaticMarkup(<CLI />);
+    expect(install).toBe("npm install --save-dev driftmap-cli@0.1.1");
+    expect(html).toContain("npx " + registry + " compare");
+    expect(html).toContain(archiveInstall);
+    expect(html).not.toMatch(/npx driftmap\s/);
+    expect(html).toContain("secrets.GITHUB_TOKEN");
+    for (const { args } of examples) {
+      for (const file of args
+        .split(" ")
+        .filter(
+          (word) => /\.(json|yaml)$/.test(word) && word !== "report.json",
+        )) {
+        expect(html).toContain("/downloads/examples/" + file);
+        expect(
+          readFileSync(resolve(directory, "examples", file)).length,
+        ).toBeGreaterThan(0);
+      }
+    }
+  });
+});

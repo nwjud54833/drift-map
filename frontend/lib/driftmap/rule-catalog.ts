@@ -7,7 +7,7 @@
  * imports so it bundles cleanly for every runtime.
  */
 
-export const CLI_VERSION = "0.1.0";
+export const CLI_VERSION = "0.1.2";
 
 export type RuleCategory = "json" | "openapi" | "contract";
 

@@ -1,0 +1,24 @@
+{
+  "vscode": {
+    "name": "driftmap-0.1.0.vsix",
+    "version": "0.1.0",
+    "requires": "^1.90.0",
+    "bytes": 132562,
+    "sha256": "b760888bf57b1637bff197cb8720350a0001073c5887e81ca2eb3f23b943fe1c",
+    "commands": [
+      "Compare contract files",
+      "Save active file as baseline",
+      "Compare active file with baseline",
+      "Show comparison history",
+      "Copy migration recommendations",
+      "Open comparison in Workbench"
+    ]
+  },
+  "cli": {
+    "name": "driftmap-cli-0.1.2.tgz",
+    "version": "0.1.2",
+    "requires": ">=20",
+    "bytes": 158546,
+    "sha256": "d71be578075946b39377cd26584412fe7f7d748904866b2fe9d8fadfeb1c610e"
+  }
+}

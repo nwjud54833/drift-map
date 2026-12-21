@@ -123,6 +123,7 @@ export function SiteFooter({ onOpenWorkbench, onLaunchGraph }: {
       <nav style={{ display: "flex", gap: 24, flexWrap: "wrap", alignItems: "center" }} aria-label="Footer">
         <Link className={SECTION_LINK_CLASS} href="/">Landing</Link>
         <button type="button" className={SECTION_LINK_CLASS} style={FOOTER_BUTTON_STYLE} onClick={onOpenWorkbench}>Workbench</button>
+        <Link className={SECTION_LINK_CLASS} href="/downloads">Downloads</Link>
         <button type="button" className={SECTION_LINK_CLASS} style={FOOTER_BUTTON_STYLE} onClick={onLaunchGraph}>3D force graph</button>
         <button type="button" className={SECTION_LINK_CLASS} style={FOOTER_BUTTON_STYLE} onClick={openCommandPalette}>Command (⌘K)</button>
         <button type="button" className={SECTION_LINK_CLASS} style={FOOTER_BUTTON_STYLE} onClick={() => openModal("tokens")}>Design tokens</button>

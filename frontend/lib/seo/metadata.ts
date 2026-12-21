@@ -7,7 +7,7 @@ type SeoPage = {
   noIndex?: boolean;
 };
 
-function pageMetadata({ title, description, canonical, noIndex = false }: SeoPage): Metadata {
+export function pageMetadata({ title, description, canonical, noIndex = false }: SeoPage): Metadata {
   const image = {
     url: "/opengraph-image",
     width: 1200,

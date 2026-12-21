@@ -4,6 +4,9 @@ export default function sitemap(): MetadataRoute.Sitemap {
   return [
     { url: "https://driftmap.in/", changeFrequency: "weekly", priority: 1 },
     { url: "https://driftmap.in/pricing", changeFrequency: "weekly", priority: 0.8 },
+    { url: "https://driftmap.in/downloads", changeFrequency: "monthly", priority: 0.7 },
+    { url: "https://driftmap.in/downloads/vscode", changeFrequency: "monthly", priority: 0.7 },
+    { url: "https://driftmap.in/downloads/cli", changeFrequency: "monthly", priority: 0.7 },
     { url: "https://driftmap.in/workbench", changeFrequency: "weekly", priority: 0.7 },
     { url: "https://driftmap.in/docs", changeFrequency: "weekly", priority: 0.8 },
     { url: "https://driftmap.in/docs/playground", changeFrequency: "weekly", priority: 0.7 },
