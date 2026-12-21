@@ -12,6 +12,18 @@
   "components": [
     {
       "type": "library",
+      "name": "argparse",
+      "version": "2.0.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "Python-2.0"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
       "name": "js-yaml",
       "version": "4.3.2",
       "licenses": [

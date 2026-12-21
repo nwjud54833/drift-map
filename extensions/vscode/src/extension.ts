@@ -155,7 +155,8 @@ export function activate(ctx: v.ExtensionContext) {
         try {
           await cb(...args);
         } catch (err) {
-          const msg = err instanceof Error ? err.message : "";
+          const rawMsg = err instanceof Error ? err.message : "";
+          const msg = rawMsg.replace(/\b(dma|dmr|dmc|dmd|dmp)_[A-Za-z0-9_-]{8,}\b/g, "$1_[REDACTED]");
           v.window.showErrorMessage(
             msg ||
               "DriftMap could not compare these files. Check file access, JSON or OpenAPI syntax, and the 2 MiB per-file limit.",

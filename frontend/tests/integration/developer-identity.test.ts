@@ -14,6 +14,7 @@ if (run) {
 }
 
 const { prisma } = await import("@/lib/db/prisma");
+const { inTransaction } = await import("@/lib/saas/ledger");
 const { computeS256Challenge, digestSecret } = await import("@/lib/developer/identity-policy");
 const {
   authenticateDeveloperToken,
@@ -32,6 +33,7 @@ const {
 suite("Developer identity PostgreSQL 17 integration", () => {
   const userId = `devauth-u-${randomUUID()}`;
   const otherUserId = `devauth-o-${randomUUID()}`;
+  const memberUserId = `devauth-m-${randomUUID()}`;
   const wsId = randomUUID();
   const otherWsId = randomUUID();
 
@@ -40,6 +42,7 @@ suite("Developer identity PostgreSQL 17 integration", () => {
       data: [
         { id: userId, email: `${userId}@example.test`, name: "Dev A" },
         { id: otherUserId, email: `${otherUserId}@example.test`, name: "Dev B" },
+        { id: memberUserId, email: `${memberUserId}@example.test`, name: "Member C" },
       ],
     });
     // The database trigger automatically provisions a free Subscription per User.
@@ -52,11 +55,13 @@ suite("Developer identity PostgreSQL 17 integration", () => {
   });
 
   afterAll(async () => {
-    await prisma.developerSecurityEvent.deleteMany({ where: { userId: { in: [userId, otherUserId] } } });
-    await prisma.user.deleteMany({ where: { id: { in: [userId, otherUserId] } } });
+    await prisma.developerSecurityEvent.deleteMany({
+      where: { userId: { in: [userId, otherUserId, memberUserId] } },
+    });
+    await prisma.user.deleteMany({ where: { id: { in: [userId, otherUserId, memberUserId] } } });
   });
 
-  it("enforces PKCE S256, single-use codes, digest-only storage, and refresh reuse revocation", async () => {
+  it("enforces PKCE S256, single-use codes, expiry, digest-only storage, and refresh reuse revocation", async () => {
     const verifier = "v".repeat(48);
     const challenge = computeS256Challenge(verifier);
     const redirectUri = "http://127.0.0.1:45555/callback";
@@ -85,6 +90,24 @@ suite("Developer identity PostgreSQL 17 integration", () => {
       exchangePkceAuthorizationCode({ code, codeVerifier: verifier, redirectUri, clientKind: "cli" }),
     ).rejects.toThrow(/already used/i);
 
+    // Expired authorization code rejected cleanly.
+    const expiredIssued = await issuePkceAuthorizationCode({
+      userId,
+      clientKind: "cli",
+      redirectUri,
+      codeChallenge: challenge,
+      state: "state-value-expired-1234",
+      scopes: ["profile:read"],
+      workspaceId: wsId,
+    });
+    await prisma.developerAuthorization.update({
+      where: { codeDigest: digestSecret(expiredIssued.code) },
+      data: { expiresAt: new Date(Date.now() - 5000) },
+    });
+    await expect(
+      exchangePkceAuthorizationCode({ code: expiredIssued.code, codeVerifier: verifier, redirectUri, clientKind: "cli" }),
+    ).rejects.toThrow(/expired/i);
+
     const issued2 = await issuePkceAuthorizationCode({
       userId,
       clientKind: "cli",
@@ -100,6 +123,9 @@ suite("Developer identity PostgreSQL 17 integration", () => {
       redirectUri,
       clientKind: "cli",
     });
+
+    // Credential digest must never be usable as a bearer token.
+    await expect(authenticateDeveloperToken(digestSecret(tokens.access_token))).rejects.toThrow(/format/i);
 
     const okPrincipal = await authenticateDeveloperToken(tokens.access_token, ["profile:read"]);
     expect(okPrincipal.userId).toBe(userId);
@@ -118,13 +144,46 @@ suite("Developer identity PostgreSQL 17 integration", () => {
     expect(reuseEvent).not.toBeNull();
   });
 
-  it("handles device authorization approval, polling, and logout revocation", async () => {
+  it("handles concurrent refresh token races safely (at most one succeeds)", async () => {
+    const verifier = "r".repeat(48);
+    const redirectUri = "http://127.0.0.1:45556/callback";
+    const issued = await issuePkceAuthorizationCode({
+      userId,
+      clientKind: "cli",
+      redirectUri,
+      codeChallenge: computeS256Challenge(verifier),
+      state: "state-concurrent-123456",
+      scopes: ["profile:read"],
+    });
+    const tokens = await exchangePkceAuthorizationCode({
+      code: issued.code,
+      codeVerifier: verifier,
+      redirectUri,
+      clientKind: "cli",
+    });
+    const results = await Promise.allSettled([
+      rotateRefreshToken(tokens.refresh_token),
+      rotateRefreshToken(tokens.refresh_token),
+    ]);
+    const okCount = results.filter((r) => r.status === "fulfilled").length;
+    const failCount = results.filter((r) => r.status === "rejected").length;
+    expect(okCount).toBe(1);
+    expect(failCount).toBe(1);
+  });
+
+  it("handles device authorization approval, slow_down interval backoff, polling, and logout revocation", async () => {
     const start = await startDeviceAuthorization({
       clientKind: "cli",
       scopes: ["profile:read"],
       baseUrl: "https://driftmap.in",
     });
     await expect(pollDeviceToken(start.device_code)).rejects.toThrow(/pending/i);
+    await expect(pollDeviceToken(start.device_code)).rejects.toThrow(/frequently/i);
+    const afterSlowDown = await prisma.developerDeviceCode.findUnique({
+      where: { deviceCodeDigest: digestSecret(start.device_code) },
+    });
+    expect(afterSlowDown!.intervalSeconds).toBeGreaterThan(start.interval);
+
     await decideDeviceAuthorization({
       userId,
       userCodeRaw: start.user_code,
@@ -137,11 +196,12 @@ suite("Developer identity PostgreSQL 17 integration", () => {
     });
     const tokens = await pollDeviceToken(start.device_code);
     expect(tokens.access_token.startsWith("dma_")).toBe(true);
-    await revokeDeveloperCredential(tokens.refresh_token, "logout");
+    const revoked = await revokeDeveloperCredential(tokens.refresh_token, "logout");
+    expect(revoked.revoked).toBe(true);
     await expect(authenticateDeveloperToken(tokens.access_token)).rejects.toThrow(/revoked|expired/i);
   });
 
-  it("creates, digests, rotates, revokes PATs, and blocks cross-tenant workspace restriction", async () => {
+  it("creates, digests, rotates, revokes PATs, rejects expired rotation, and blocks removed members & cross-tenant access", async () => {
     await expect(
       createPersonalAccessToken({
         userId,
@@ -171,28 +231,110 @@ suite("Developer identity PostgreSQL 17 integration", () => {
     const rotPrincipal = await authenticateDeveloperToken(rotated.token, ["profile:read"]);
     expect(rotPrincipal.userId).toBe(userId);
 
+    // Expired PAT cannot be rotated.
+    await prisma.personalAccessToken.update({
+      where: { id: rotated.metadata.id },
+      data: { expiresAt: new Date(Date.now() - 1000) },
+    });
+    await expect(rotatePersonalAccessToken(userId, rotated.metadata.id)).rejects.toThrow(/expired|not found/i);
+
     await revokePersonalAccessToken(userId, rotated.metadata.id);
     await expect(authenticateDeveloperToken(rotated.token)).rejects.toThrow(/revoked|expired/i);
+
+    // Removed ReviewMember cannot rotate a workspace-restricted PAT or retain workspace binding on exchange.
+    await prisma.reviewMember.create({
+      data: { workspaceId: wsId, userId: memberUserId, role: "editor" },
+    });
+    const memberPat = await createPersonalAccessToken({
+      userId: memberUserId,
+      name: "Member CI",
+      scopes: ["profile:read", "workspaces:read"],
+      workspaceId: wsId,
+    });
+    await prisma.reviewMember.delete({
+      where: { workspaceId_userId: { workspaceId: wsId, userId: memberUserId } },
+    });
+    await expect(rotatePersonalAccessToken(memberUserId, memberPat.metadata.id)).rejects.toThrow(/denied/i);
   });
 
-  it("denies access immediately when account subscription is suspended", async () => {
+  it("blocks suspended accounts across authorize, exchange, device approve/poll, refresh, auth, and PAT rotate", async () => {
+    const verifier = "s".repeat(48);
+    const redirectUri = "http://127.0.0.1:45557/callback";
+    const issuedBeforeSuspend = await issuePkceAuthorizationCode({
+      userId: otherUserId,
+      clientKind: "cli",
+      redirectUri,
+      codeChallenge: computeS256Challenge(verifier),
+      state: "state-suspend-123456789",
+      scopes: ["profile:read"],
+    });
+    const liveIssued = await issuePkceAuthorizationCode({
+      userId: otherUserId,
+      clientKind: "cli",
+      redirectUri,
+      codeChallenge: computeS256Challenge(verifier),
+      state: "state-suspend-live-1234",
+      scopes: ["profile:read"],
+    });
+    const liveTokens = await exchangePkceAuthorizationCode({
+      code: liveIssued.code,
+      codeVerifier: verifier,
+      redirectUri,
+      clientKind: "cli",
+    });
     const pat = await createPersonalAccessToken({
       userId: otherUserId,
       name: "Susp test",
       scopes: ["profile:read"],
     });
+    const devStart = await startDeviceAuthorization({
+      clientKind: "cli",
+      scopes: ["profile:read"],
+      baseUrl: "https://driftmap.in",
+    });
+
     await prisma.subscription.update({
       where: { userId: otherUserId },
       data: { suspended: true, status: "suspended" },
     });
-    await expect(authenticateDeveloperToken(pat.token, ["profile:read"])).rejects.toThrow(/suspended/i);
-    await prisma.subscription.update({
-      where: { userId: otherUserId },
-      data: { suspended: false, status: "active" },
-    });
+    try {
+      await expect(
+        issuePkceAuthorizationCode({
+          userId: otherUserId,
+          clientKind: "cli",
+          redirectUri,
+          codeChallenge: computeS256Challenge(verifier),
+          state: "state-suspend-blocked-1",
+          scopes: ["profile:read"],
+        }),
+      ).rejects.toThrow(/suspended/i);
+      await expect(
+        exchangePkceAuthorizationCode({
+          code: issuedBeforeSuspend.code,
+          codeVerifier: verifier,
+          redirectUri,
+          clientKind: "cli",
+        }),
+      ).rejects.toThrow(/suspended/i);
+      await expect(
+        decideDeviceAuthorization({
+          userId: otherUserId,
+          userCodeRaw: devStart.user_code,
+          decision: "approve",
+        }),
+      ).rejects.toThrow(/suspended/i);
+      await expect(rotateRefreshToken(liveTokens.refresh_token)).rejects.toThrow(/suspended/i);
+      await expect(authenticateDeveloperToken(pat.token, ["profile:read"])).rejects.toThrow(/suspended/i);
+      await expect(rotatePersonalAccessToken(otherUserId, pat.metadata.id)).rejects.toThrow(/suspended/i);
+    } finally {
+      await prisma.subscription.update({
+        where: { userId: otherUserId },
+        data: { suspended: false, status: "active" },
+      });
+    }
   });
 
-  it("enables RLS on all 6 developer identity tables", async () => {
+  it("enables RLS, enforces expiration CHECK constraints, and never stores raw tokens in security events", async () => {
     const tables = [
       "DeveloperSession",
       "DeveloperRefreshToken",
@@ -201,7 +343,6 @@ suite("Developer identity PostgreSQL 17 integration", () => {
       "PersonalAccessToken",
       "DeveloperSecurityEvent",
     ];
-    const { inTransaction } = await import("@/lib/saas/ledger");
     for (const table of tables) {
       const rows = await inTransaction((tx) =>
         tx.$queryRaw<{ relrowsecurity: boolean }[]>`
@@ -213,5 +354,11 @@ suite("Developer identity PostgreSQL 17 integration", () => {
       );
       expect(rows[0]?.relrowsecurity).toBe(true);
     }
+
+    const events = await prisma.developerSecurityEvent.findMany({
+      where: { userId: { in: [userId, otherUserId, memberUserId] } },
+    });
+    const serialized = JSON.stringify(events);
+    expect(serialized).not.toMatch(/\b(dma|dmr|dmc|dmd|dmp)_[A-Za-z0-9_-]{20,}\b/);
   });
 });

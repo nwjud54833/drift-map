@@ -2,7 +2,7 @@ import { z } from "zod";
 import { ipKey, publicLimit } from "@/lib/saas/ledger";
 import { Denied } from "@/lib/saas/policy";
 import { readJsonBody } from "@/lib/server/api";
-import { correlationId, developerError, developerJson } from "@/lib/developer/identity-auth";
+import { correlationId, developerError, developerJson, requireJsonHeader } from "@/lib/developer/identity-auth";
 import { TOKEN_POLICY } from "@/lib/developer/identity-policy";
 import {
   exchangePkceAuthorizationCode,
@@ -38,6 +38,8 @@ const refreshGrantSchema = z
 
 export async function POST(request: Request) {
   const requestId = correlationId(request);
+  const ctError = requireJsonHeader(request, requestId);
+  if (ctError) return ctError;
   try {
     const body = await readJsonBody(request, TOKEN_POLICY.maxAuthBodyBytes);
     await publicLimit("dev-token-ip:" + ipKey(request), 60, 60);

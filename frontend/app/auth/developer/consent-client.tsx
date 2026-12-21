@@ -100,6 +100,10 @@ export function ConsentClient(props: PkceProps | DeviceProps) {
         return;
       }
       if (props.mode === "pkce" && data.redirectTo) {
+        if (!data.redirectTo.startsWith(props.redirectUri + "?")) {
+          setError("Server returned an unexpected redirect destination.");
+          return;
+        }
         setDone(
           decision === "approve"
             ? "Authorization granted. Returning to your application..."

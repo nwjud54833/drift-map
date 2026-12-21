@@ -1,4 +1,4 @@
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import {
   DEFAULT_INTERACTIVE_SCOPES,
   DEVELOPER_CLIENTS,
@@ -108,10 +108,9 @@ export function verifyPkceS256(verifier: string, expectedChallenge: string): boo
 const USER_CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTVWXYZ";
 
 export function generateUserCode(): string {
-  const bytes = randomBytes(8);
   let out = "";
   for (let i = 0; i < 8; i++) {
-    out += USER_CODE_ALPHABET[bytes[i] % USER_CODE_ALPHABET.length];
+    out += USER_CODE_ALPHABET[randomInt(0, USER_CODE_ALPHABET.length)];
     if (i === 3) out += "-";
   }
   return out;

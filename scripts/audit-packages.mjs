@@ -22,6 +22,8 @@ const SECRET_PATTERNS = [
   /\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{25,}\b/,
   /\bsk-(?:proj-)?[A-Za-z0-9_-]{32,}\b/,
   /\bAKIA[0-9A-Z]{16}\b/,
+  /\b(?:dma|dmr|dmc|dmd|dmp)_[A-Za-z0-9_-]{24,}\b/,
+  /(?:AUTH_SECRET|NEXTAUTH_SECRET|SUPABASE_SERVICE_ROLE_KEY)\s*[:=]\s*["'][^"'\s]{16,}["']/i,
   /postgresql?:\/\/[^:\s]+:[^@\s]+@(?!127\.0\.0\.1|localhost)/i,
 ];
 
@@ -35,6 +37,18 @@ function checkArchive(name, entries, textSampleFn) {
       const content = textSampleFn(entry);
       for (const pat of SECRET_PATTERNS) {
         if (pat.test(content)) issues.push(`Potential secret matched ${pat} in ${name}:${entry}`);
+      }
+      if (/(?:^|\/)package\.json$/.test(entry)) {
+        try {
+          const pkgJson = JSON.parse(content);
+          for (const hook of ["preinstall", "install", "postinstall", "prepare"]) {
+            if (pkgJson.scripts && pkgJson.scripts[hook]) {
+              issues.push(`Lifecycle install script "${hook}" found in ${name}:${entry}`);
+            }
+          }
+        } catch {
+          issues.push(`Malformed package.json in ${name}:${entry}`);
+        }
       }
     }
   }
@@ -105,11 +119,12 @@ for (const key of ["vscode", "cli"]) {
   }
 }
 
-// Emit CycloneDX 1.5 SBOMs from bundled dependency manifests
+// Emit CycloneDX 1.5 SBOMs from each package's actual lockfile source
 const cliLock = JSON.parse(readFileSync(resolve(root, "packages/driftmap/package-lock.json"), "utf8"));
-const bundledComponents = (pkgNames) =>
+const frontendLock = JSON.parse(readFileSync(resolve(root, "frontend/package-lock.json"), "utf8"));
+const bundledComponents = (lock, pkgNames) =>
   pkgNames.map((name) => {
-    const meta = cliLock.packages["node_modules/" + name];
+    const meta = lock.packages["node_modules/" + name];
     return {
       type: "library",
       name,
@@ -131,12 +146,12 @@ const emitSbom = (outFile, componentName, version, components) => {
   writeFileSync(resolve(root, outFile), JSON.stringify(sbom, null, 2) + "\n");
 };
 
-emitSbom("docs/sbom-cli.json", "driftmap-cli", manifest.cli.version, bundledComponents(["js-yaml", "zod"]));
+emitSbom("docs/sbom-cli.json", "driftmap-cli", manifest.cli.version, bundledComponents(cliLock, ["argparse", "js-yaml", "zod"]));
 emitSbom(
   "docs/sbom-vscode.json",
   "driftmap.driftmap",
   manifest.vscode.version,
-  bundledComponents(["js-yaml", "zod"]),
+  bundledComponents(frontendLock, ["argparse", "js-yaml", "zod"]),
 );
 
 console.log(

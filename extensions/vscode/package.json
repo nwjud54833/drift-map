@@ -20,7 +20,7 @@
   },
   "scripts": {
     "build": "node build.cjs",
-    "test": "npm run build && node --test tests.cjs",
+    "test": "npm run build && node --test tests.cjs auth.test.cjs",
     "vscode:prepublish": "npm run build"
   },
   "contributes": {

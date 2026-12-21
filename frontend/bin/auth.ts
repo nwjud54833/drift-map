@@ -32,7 +32,7 @@ export function normalizeHost(raw?: string): string {
   } catch {
     throw new Error("Invalid DriftMap host URL.");
   }
-  const isLoopback = parsed.hostname === "127.0.0.1" || parsed.hostname === "::1" || parsed.hostname === "localhost";
+  const isLoopback = parsed.hostname === "127.0.0.1" || parsed.hostname === "[::1]" || parsed.hostname === "localhost";
   if (parsed.protocol !== "https:" && !(parsed.protocol === "http:" && isLoopback)) {
     throw new Error("DriftMap host must use HTTPS (HTTP is allowed only for loopback testing).");
   }
@@ -50,6 +50,51 @@ function keyTarget(host: string): string {
   return `${KEYRING_SERVICE}:${host}`;
 }
 
+function encodeCredential(cred: StoredCredential): string {
+  return Buffer.from(JSON.stringify(cred), "utf8").toString("base64");
+}
+
+function isValidReturnedTokenPair(
+  data: Record<string, unknown>,
+): data is Record<string, unknown> & { access_token: string; refresh_token: string } {
+  return (
+    typeof data.access_token === "string" &&
+    /^dma_[A-Za-z0-9_-]{20,256}$/.test(data.access_token) &&
+    typeof data.refresh_token === "string" &&
+    /^dmr_[A-Za-z0-9_-]{20,256}$/.test(data.refresh_token)
+  );
+}
+
+function safeTtlSeconds(raw: unknown): number {
+  const n = Number(raw);
+  return Number.isFinite(n) && n > 0 ? Math.min(Math.trunc(n), 86_400) : 900;
+}
+
+function decodeCredential(raw: string): StoredCredential | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  let parsed: unknown;
+  try {
+    parsed = trimmed.startsWith("{")
+      ? JSON.parse(trimmed)
+      : JSON.parse(Buffer.from(trimmed, "base64").toString("utf8"));
+  } catch {
+    return null;
+  }
+  if (!parsed || typeof parsed !== "object") return null;
+  const c = parsed as Record<string, unknown>;
+  if (
+    typeof c.host !== "string" ||
+    typeof c.accessToken !== "string" ||
+    typeof c.refreshToken !== "string" ||
+    typeof c.accessExpiresAt !== "number" ||
+    !Number.isFinite(c.accessExpiresAt)
+  ) {
+    return null;
+  }
+  return c as unknown as StoredCredential;
+}
+
 /**
  * Native OS credential store (Windows Credential Manager, macOS Keychain,
  * Linux Secret Service). Tokens are always passed via stdin, never argv.
@@ -59,25 +104,29 @@ export function createOsCredentialStore(): CredentialStore {
   const p = osPlatform();
   if (p === "win32") {
     const psHeader = `
-Add-Type -Namespace Win32 -Name CredMan -MemberDefinition @'
+Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
-[StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-public struct CREDENTIAL {
-  public UInt32 Flags; public UInt32 Type; public string TargetName; public string Comment;
-  public System.Runtime.InteropServices.ComTypes.FILETIME LastWritten;
-  public UInt32 CredentialBlobSize; public IntPtr CredentialBlob;
-  public UInt32 Persist; public UInt32 AttributeCount; public IntPtr Attributes;
-  public string TargetAlias; public string UserName;
+namespace DriftMapWin32 {
+  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+  public struct CREDENTIAL {
+    public UInt32 Flags; public UInt32 Type; public string TargetName; public string Comment;
+    public System.Runtime.InteropServices.ComTypes.FILETIME LastWritten;
+    public UInt32 CredentialBlobSize; public IntPtr CredentialBlob;
+    public UInt32 Persist; public UInt32 AttributeCount; public IntPtr Attributes;
+    public string TargetAlias; public string UserName;
+  }
+  public static class CredMan {
+    [DllImport("advapi32.dll", SetLastError=true, CharSet=CharSet.Unicode)]
+    public static extern bool CredWriteW(ref CREDENTIAL cred, UInt32 flags);
+    [DllImport("advapi32.dll", SetLastError=true, CharSet=CharSet.Unicode)]
+    public static extern bool CredReadW(string target, UInt32 type, UInt32 flags, out IntPtr credPtr);
+    [DllImport("advapi32.dll", SetLastError=true, CharSet=CharSet.Unicode)]
+    public static extern bool CredDeleteW(string target, UInt32 type, UInt32 flags);
+    [DllImport("advapi32.dll")]
+    public static extern void CredFree(IntPtr credPtr);
+  }
 }
-[DllImport("advapi32.dll", SetLastError=true, CharSet=CharSet.Unicode)]
-public static extern bool CredWriteW(ref CREDENTIAL cred, UInt32 flags);
-[DllImport("advapi32.dll", SetLastError=true, CharSet=CharSet.Unicode)]
-public static extern bool CredReadW(string target, UInt32 type, UInt32 flags, out IntPtr credPtr);
-[DllImport("advapi32.dll", SetLastError=true, CharSet=CharSet.Unicode)]
-public static extern bool CredDeleteW(string target, UInt32 type, UInt32 flags);
-[DllImport("advapi32.dll")]
-public static extern void CredFree(IntPtr credPtr);
 '@
 `;
     const runPs = (script: string, stdin?: string) =>
@@ -95,34 +144,37 @@ public static extern void CredFree(IntPtr credPtr);
         const target = keyTarget(host).replace(/'/g, "''");
         const script = `${psHeader}
 $ptr = [IntPtr]::Zero
-if ([Win32.CredMan]::CredReadW('${target}', 1, 0, [ref]$ptr)) {
+if ([DriftMapWin32.CredMan]::CredReadW('${target}', 1, 0, [ref]$ptr)) {
   try {
-    $c = [System.Runtime.InteropServices.Marshal]::PtrToStructure($ptr, [type][Win32.CREDENTIAL])
+    $c = [System.Runtime.InteropServices.Marshal]::PtrToStructure($ptr, [type][DriftMapWin32.CREDENTIAL])
     $bytes = New-Object byte[] $c.CredentialBlobSize
     [System.Runtime.InteropServices.Marshal]::Copy($c.CredentialBlob, $bytes, 0, $c.CredentialBlobSize)
     [Console]::Out.Write([System.Text.Encoding]::UTF8.GetString($bytes))
-  } finally { [Win32.CredMan]::CredFree($ptr) }
+  } finally { [DriftMapWin32.CredMan]::CredFree($ptr) }
 }`;
         try {
           const out = runPs(script).trim();
-          return out ? (JSON.parse(out) as StoredCredential) : null;
+          return out ? decodeCredential(out) : null;
         } catch {
           return null;
         }
       },
       async set(host, cred) {
         const target = keyTarget(host).replace(/'/g, "''");
-        const payload = JSON.stringify(cred);
+        const payload = encodeCredential(cred);
+        if (Buffer.byteLength(payload, "utf8") > 2400) {
+          throw new Error("Credential payload exceeds Windows Credential Manager size limit.");
+        }
         const script = `${psHeader}
 $secret = [Console]::In.ReadToEnd()
 $bytes = [System.Text.Encoding]::UTF8.GetBytes($secret)
 $ptr = [System.Runtime.InteropServices.Marshal]::AllocHGlobal($bytes.Length)
 try {
   [System.Runtime.InteropServices.Marshal]::Copy($bytes, 0, $ptr, $bytes.Length)
-  $c = New-Object Win32.CREDENTIAL
+  $c = New-Object DriftMapWin32.CREDENTIAL
   $c.Type = 1; $c.TargetName = '${target}'; $c.UserName = 'driftmap-cli'
   $c.CredentialBlobSize = [UInt32]$bytes.Length; $c.CredentialBlob = $ptr; $c.Persist = 2
-  if (-not [Win32.CredMan]::CredWriteW([ref]$c, 0)) { throw 'CredWriteW failed' }
+  if (-not [DriftMapWin32.CredMan]::CredWriteW([ref]$c, 0)) { throw 'CredWriteW failed' }
 } finally { [System.Runtime.InteropServices.Marshal]::FreeHGlobal($ptr) }`;
         try {
           runPs(script, payload);
@@ -135,7 +187,7 @@ try {
       async delete(host) {
         const target = keyTarget(host).replace(/'/g, "''");
         try {
-          runPs(`${psHeader}[void][Win32.CredMan]::CredDeleteW('${target}', 1, 0)`);
+          runPs(`${psHeader}[void][DriftMapWin32.CredMan]::CredDeleteW('${target}', 1, 0)`);
         } catch {
           // Best-effort delete if absent.
         }
@@ -153,14 +205,18 @@ try {
             ["find-generic-password", "-s", keyTarget(host), "-a", "driftmap-cli", "-w"],
             { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 10_000 },
           ).trim();
-          return out ? (JSON.parse(out) as StoredCredential) : null;
+          return out ? decodeCredential(out) : null;
         } catch {
           return null;
         }
       },
       async set(host, cred) {
-        const payload = JSON.stringify(cred).replace(/"/g, '\\"');
-        const cmd = `add-generic-password -U -s "${keyTarget(host)}" -a "driftmap-cli" -w "${payload}"\n`;
+        const payload = encodeCredential(cred);
+        const target = keyTarget(host);
+        if (!/^DriftMap:CLI:https?:\/\/[A-Za-z0-9.:\[\]-]+$/.test(target)) {
+          throw new Error("Invalid credential storage target.");
+        }
+        const cmd = `add-generic-password -U -s "${target}" -a "driftmap-cli" -w "${payload}"\n`;
         try {
           execFileSync("/usr/bin/security", ["-i"], {
             input: cmd,
@@ -198,7 +254,7 @@ try {
           stdio: ["ignore", "pipe", "pipe"],
           timeout: 10_000,
         }).trim();
-        return out ? (JSON.parse(out) as StoredCredential) : null;
+        return out ? decodeCredential(out) : null;
       } catch {
         return null;
       }
@@ -208,7 +264,7 @@ try {
         execFileSync(
           "secret-tool",
           ["store", "--label=DriftMap CLI", "service", keyTarget(host), "account", "driftmap-cli"],
-          { input: JSON.stringify(cred), encoding: "utf8", stdio: ["pipe", "pipe", "pipe"], timeout: 10_000 },
+          { input: encodeCredential(cred), encoding: "utf8", stdio: ["pipe", "pipe", "pipe"], timeout: 10_000 },
         );
       } catch {
         throw new Error(
@@ -243,14 +299,24 @@ function safeEqual(a: string, b: string): boolean {
 }
 
 function defaultOpenBrowser(url: string) {
+  if (/[\x00-\x1f\x7f]/.test(url)) return;
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return;
+  }
+  const isLoopback = parsed.hostname === "127.0.0.1" || parsed.hostname === "[::1]" || parsed.hostname === "localhost";
+  if (parsed.protocol !== "https:" && !(parsed.protocol === "http:" && isLoopback)) return;
+
   const p = osPlatform();
   try {
     if (p === "win32") {
-      execFileSync("rundll32", ["url.dll,FileProtocolHandler", url], { stdio: "ignore", windowsHide: true });
+      execFileSync("rundll32", ["url.dll,FileProtocolHandler", parsed.toString()], { stdio: "ignore", windowsHide: true });
     } else if (p === "darwin") {
-      execFileSync("open", [url], { stdio: "ignore" });
+      execFileSync("open", [parsed.toString()], { stdio: "ignore" });
     } else {
-      execFileSync("xdg-open", [url], { stdio: "ignore" });
+      execFileSync("xdg-open", [parsed.toString()], { stdio: "ignore" });
     }
   } catch {
     // User can open the printed URL manually.
@@ -287,7 +353,7 @@ async function fetchJson(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
-    const res = await fetchImpl(url, { ...init, signal: controller.signal });
+    const res = await fetchImpl(url, { ...init, redirect: "error", signal: controller.signal });
     const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
     return { ok: res.ok, status: res.status, data };
   } finally {
@@ -334,7 +400,7 @@ export async function waitForLoopbackCallback(expectedState: string, timeoutMs =
     );
     server.close();
     if (error) resolveResult({ error });
-    else if (code) resolveResult({ code });
+    else if (code && /^[A-Za-z0-9_-]{8,256}$/.test(code)) resolveResult({ code });
     else resolveResult({ error: "missing_code" });
   });
 
@@ -374,8 +440,12 @@ async function resolveBearerToken(host: string, deps: AuthDeps): Promise<{ token
   if (envToken) return { token: envToken, source: "env" };
 
   const cred = await deps.store.get(host);
-  if (!cred) {
+  if (!cred || cred.host !== host) {
     throw new Error("Not signed in. Run `driftmap login` or set DRIFTMAP_TOKEN.");
+  }
+  if (!/^dma_[A-Za-z0-9_-]{8,256}$/.test(cred.accessToken) || !/^dmr_[A-Za-z0-9_-]{8,256}$/.test(cred.refreshToken)) {
+    await deps.store.delete(host);
+    throw new Error("Stored credential is invalid. Run `driftmap login` to sign in again.");
   }
   if (cred.accessExpiresAt > Date.now() + 30_000) {
     return { token: cred.accessToken, source: "keyring" };
@@ -389,15 +459,21 @@ async function resolveBearerToken(host: string, deps: AuthDeps): Promise<{ token
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ grant_type: "refresh_token", refresh_token: cred.refreshToken }),
       });
-      if (!res.ok || typeof res.data.access_token !== "string" || typeof res.data.refresh_token !== "string") {
-        await deps.store.delete(host);
-        throw new Error("Session expired or revoked. Run `driftmap login` to sign in again.");
+      if (!res.ok) {
+        if (res.status === 400 || res.status === 401 || res.status === 403) {
+          await deps.store.delete(host);
+          throw new Error("Session expired or revoked. Run `driftmap login` to sign in again.");
+        }
+        throw new Error(`Unable to refresh session right now (HTTP ${res.status}). Retry shortly.`);
+      }
+      if (!isValidReturnedTokenPair(res.data)) {
+        throw new Error("Server returned an invalid token response.");
       }
       const next: StoredCredential = {
         host,
         accessToken: res.data.access_token,
         refreshToken: res.data.refresh_token,
-        accessExpiresAt: Date.now() + Number(res.data.expires_in ?? 900) * 1000,
+        accessExpiresAt: Date.now() + safeTtlSeconds(res.data.expires_in) * 1000,
         sessionId: typeof res.data.session_id === "string" ? res.data.session_id : cred.sessionId,
         workspaceId: typeof res.data.workspace_id === "string" ? res.data.workspace_id : cred.workspaceId,
       };
@@ -412,7 +488,11 @@ async function resolveBearerToken(host: string, deps: AuthDeps): Promise<{ token
 function flagValue(argv: string[], flag: string): string | undefined {
   const idx = argv.indexOf(flag);
   if (idx === -1) return undefined;
-  return argv[idx + 1];
+  const val = argv[idx + 1];
+  if (val === undefined || val.startsWith("--")) {
+    throw new Error(`Option ${flag} requires a value.`);
+  }
+  return val;
 }
 
 function hasFlag(argv: string[], flag: string): boolean {
@@ -427,14 +507,14 @@ function deviceMeta() {
 }
 
 async function saveTokenResponse(host: string, data: Record<string, unknown>, deps: AuthDeps) {
-  if (typeof data.access_token !== "string" || typeof data.refresh_token !== "string") {
+  if (!isValidReturnedTokenPair(data)) {
     throw new Error("Server returned an incomplete token response.");
   }
   await deps.store.set(host, {
     host,
     accessToken: data.access_token,
     refreshToken: data.refresh_token,
-    accessExpiresAt: Date.now() + Number(data.expires_in ?? 900) * 1000,
+    accessExpiresAt: Date.now() + safeTtlSeconds(data.expires_in) * 1000,
     sessionId: typeof data.session_id === "string" ? data.session_id : undefined,
     workspaceId: typeof data.workspace_id === "string" ? data.workspace_id : null,
   });
@@ -487,13 +567,17 @@ export async function runAuthCommand(argv: string[], deps: AuthDeps = defaultAut
         if (!start.ok || typeof start.data.device_code !== "string" || typeof start.data.user_code !== "string") {
           throw new Error(String(start.data.error_description ?? "Could not start device authorization."));
         }
-        deps.stdout(`Open: ${start.data.verification_uri}`);
+        const verificationUri = typeof start.data.verification_uri === "string" ? start.data.verification_uri : "";
+        if (!verificationUri.startsWith(`${host}/`)) {
+          throw new Error("Server returned an unexpected verification URL.");
+        }
+        deps.stdout(`Open: ${verificationUri}`);
         deps.stdout(`Code: ${start.data.user_code}\n`);
         deps.stdout("Waiting for approval...");
 
         const deviceCode = start.data.device_code;
-        const intervalMs = Math.max(2, Number(start.data.interval ?? 5)) * 1000;
-        const deadline = Date.now() + Number(start.data.expires_in ?? 600) * 1000;
+        let intervalMs = Math.max(2, Number(start.data.interval ?? 5)) * 1000;
+        const deadline = Date.now() + safeTtlSeconds(start.data.expires_in ?? 600) * 1000;
 
         while (Date.now() < deadline) {
           await deps.sleep(intervalMs);
@@ -513,7 +597,11 @@ export async function runAuthCommand(argv: string[], deps: AuthDeps = defaultAut
             return 0;
           }
           const code = String(poll.data.error ?? "");
-          if (code === "authorization_pending" || code === "slow_down") continue;
+          if (code === "authorization_pending") continue;
+          if (code === "slow_down") {
+            intervalMs = Math.min(intervalMs + 5_000, 60_000);
+            continue;
+          }
           throw new Error(String(poll.data.error_description ?? "Device authorization failed."));
         }
         throw new Error("Device authorization expired. Run `driftmap login --device` again.");
@@ -521,19 +609,24 @@ export async function runAuthCommand(argv: string[], deps: AuthDeps = defaultAut
 
       const pkce = generatePkcePair();
       const listener = await waitForLoopbackCallback(pkce.state);
-      const authUrl = new URL(`${host}/auth/developer`);
-      authUrl.searchParams.set("client_id", "cli");
-      authUrl.searchParams.set("redirect_uri", listener.redirectUri);
-      authUrl.searchParams.set("code_challenge", pkce.challenge);
-      authUrl.searchParams.set("code_challenge_method", "S256");
-      authUrl.searchParams.set("state", pkce.state);
-      authUrl.searchParams.set("device_label", meta.deviceLabel);
-      authUrl.searchParams.set("platform", meta.platform);
-      if (scopes) authUrl.searchParams.set("scope", scopes);
+      let outcome: { code?: string; error?: string };
+      try {
+        const authUrl = new URL(`${host}/auth/developer`);
+        authUrl.searchParams.set("client_id", "cli");
+        authUrl.searchParams.set("redirect_uri", listener.redirectUri);
+        authUrl.searchParams.set("code_challenge", pkce.challenge);
+        authUrl.searchParams.set("code_challenge_method", "S256");
+        authUrl.searchParams.set("state", pkce.state);
+        authUrl.searchParams.set("device_label", meta.deviceLabel);
+        authUrl.searchParams.set("platform", meta.platform);
+        if (scopes) authUrl.searchParams.set("scope", scopes);
 
-      deps.stdout("Opening your browser to authenticate...");
-      deps.openBrowser(authUrl.toString());
-      const outcome = await listener.wait;
+        deps.stdout("Opening your browser to authenticate...");
+        deps.openBrowser(authUrl.toString());
+        outcome = await listener.wait;
+      } finally {
+        listener.close();
+      }
       if (outcome.error || !outcome.code) {
         throw new Error("Authorization was denied or incomplete.");
       }

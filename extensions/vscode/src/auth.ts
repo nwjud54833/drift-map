@@ -46,6 +46,49 @@ export function constantTimeMatch(a: string, b: string): boolean {
   return bufA.length === bufB.length && timingSafeEqual(bufA, bufB);
 }
 
+export function isValidAuthCallbackUri(uri: { scheme: string; authority: string; path: string }): boolean {
+  return (
+    uri.scheme === "vscode" &&
+    uri.authority === "driftmap.driftmap" &&
+    uri.path === "/auth-callback"
+  );
+}
+
+function isValidTokenPair(data: Record<string, unknown>): data is Record<string, unknown> & {
+  access_token: string;
+  refresh_token: string;
+} {
+  return (
+    typeof data.access_token === "string" &&
+    /^dma_[A-Za-z0-9_-]{20,256}$/.test(data.access_token) &&
+    typeof data.refresh_token === "string" &&
+    /^dmr_[A-Za-z0-9_-]{20,256}$/.test(data.refresh_token)
+  );
+}
+
+function safeTtlSeconds(raw: unknown): number {
+  const n = Number(raw);
+  return Number.isFinite(n) && n > 0 ? Math.min(Math.trunc(n), 86_400) : 900;
+}
+
+function isStoredRecord(value: unknown): value is StoredSessionRecord {
+  if (!value || typeof value !== "object") return false;
+  const r = value as Record<string, unknown>;
+  return (
+    typeof r.accessToken === "string" &&
+    /^dma_[A-Za-z0-9_-]{20,256}$/.test(r.accessToken) &&
+    typeof r.refreshToken === "string" &&
+    /^dmr_[A-Za-z0-9_-]{20,256}$/.test(r.refreshToken) &&
+    typeof r.accessExpiresAt === "number" &&
+    Number.isFinite(r.accessExpiresAt) &&
+    typeof r.sessionId === "string" &&
+    typeof r.accountId === "string" &&
+    typeof r.accountLabel === "string" &&
+    typeof r.planName === "string" &&
+    Array.isArray(r.scopes)
+  );
+}
+
 /**
  * Official VS Code AuthenticationProvider backed solely by SecretStorage.
  * Tokens are never persisted to settings.json, globalState, workspaceState, or logs.
@@ -90,7 +133,13 @@ export class DriftMapAuthProvider implements v.AuthenticationProvider, v.UriHand
         this.setState("local");
         return null;
       }
-      const parsed = JSON.parse(raw) as StoredSessionRecord;
+      const parsed: unknown = JSON.parse(raw);
+      if (!isStoredRecord(parsed)) {
+        await this.ctx.secrets.delete(SECRET_KEY);
+        this.cached = null;
+        this.setState("local");
+        return null;
+      }
       this.cached = parsed;
       this.setState(parsed.accessExpiresAt > Date.now() + 30_000 ? "connected" : "expired");
       return parsed;
@@ -116,7 +165,7 @@ export class DriftMapAuthProvider implements v.AuthenticationProvider, v.UriHand
   }
 
   handleUri(uri: v.Uri): void {
-    if (uri.path !== "/auth-callback" || !this.pending) return;
+    if (!isValidAuthCallbackUri(uri) || !this.pending) return;
     const params = new URLSearchParams(uri.query);
     const state = params.get("state") ?? "";
     const code = params.get("code") ?? "";
@@ -126,7 +175,7 @@ export class DriftMapAuthProvider implements v.AuthenticationProvider, v.UriHand
     const current = this.pending;
     this.pending = null;
     clearTimeout(current.timer);
-    if (error || !code) current.reject(new Error("Sign-in was canceled or denied."));
+    if (error || !code || !/^[A-Za-z0-9_-]{8,256}$/.test(code)) current.reject(new Error("Sign-in was canceled or denied."));
     else current.resolve(code);
   }
 
@@ -175,6 +224,8 @@ export class DriftMapAuthProvider implements v.AuthenticationProvider, v.UriHand
 
       const tokenRes = await fetch(`${AUTH_HOST}/api/developer/auth/token`, {
         method: "POST",
+        redirect: "error",
+        signal: AbortSignal.timeout(15_000),
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           grant_type: "authorization_code",
@@ -185,11 +236,13 @@ export class DriftMapAuthProvider implements v.AuthenticationProvider, v.UriHand
         }),
       });
       const tokenData = (await tokenRes.json().catch(() => ({}))) as Record<string, unknown>;
-      if (!tokenRes.ok || typeof tokenData.access_token !== "string" || typeof tokenData.refresh_token !== "string") {
+      if (!tokenRes.ok || !isValidTokenPair(tokenData)) {
         throw new Error(String(tokenData.error_description ?? "Token exchange failed."));
       }
 
       const meRes = await fetch(`${AUTH_HOST}/api/developer/me`, {
+        redirect: "error",
+        signal: AbortSignal.timeout(15_000),
         headers: { Authorization: `Bearer ${tokenData.access_token}` },
       });
       if (!meRes.ok) throw new Error("Unable to load your DriftMap account profile.");
@@ -202,7 +255,7 @@ export class DriftMapAuthProvider implements v.AuthenticationProvider, v.UriHand
       const record: StoredSessionRecord = {
         accessToken: tokenData.access_token,
         refreshToken: tokenData.refresh_token,
-        accessExpiresAt: Date.now() + Number(tokenData.expires_in ?? 900) * 1000,
+        accessExpiresAt: Date.now() + safeTtlSeconds(tokenData.expires_in) * 1000,
         sessionId: String(tokenData.session_id ?? "vscode"),
         accountId: me.account.id,
         accountLabel: me.account.email ?? me.account.name ?? "DriftMap account",
@@ -228,6 +281,7 @@ export class DriftMapAuthProvider implements v.AuthenticationProvider, v.UriHand
   }
 
   async refreshIfNeeded(force = false): Promise<StoredSessionRecord | null> {
+    if (!v.workspace.isTrusted) return null;
     const rec = this.cached ?? (await this.restore());
     if (!rec) return null;
     if (!force && rec.accessExpiresAt > Date.now() + 30_000) return rec;
@@ -237,11 +291,13 @@ export class DriftMapAuthProvider implements v.AuthenticationProvider, v.UriHand
       try {
         const res = await fetch(`${AUTH_HOST}/api/developer/auth/token`, {
           method: "POST",
+          redirect: "error",
+          signal: AbortSignal.timeout(15_000),
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ grant_type: "refresh_token", refresh_token: rec.refreshToken }),
         });
         if (!res.ok) {
-          if (res.status === 401 || res.status === 400) {
+          if (res.status === 401 || res.status === 400 || res.status === 403) {
             await this.clearLocal(rec);
             this.setState("expired");
             return null;
@@ -250,7 +306,7 @@ export class DriftMapAuthProvider implements v.AuthenticationProvider, v.UriHand
           return rec;
         }
         const data = (await res.json()) as Record<string, unknown>;
-        if (typeof data.access_token !== "string" || typeof data.refresh_token !== "string") {
+        if (!isValidTokenPair(data)) {
           this.setState("expired");
           return null;
         }
@@ -258,7 +314,7 @@ export class DriftMapAuthProvider implements v.AuthenticationProvider, v.UriHand
           ...rec,
           accessToken: data.access_token,
           refreshToken: data.refresh_token,
-          accessExpiresAt: Date.now() + Number(data.expires_in ?? 900) * 1000,
+          accessExpiresAt: Date.now() + safeTtlSeconds(data.expires_in) * 1000,
         };
         await this.ctx.secrets.store(SECRET_KEY, JSON.stringify(next));
         this.cached = next;
@@ -284,6 +340,8 @@ export class DriftMapAuthProvider implements v.AuthenticationProvider, v.UriHand
     const rec = await this.refreshIfNeeded();
     if (!rec) throw new Error("Sign in to DriftMap first.");
     const res = await fetch(`${AUTH_HOST}/api/developer/workspaces`, {
+      redirect: "error",
+      signal: AbortSignal.timeout(15_000),
       headers: { Authorization: `Bearer ${rec.accessToken}` },
     });
     if (!res.ok) throw new Error("Could not load workspaces.");
@@ -300,6 +358,8 @@ export class DriftMapAuthProvider implements v.AuthenticationProvider, v.UriHand
     if (!rec) throw new Error("Sign in to DriftMap first.");
     const res = await fetch(`${AUTH_HOST}/api/developer/workspaces`, {
       method: "PATCH",
+      redirect: "error",
+      signal: AbortSignal.timeout(15_000),
       headers: {
         Authorization: `Bearer ${rec.accessToken}`,
         "Content-Type": "application/json",
@@ -314,7 +374,7 @@ export class DriftMapAuthProvider implements v.AuthenticationProvider, v.UriHand
     };
     await this.ctx.secrets.store(SECRET_KEY, JSON.stringify(next));
     this.cached = next;
-    this.stateChangeEmitter.fire("connected");
+    this.setState("connected");
   }
 
   private async clearLocal(rec: StoredSessionRecord | null) {
@@ -336,6 +396,8 @@ export class DriftMapAuthProvider implements v.AuthenticationProvider, v.UriHand
       try {
         const res = await fetch(`${AUTH_HOST}/api/developer/auth/revoke`, {
           method: "POST",
+          redirect: "error",
+          signal: AbortSignal.timeout(10_000),
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ token: rec.refreshToken, reason: "logout" }),
         });

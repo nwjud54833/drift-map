@@ -17,7 +17,8 @@ CREATE TABLE "DeveloperSession" (
   "createdAt" timestamptz(3) NOT NULL DEFAULT now(),
   "lastUsedAt" timestamptz(3) NOT NULL DEFAULT now(),
   "revokedAt" timestamptz(3),
-  "revocationReason" varchar(64)
+  "revocationReason" varchar(64),
+  CHECK ("expiresAt" > "createdAt")
 );
 CREATE INDEX "DeveloperSession_userId_revokedAt_idx" ON "DeveloperSession"("userId", "revokedAt");
 CREATE INDEX "DeveloperSession_familyId_idx" ON "DeveloperSession"("familyId");
@@ -29,7 +30,8 @@ CREATE TABLE "DeveloperRefreshToken" (
   "familyId" uuid NOT NULL,
   "createdAt" timestamptz(3) NOT NULL DEFAULT now(),
   "usedAt" timestamptz(3),
-  "expiresAt" timestamptz(3) NOT NULL
+  "expiresAt" timestamptz(3) NOT NULL,
+  CHECK ("expiresAt" > "createdAt")
 );
 CREATE INDEX "DeveloperRefreshToken_sessionId_idx" ON "DeveloperRefreshToken"("sessionId");
 CREATE INDEX "DeveloperRefreshToken_familyId_idx" ON "DeveloperRefreshToken"("familyId");
@@ -49,7 +51,8 @@ CREATE TABLE "DeveloperAuthorization" (
   "platform" varchar(40),
   "expiresAt" timestamptz(3) NOT NULL,
   "consumedAt" timestamptz(3),
-  "createdAt" timestamptz(3) NOT NULL DEFAULT now()
+  "createdAt" timestamptz(3) NOT NULL DEFAULT now(),
+  CHECK ("expiresAt" > "createdAt")
 );
 CREATE INDEX "DeveloperAuthorization_userId_idx" ON "DeveloperAuthorization"("userId");
 CREATE INDEX "DeveloperAuthorization_expiresAt_idx" ON "DeveloperAuthorization"("expiresAt");
@@ -68,7 +71,8 @@ CREATE TABLE "DeveloperDeviceCode" (
   "intervalSeconds" integer NOT NULL DEFAULT 5 CHECK ("intervalSeconds" >= 1),
   "lastPolledAt" timestamptz(3),
   "expiresAt" timestamptz(3) NOT NULL,
-  "createdAt" timestamptz(3) NOT NULL DEFAULT now()
+  "createdAt" timestamptz(3) NOT NULL DEFAULT now(),
+  CHECK ("expiresAt" > "createdAt")
 );
 CREATE INDEX "DeveloperDeviceCode_expiresAt_idx" ON "DeveloperDeviceCode"("expiresAt");
 
@@ -84,7 +88,8 @@ CREATE TABLE "PersonalAccessToken" (
   "createdAt" timestamptz(3) NOT NULL DEFAULT now(),
   "lastUsedAt" timestamptz(3),
   "revokedAt" timestamptz(3),
-  "revocationReason" varchar(64)
+  "revocationReason" varchar(64),
+  CHECK ("expiresAt" > "createdAt")
 );
 CREATE INDEX "PersonalAccessToken_userId_revokedAt_idx" ON "PersonalAccessToken"("userId", "revokedAt");
 CREATE INDEX "PersonalAccessToken_workspaceId_idx" ON "PersonalAccessToken"("workspaceId");

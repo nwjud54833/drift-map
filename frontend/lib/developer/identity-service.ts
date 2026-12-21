@@ -184,6 +184,10 @@ export async function issuePkceAuthorizationCode(params: {
   const expiresAt = new Date(Date.now() + TOKEN_POLICY.authCodeTtlSeconds * 1000);
 
   return inTransaction(async (tx) => {
+    const accessCheck = await entitlement(tx, params.userId);
+    if (accessCheck.state === "suspended") {
+      throw new Denied("Account suspended. Contact support.", 403, "suspended");
+    }
     let selectedWorkspaceId: string | null = null;
     if (params.workspaceId) {
       const access = await verifyWorkspaceAccess(tx, params.userId, params.workspaceId);
@@ -364,10 +368,25 @@ export async function exchangePkceAuthorizationCode(params: {
       return { ok: false, error: new Denied("Invalid PKCE code verifier.", 400, "invalid_grant") };
     }
 
+    const accessCheck = await entitlement(tx, row.userId, now);
+    if (accessCheck.state === "suspended") {
+      await recordSecurityEvent(tx, {
+        userId: row.userId,
+        event: "login.failed",
+        clientKind: row.clientKind,
+        metadata: { reason: "account_suspended" },
+      });
+      return { ok: false, error: new Denied("Account suspended. Contact support.", 403, "suspended") };
+    }
+    let workspaceId = row.workspaceId;
+    if (workspaceId && !(await verifyWorkspaceAccess(tx, row.userId, workspaceId))) {
+      workspaceId = null;
+    }
+
     const clientKind = row.clientKind as DeveloperClientKind;
     const tokens = await createSessionWithTokens(tx, {
       userId: row.userId,
-      workspaceId: row.workspaceId,
+      workspaceId,
       clientKind,
       clientName: row.clientName,
       deviceLabel: row.deviceLabel ?? row.clientName,
@@ -461,6 +480,10 @@ export async function decideDeviceAuthorization(params: {
   const userCodeHash = digestSecret(userCode);
 
   return inTransaction(async (tx) => {
+    const accessCheck = await entitlement(tx, params.userId, now);
+    if (accessCheck.state === "suspended") {
+      throw new Denied("Account suspended. Contact support.", 403, "suspended");
+    }
     let selectedWorkspaceId: string | null = null;
     if (params.decision === "approve" && params.workspaceId) {
       const access = await verifyWorkspaceAccess(tx, params.userId, params.workspaceId);
@@ -505,6 +528,11 @@ export async function pollDeviceToken(deviceCode: string): Promise<TokenPairResp
     if (row.status === "consumed") return { ok: false, error: new Denied("Device code already used.", 400, "invalid_grant") };
 
     if (row.lastPolledAt && +now - +row.lastPolledAt < (row.intervalSeconds - 1) * 1000) {
+      await tx.$executeRaw`
+        UPDATE "DeveloperDeviceCode"
+        SET "intervalSeconds" = LEAST("intervalSeconds" + 5, 60)
+        WHERE "deviceCodeDigest" = ${deviceCodeDigest}
+      `;
       return { ok: false, error: new Denied("Polling too frequently.", 400, "slow_down") };
     }
 
@@ -525,9 +553,23 @@ export async function pollDeviceToken(deviceCode: string): Promise<TokenPairResp
     if (!claimed.length || !row.userId) {
       return { ok: false, error: new Denied("Device code already used.", 400, "invalid_grant") };
     }
+    const accessCheck = await entitlement(tx, row.userId, now);
+    if (accessCheck.state === "suspended") {
+      await recordSecurityEvent(tx, {
+        userId: row.userId,
+        event: "login.failed",
+        clientKind: row.clientKind,
+        metadata: { reason: "account_suspended" },
+      });
+      return { ok: false, error: new Denied("Account suspended. Contact support.", 403, "suspended") };
+    }
+    let workspaceId = row.workspaceId;
+    if (workspaceId && !(await verifyWorkspaceAccess(tx, row.userId, workspaceId))) {
+      workspaceId = null;
+    }
     const tokens = await createSessionWithTokens(tx, {
       userId: row.userId,
-      workspaceId: row.workspaceId,
+      workspaceId,
       clientKind: row.clientKind as DeveloperClientKind,
       clientName: row.clientName,
       deviceLabel: row.deviceLabel ?? row.clientName,
@@ -578,6 +620,18 @@ export async function rotateRefreshToken(refreshToken: string): Promise<TokenPai
       existing.session.expiresAt <= now
     ) {
       return { ok: false, error: new Denied("Session has expired or been revoked.", 401, "token_revoked") };
+    }
+
+    const accessCheck = await entitlement(tx, existing.session.userId, now);
+    if (accessCheck.state === "suspended") {
+      await recordSecurityEvent(tx, {
+        userId: existing.session.userId,
+        event: "authz.denied",
+        clientKind: existing.session.clientKind,
+        targetId: existing.sessionId,
+        metadata: { reason: "account_suspended" },
+      });
+      return { ok: false, error: new Denied("Account suspended. Contact support.", 403, "suspended") };
     }
 
     const claimed = await tx.$queryRaw<{ digest: string }[]>`
@@ -909,10 +963,19 @@ export async function createPersonalAccessToken(params: {
 export async function rotatePersonalAccessToken(userId: string, tokenId: string) {
   const now = new Date();
   return inTransaction(async (tx) => {
+    await lockCustomer(tx, userId);
+    const access = await entitlement(tx, userId, now);
+    if (access.state === "suspended") {
+      throw new Denied("Account suspended. Contact support.", 403, "suspended");
+    }
     const existing = await tx.personalAccessToken.findFirst({
-      where: { id: tokenId, userId, revokedAt: null },
+      where: { id: tokenId, userId, revokedAt: null, expiresAt: { gt: now } },
     });
-    if (!existing) throw new Denied("Token not found or already revoked.", 404, "not_found");
+    if (!existing) throw new Denied("Token not found, expired, or already revoked.", 404, "not_found");
+    if (existing.workspaceId) {
+      const ws = await verifyWorkspaceAccess(tx, userId, existing.workspaceId);
+      if (!ws) throw new Denied("Workspace access denied.", 403, "workspace_denied");
+    }
     const daysLeft = Math.max(
       1,
       Math.min(

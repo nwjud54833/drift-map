@@ -23,7 +23,6 @@ const revokeSchema = z
 export async function POST(request: Request) {
   const requestId = correlationId(request);
   try {
-    await publicLimit("dev-revoke-ip:" + ipKey(request), 60, 60);
     let token = extractBearerToken(request);
     let reason = "logout";
 
@@ -40,9 +39,17 @@ export async function POST(request: Request) {
     if (!token) {
       return developerError(new Denied("Token is required.", 400, "invalid_request"), requestId);
     }
-    const result = await revokeDeveloperCredential(token, reason);
-    return developerJson(result, 200, requestId);
+    await publicLimit("dev-revoke-ip:" + ipKey(request), 60, 60);
+    await revokeDeveloperCredential(token, reason);
+    // RFC 7009: return 200 uniformly so revocation never acts as a token-existence oracle.
+    return developerJson({ revoked: true }, 200, requestId);
   } catch (error) {
+    if (error instanceof SyntaxError) {
+      return developerError(new Denied("Invalid JSON body.", 400, "invalid_request"), requestId);
+    }
+    if (error instanceof RangeError) {
+      return developerError(new Denied("Request body is too large.", 413, "invalid_request"), requestId);
+    }
     return developerError(error, requestId);
   }
 }

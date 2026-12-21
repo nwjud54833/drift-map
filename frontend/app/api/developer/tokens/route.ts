@@ -1,11 +1,12 @@
 import { z } from "zod";
-import { inTransaction } from "@/lib/saas/ledger";
+import { inTransaction, publicLimit } from "@/lib/saas/ledger";
 import { Denied } from "@/lib/saas/policy";
 import { readJsonBody } from "@/lib/server/api";
 import {
   developerError,
   developerJson,
   requireBrowserSession,
+  requireJsonHeader,
 } from "@/lib/developer/identity-auth";
 import { DEVELOPER_SCOPES, TOKEN_POLICY } from "@/lib/developer/identity-policy";
 import {
@@ -32,6 +33,7 @@ export async function GET(request: Request) {
   if (!session.ok) return session.response;
 
   try {
+    await publicLimit("dev-tokens-read:" + session.userId, 60, 60);
     const tokens = await inTransaction((tx) =>
       tx.personalAccessToken.findMany({
         where: { userId: session.userId },
@@ -79,8 +81,11 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const session = await requireBrowserSession(request, true);
   if (!session.ok) return session.response;
+  const ctError = requireJsonHeader(request, session.requestId);
+  if (ctError) return ctError;
 
   try {
+    await publicLimit("dev-tokens-write:" + session.userId, 20, 60);
     const body = await readJsonBody(request, TOKEN_POLICY.maxAuthBodyBytes);
     const parsed = createSchema.safeParse(body);
     if (!parsed.success) {
@@ -95,6 +100,12 @@ export async function POST(request: Request) {
     });
     return developerJson(created, 201, session.requestId);
   } catch (error) {
+    if (error instanceof SyntaxError) {
+      return developerError(new Denied("Invalid JSON body.", 400, "invalid_request"), session.requestId);
+    }
+    if (error instanceof RangeError) {
+      return developerError(new Denied("Request body is too large.", 413, "invalid_request"), session.requestId);
+    }
     return developerError(error, session.requestId);
   }
 }
@@ -102,8 +113,11 @@ export async function POST(request: Request) {
 export async function PATCH(request: Request) {
   const session = await requireBrowserSession(request, true);
   if (!session.ok) return session.response;
+  const ctError = requireJsonHeader(request, session.requestId);
+  if (ctError) return ctError;
 
   try {
+    await publicLimit("dev-tokens-write:" + session.userId, 20, 60);
     const body = await readJsonBody(request, TOKEN_POLICY.maxAuthBodyBytes);
     const parsed = idSchema.safeParse(body);
     if (!parsed.success) {
@@ -112,6 +126,12 @@ export async function PATCH(request: Request) {
     const rotated = await rotatePersonalAccessToken(session.userId, parsed.data.tokenId);
     return developerJson(rotated, 200, session.requestId);
   } catch (error) {
+    if (error instanceof SyntaxError) {
+      return developerError(new Denied("Invalid JSON body.", 400, "invalid_request"), session.requestId);
+    }
+    if (error instanceof RangeError) {
+      return developerError(new Denied("Request body is too large.", 413, "invalid_request"), session.requestId);
+    }
     return developerError(error, session.requestId);
   }
 }
@@ -119,8 +139,11 @@ export async function PATCH(request: Request) {
 export async function DELETE(request: Request) {
   const session = await requireBrowserSession(request, true);
   if (!session.ok) return session.response;
+  const ctError = requireJsonHeader(request, session.requestId);
+  if (ctError) return ctError;
 
   try {
+    await publicLimit("dev-tokens-revoke:" + session.userId, 30, 60);
     const body = await readJsonBody(request, TOKEN_POLICY.maxAuthBodyBytes);
     const parsed = idSchema.safeParse(body);
     if (!parsed.success) {
@@ -129,6 +152,12 @@ export async function DELETE(request: Request) {
     const result = await revokePersonalAccessToken(session.userId, parsed.data.tokenId);
     return developerJson(result, 200, session.requestId);
   } catch (error) {
+    if (error instanceof SyntaxError) {
+      return developerError(new Denied("Invalid JSON body.", 400, "invalid_request"), session.requestId);
+    }
+    if (error instanceof RangeError) {
+      return developerError(new Denied("Request body is too large.", 413, "invalid_request"), session.requestId);
+    }
     return developerError(error, session.requestId);
   }
 }

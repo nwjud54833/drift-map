@@ -1,2 +1,2 @@
-f8ebbf4216bdbebd2ed84eda20aa749c191dc3ae1cd34093fe324318f633ee0f  driftmap-0.2.0.vsix
-cc3b91b41e35a8c3d61f01703751a05d89ff2318ffce189e645472df86641bef  driftmap-cli-0.1.3.tgz
+fc4e1ef08256e29d4108b04914d14cc1fefacb46e13cf412a16a5c08be8cc93c  driftmap-0.2.0.vsix
+89ba2dca5c30391e33a36f49a17565c2edaa79e2e2b02cb88a40d50ad75b381d  driftmap-cli-0.1.3.tgz

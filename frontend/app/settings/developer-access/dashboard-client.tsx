@@ -120,13 +120,15 @@ export function DeveloperAccessDashboard({ email, initial }: Props) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-      const data = (await res.json()) as { revokedCount?: number; error_description?: string };
+      const data = (await res.json().catch(() => ({}))) as { revokedCount?: number; error_description?: string };
       if (!res.ok) {
         setError(data.error_description ?? "Could not revoke session(s).");
         return;
       }
       setMessage(`Revoked ${data.revokedCount ?? 0} session(s).`);
       await refreshAll();
+    } catch {
+      setError("Network error while revoking session(s).");
     } finally {
       setBusy(false);
     }
@@ -149,7 +151,7 @@ export function DeveloperAccessDashboard({ email, initial }: Props) {
           expiresInDays,
         }),
       });
-      const data = (await res.json()) as { token?: string; metadata?: TokenRow; error_description?: string };
+      const data = (await res.json().catch(() => ({}))) as { token?: string; metadata?: TokenRow; error_description?: string };
       if (!res.ok || !data.token || !data.metadata) {
         setError(data.error_description ?? "Could not create token.");
         return;
@@ -158,6 +160,8 @@ export function DeveloperAccessDashboard({ email, initial }: Props) {
       setName("");
       setMessage("Personal access token created. Copy it now — it will not be shown again.");
       await refreshAll();
+    } catch {
+      setError("Network error while creating token.");
     } finally {
       setBusy(false);
     }
@@ -174,7 +178,7 @@ export function DeveloperAccessDashboard({ email, initial }: Props) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ tokenId }),
       });
-      const data = (await res.json()) as { token?: string; metadata?: TokenRow; error_description?: string };
+      const data = (await res.json().catch(() => ({}))) as { token?: string; metadata?: TokenRow; error_description?: string };
       if (!res.ok || !data.token || !data.metadata) {
         setError(data.error_description ?? "Could not rotate token.");
         return;
@@ -182,6 +186,8 @@ export function DeveloperAccessDashboard({ email, initial }: Props) {
       setRevealedSecret({ label: data.metadata.name, value: data.token });
       setMessage("Token rotated. Copy the new token now — it will not be shown again.");
       await refreshAll();
+    } catch {
+      setError("Network error while rotating token.");
     } finally {
       setBusy(false);
     }
@@ -197,13 +203,15 @@ export function DeveloperAccessDashboard({ email, initial }: Props) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ tokenId }),
       });
-      const data = (await res.json()) as { error_description?: string };
+      const data = (await res.json().catch(() => ({}))) as { error_description?: string };
       if (!res.ok) {
         setError(data.error_description ?? "Could not revoke token.");
         return;
       }
       setMessage(`Revoked "${label}".`);
       await refreshAll();
+    } catch {
+      setError("Network error while revoking token.");
     } finally {
       setBusy(false);
     }

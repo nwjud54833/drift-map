@@ -1,4 +1,4 @@
-import { inTransaction } from "@/lib/saas/ledger";
+import { inTransaction, publicLimit } from "@/lib/saas/ledger";
 import { developerError, developerJson, requireDeveloperToken } from "@/lib/developer/identity-auth";
 import { listAccessibleWorkspaces } from "@/lib/developer/identity-service";
 
@@ -10,6 +10,7 @@ export async function GET(request: Request) {
   const { principal, requestId } = auth;
 
   try {
+    await publicLimit("dev-me:" + principal.userId, 60, 60);
     const workspaces = await inTransaction((tx) =>
       listAccessibleWorkspaces(
         tx,

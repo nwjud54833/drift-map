@@ -2,7 +2,7 @@ import { z } from "zod";
 import { ipKey, publicLimit } from "@/lib/saas/ledger";
 import { Denied } from "@/lib/saas/policy";
 import { isUuid, readJsonBody } from "@/lib/server/api";
-import { developerError, developerJson, requireBrowserSession } from "@/lib/developer/identity-auth";
+import { developerError, developerJson, requireBrowserSession, requireJsonHeader } from "@/lib/developer/identity-auth";
 import {
   DEVELOPER_SCOPES,
   TOKEN_POLICY,
@@ -48,8 +48,8 @@ export async function GET(request: Request) {
   const session = await requireBrowserSession(request, false);
   if (!session.ok) return session.response;
   try {
-    await publicLimit("dev-device-lookup:" + session.userId, 30, 60);
-    await publicLimit("dev-device-lookup-ip:" + ipKey(request), 60, 60);
+    await publicLimit("dev-device-lookup:" + session.userId, 10, 60);
+    await publicLimit("dev-device-lookup-ip:" + ipKey(request), 30, 60);
     const userCode = new URL(request.url).searchParams.get("user_code") ?? "";
     const info = await lookupDeviceRequest(userCode);
     if (!info) {
@@ -64,6 +64,8 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const session = await requireBrowserSession(request, true);
   if (!session.ok) return session.response;
+  const ctError = requireJsonHeader(request, session.requestId);
+  if (ctError) return ctError;
 
   let raw: unknown;
   try {

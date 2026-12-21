@@ -1,4 +1,4 @@
-import { inTransaction } from "@/lib/saas/ledger";
+import { inTransaction, publicLimit } from "@/lib/saas/ledger";
 import {
   developerError,
   developerJson,
@@ -12,6 +12,7 @@ export async function GET(request: Request) {
   if (!session.ok) return session.response;
 
   try {
+    await publicLimit("dev-activity:" + session.userId, 60, 60);
     const events = await inTransaction((tx) =>
       tx.developerSecurityEvent.findMany({
         where: { userId: session.userId },

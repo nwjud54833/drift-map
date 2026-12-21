@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { Denied } from "@/lib/saas/policy";
 import { authenticatedUserId, requireSameOrigin } from "@/lib/server/api";
+import { isJsonRequest } from "@/lib/server/media-type";
 import { authenticateDeveloperToken, type DeveloperPrincipal } from "./identity-service";
 import type { DeveloperScope } from "./identity-policy";
 
@@ -54,7 +55,12 @@ export async function requireDeveloperToken(
   // Reject tokens sent in query parameters explicitly.
   try {
     const url = new URL(request.url);
-    if (url.searchParams.has("access_token") || url.searchParams.has("token")) {
+    if (
+      url.searchParams.has("access_token") ||
+      url.searchParams.has("token") ||
+      url.searchParams.has("refresh_token") ||
+      url.searchParams.has("id_token")
+    ) {
       return {
         ok: false,
         response: developerError(
@@ -85,6 +91,16 @@ export async function requireDeveloperToken(
   }
 }
 
+export function requireJsonHeader(request: Request, requestId: string): NextResponse | null {
+  if (!isJsonRequest(request)) {
+    return NextResponse.json(
+      { error: "invalid_request", error_description: "Content-Type must be application/json." },
+      { status: 415, headers: developerHeaders(requestId) },
+    );
+  }
+  return null;
+}
+
 export async function requireBrowserSession(
   request: Request,
   mutation = false,
@@ -92,24 +108,33 @@ export async function requireBrowserSession(
   const requestId = correlationId(request);
   if (mutation) {
     const originErr = requireSameOrigin(request);
-    if (originErr) {
+    const hasOriginOrFetchSite =
+      Boolean(request.headers.get("origin")) || Boolean(request.headers.get("sec-fetch-site"));
+    if (originErr || !hasOriginOrFetchSite) {
       return {
         ok: false,
         response: developerError(
-          new Denied("Cross-origin requests are not accepted.", 403, "forbidden"),
+          new Denied("Cross-origin or missing-origin requests are not accepted.", 403, "forbidden"),
           requestId,
         ),
       };
     }
   }
-  const userId = await authenticatedUserId();
-  if (!userId) {
+  try {
+    const userId = await authenticatedUserId();
+    if (!userId) {
+      return {
+        ok: false,
+        response: developerError(new Denied("Sign in is required.", 401, "unauthorized"), requestId),
+      };
+    }
+    return { ok: true, userId, requestId };
+  } catch {
     return {
       ok: false,
-      response: developerError(new Denied("Sign in is required.", 401, "unauthorized"), requestId),
+      response: developerError(new Denied("Unable to verify your session.", 500, "session_error"), requestId),
     };
   }
-  return { ok: true, userId, requestId };
 }
 
 export async function resolveUserOrDeveloper(
@@ -120,8 +145,8 @@ export async function resolveUserOrDeveloper(
   | { ok: false; response: NextResponse }
 > {
   const requestId = correlationId(request);
-  const bearer = extractBearerToken(request);
-  if (bearer && (bearer.startsWith("dma_") || bearer.startsWith("dmp_"))) {
+  const authHeader = request.headers.get("authorization");
+  if (authHeader !== null) {
     const authRes = await requireDeveloperToken(request, requiredScopes);
     if (!authRes.ok) return authRes;
     return {
