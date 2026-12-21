@@ -18,6 +18,11 @@ on:
       - "frontend/app/admin/ai/**"
       - "frontend/components/monitoring/**"
       - "frontend/components/intelligence/**"
+      - "frontend/app/auth/**"
+      - "frontend/app/settings/**"
+      - "frontend/app/api/developer/**"
+      - "frontend/lib/developer/**"
+      - "frontend/bin/**"
       - "frontend/app/downloads/**"
       - "frontend/lib/downloads/**"
       - "frontend/public/downloads/**"
@@ -99,8 +104,8 @@ jobs:
         run: node tests/integration/setup-db.mjs
       - name: Generate Prisma client
         run: npm run prisma:generate
-      - name: Run full PostgreSQL 17 integration suite (saas, monitoring, intelligence, db)
-        run: RUN_DB_TESTS=1 npx vitest run tests/integration/saas.test.ts tests/integration/monitoring.test.ts tests/integration/intelligence.test.ts tests/integration/db.test.ts
+      - name: Run full PostgreSQL 17 integration suite (saas, monitoring, intelligence, db, developer-identity)
+        run: RUN_DB_TESTS=1 npx vitest run tests/integration/saas.test.ts tests/integration/monitoring.test.ts tests/integration/intelligence.test.ts tests/integration/db.test.ts tests/integration/developer-identity.test.ts
 
   acl-security:
     runs-on: ubuntu-latest

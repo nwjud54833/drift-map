@@ -7,24 +7,43 @@ import {
   requireAuthenticatedUser,
 } from "@/lib/server/api";
 import { metered } from "@/lib/saas/meter";
+import { extractBearerToken, requireDeveloperToken } from "@/lib/developer/identity-auth";
 import { workspaceCreateSchema } from "@/lib/server/contracts";
 
 export async function GET(request: Request) {
-  const authResult = await requireAuthenticatedUser();
-  if (!authResult.ok) return authResult.response;
+  const bearer = extractBearerToken(request);
+  let userId: string;
+  let restrictedWorkspaceId: string | null = null;
+  if (bearer && (bearer.startsWith("dma_") || bearer.startsWith("dmp_"))) {
+    const devAuth = await requireDeveloperToken(request, ["workspaces:read"]);
+    if (!devAuth.ok) return devAuth.response;
+    userId = devAuth.principal.userId;
+    restrictedWorkspaceId = devAuth.principal.workspaceRestricted ? devAuth.principal.workspaceId : null;
+  } else {
+    const sessionAuth = await requireAuthenticatedUser();
+    if (!sessionAuth.ok) return sessionAuth.response;
+    userId = sessionAuth.userId;
+  }
+  const authResult = { userId, restrictedWorkspaceId };
   return metered(authResult.userId, "workspace.list", {}, async (tx) => {
     try {
       const ids = request ? new URL(request.url).searchParams.getAll("include") : [];
       if (ids.length > 12 || ids.some((id) => !isUuid(id))) return apiError("Invalid workspace selection.", 400);
+      const workspaceFilter = authResult.restrictedWorkspaceId
+        ? { userId: authResult.userId, id: authResult.restrictedWorkspaceId }
+        : { userId: authResult.userId };
       if (ids.length) {
+        if (authResult.restrictedWorkspaceId && ids.some((id) => id !== authResult.restrictedWorkspaceId)) {
+          return apiError("Token is restricted to a different workspace.", 403);
+        }
         const workspaces = await tx.workspace.findMany({
-          where: { userId: authResult.userId, id: { in: ids } },
+          where: { ...workspaceFilter, id: { in: ids } },
           include: { snapshots: { orderBy: { createdAt: "asc" }, include: { samples: true } } },
         });
         return NextResponse.json({ workspaces });
       }
       const workspaces = await tx.workspace.findMany({
-        where: { userId: authResult.userId },
+        where: workspaceFilter,
         orderBy: { updatedAt: "desc" },
         select: {
           _count: { select: { snapshots: true } },

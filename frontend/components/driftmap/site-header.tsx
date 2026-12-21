@@ -129,6 +129,7 @@ export function SiteHeader({ billing = true }: { billing?: boolean } = {}) {
               <Link href="/billing#credentials">API credentials</Link>
             </>}
             <Link href="/account">Account settings</Link>
+            <Link href="/settings/developer-access">Developer access</Link>
             <button type="button" disabled={signingOut} onClick={() => {
               setSigningOut(true);
               void signOut({ redirectTo: "/workbench" }).finally(() => setSigningOut(false));
