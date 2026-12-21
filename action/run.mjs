@@ -169,6 +169,7 @@ export async function main() {
   const issueNumber = pullRequestNumber(required("GITHUB_EVENT_PATH"));
   const apiUrl = process.env.GITHUB_API_URL?.trim() || "https://api.github.com";
   args.push("--format", "markdown");
+  if (process.env.DRIFTMAP_INSIGHTS === "true") args.push("--insights");
   const result = spawnSync(process.execPath, args, {
     cwd: process.env.GITHUB_WORKSPACE || process.cwd(),
     env: cliEnv,

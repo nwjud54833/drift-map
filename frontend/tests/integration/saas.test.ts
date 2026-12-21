@@ -1061,3 +1061,20 @@ it("emits inline transactional threshold notifications for all resource writes a
   expect(keys.some((k) => /^limit:reviews:.*:100$/.test(k))).toBe(true);
   expect(keys.some((k) => /^limit:ci:.*:80$/.test(k))).toBe(true);
 });
+
+it("isolates private report issuance and rejects revoked links",async()=>{
+ const reports=await import("@/app/api/v1/reports/route")
+ const ctx=await workspace()
+ const {workspaceId}=await ctx.params
+ const w=await db.workspace.findUniqueOrThrow({where:{id:workspaceId}})
+ const body={workspaceId,first:w.baselineSnapshotId,second:w.candidateSnapshotId,days:1}
+ const issued=await reports.POST(post(body))
+ expect(issued.status).toBe(200)
+ const {token}=await issued.json()
+ const read=()=>reports.GET(new Request(urlFor("reports"),{headers:{authorization:"Bearer "+token}}))
+ expect((await read()).status).toBe(200)
+ session.id=await customer()
+ expect((await reports.POST(post(body))).status).toBe(404)
+ await db.accessGrant.update({where:{id:token.split(".")[0]},data:{revokedAt:new Date()}})
+ expect((await read()).status).toBe(404)
+})

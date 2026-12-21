@@ -1,3 +1,5 @@
+export { insights, tokens, recommendation } from "@/lib/contract/insights";
+import { insights } from "@/lib/contract/insights";
 import { compareContracts } from "@/lib/contract/compare";
 import { inferContract } from "@/lib/contract/infer";
 import { parseImportArtifact } from "@/lib/workbench/import-artifact";
@@ -41,6 +43,7 @@ export class DriftError extends Error {
 }
 
 export type Options = {
+  insights?: boolean;
   direction?: ContractDirection;
   rules?: Record<string, ChangeSeverity>;
 };
@@ -63,6 +66,7 @@ export interface ReportSummary {
 }
 
 export interface Report {
+  insights?: ReturnType<typeof insights>;
   summary: ReportSummary;
   changes: ReportChange[];
   breaking: boolean;
@@ -120,7 +124,7 @@ export function infer(document: unknown): StoredContract {
 export function compare(
   oldDoc: unknown,
   newDoc: unknown,
-  { direction = "response", rules = {} }: Options = {},
+  { direction = "response", rules = {}, insights: includeInsights = false }: Options = {},
 ): Report {
   if (!VALID_DIRECTIONS.includes(direction)) {
     throw new DriftError("options", "Direction must be request, response, or event.");
@@ -138,7 +142,9 @@ export function compare(
   }
 
   const summary: ReportSummary = { breaking: 0, warning: 0, safe: 0, info: 0 };
-  const changes: ReportChange[] = compareContracts(infer(oldDoc), infer(newDoc), direction).map((change) => {
+  const left = infer(oldDoc), right = infer(newDoc);
+  const raw = compareContracts(left, right, direction);
+  const changes: ReportChange[] = raw.map((change) => {
     const rule = ruleIdFor(change.kind, direction, change.before, change.after);
     const severity = Object.hasOwn(rules, rule) ? rules[rule] : change.severity;
     summary[severity] += 1;
@@ -153,7 +159,7 @@ export function compare(
     };
   });
 
-  return { summary, changes, breaking: summary.breaking > 0 };
+  return { summary, changes, breaking: summary.breaking > 0, ...(includeInsights ? { insights: insights(left,right,raw.map((c,i)=>({...c,severity:changes[i].severity})),direction) } : {}) };
 }
 
 export function filter(report: Report, severity: ChangeSeverity): ReportChange[] {

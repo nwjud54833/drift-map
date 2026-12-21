@@ -33,7 +33,9 @@ export type FailOn = "breaking" | "warning" | "off";
 export type OutputFormat = "text" | "json" | "markdown";
 export type ColorMode = "auto" | "always" | "never";
 
+import { insights } from "@/lib/contract/insights";
 export interface CompareOptions {
+  insights?: boolean;
   baselinePath: string;
   candidatePath: string;
   direction: ContractDirection;
@@ -69,6 +71,7 @@ Options:
   --out <file>                          Write the output to a file instead of stdout
   --quiet                               Print only the verdict line (text format; for scripts)
   --verbose                             Show raw RULE_* IDs and sample counts (text format)
+  --insights                            Include advisory score and rename evidence
   --color <auto|always|never>           When to colorize (default: auto; colors need a TTY and NO_COLOR unset)
   --webhook-url <https-url>               Best-effort notification for breaking drift and baseline promotion
   --help                                Show this help
@@ -127,6 +130,7 @@ export function parseCliArguments(argv: string[]): ParseResult {
         format: { type: "string" },
         out: { type: "string" },
         config: { type: "string" },
+        insights: { type: "boolean" },
         quiet: { type: "boolean" },
         verbose: { type: "boolean" },
         color: { type: "string" },
@@ -199,6 +203,7 @@ export function parseCliArguments(argv: string[]): ParseResult {
       format,
       outPath: typeof parsed.values.out === "string" ? parsed.values.out : null,
       configPath: typeof parsed.values.config === "string" ? parsed.values.config : null,
+      ...(parsed.values.insights ? { insights: true } : {}),
       quiet: parsed.values.quiet === true,
       verbose: parsed.values.verbose === true,
       color,
@@ -803,6 +808,13 @@ function compareLoadedInputs(
     output = markdownOutput(options, baseline, candidate, changes, summary, exitCode);
   } else {
     output = renderText({ options, baseline, candidate, summary, exitCode, changes }, resolveColors(options.color));
+  }
+  if (options.insights) {
+    const info = insights(baseline.contract,candidate.contract,changes,options.direction);
+    if (options.format === "json") output = JSON.stringify({...JSON.parse(output),insights: info},null,2);
+    else output += "\n\nCompatibility: " + (info.score ?? "N/A") + " · " + info.formula +
+      info.suggestions.slice(0,25).map(s => "\n- Possible rename or move ("+s.confidence+"%, "+(s.ambiguous?"ambiguous":"confirm") + "): "+markdownCell(s.from)+" → "+markdownCell(s.to)).join("") +
+      (info.truncated ? "\nSearch budget reached." : "");
   }
   return { exitCode, output, summary };
 }

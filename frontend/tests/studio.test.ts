@@ -1,0 +1,111 @@
+import { it, expect } from "vitest";
+import { infer, compare } from "@/lib/developer/engine";
+import { analyze } from "@/components/studio/analysis";
+it("suggests normalized moves without suppressing breaking decisions", () => {
+  const r = compare(
+    { customer: { orderId: 2 } },
+    { order_id: 2 },
+    { insights: true },
+  );
+  expect(r.breaking).toBe(true);
+  expect(r.insights?.suggestions[0]).toMatchObject({
+    from: "/customer/orderId",
+    to: "/order_id",
+  });
+  expect(r.insights?.score).toBeLessThan(100);
+  expect(compare({ x: 1 }, { x: 1 })).not.toHaveProperty("insights");
+});
+it("retains ambiguous alternatives, rejects unrelated types and exposes no values", () => {
+  const a = infer({ orderId: "sensitive" }),
+    b = infer({
+      a: { orderId: "sensitive" },
+      b: { orderId: "sensitive" },
+      order_id: 123,
+    });
+  const r = analyze(a, b, "response");
+  expect(r.suggestions).toHaveLength(2);
+  expect(r.suggestions.every((x) => x.ambiguous)).toBe(true);
+  expect(JSON.stringify(r)).not.toContain("sensitive");
+  expect(analyze(a, a, "response").score).toBe(100);
+});
+
+it("treats a mixed request enum replacement as a breaking removal", () => {
+  const spec = (values: string[]) => ({
+    openapi: "3.0.3",
+    info: { title: "Test", version: "1" },
+    paths: {
+      "/a": {
+        get: {
+          parameters: [
+            {
+              name: "sort",
+              in: "query",
+              schema: { type: "string", enum: values },
+            },
+          ],
+          responses: { "200": { description: "OK" } },
+        },
+      },
+    },
+  });
+  expect(compare(spec(["A", "B"]), spec(["A", "C"])).changes).toContainEqual(
+    expect.objectContaining({ kind: "enum-changed", severity: "breaking" }),
+  );
+});
+
+import { timeline } from "@/components/studio/history";
+it("orders real versions by instant and never scores the first", () => {
+  const snap = (id: string, date: string) => ({
+    id,
+    createdAt: date,
+    workspaceId: "1",
+    versionLabel: id,
+    notes: "",
+    samples: [],
+    sourceFileName: null,
+    contract: infer(id === "1" ? { a: 1, b: 2 } : { a: 2 }),
+  });
+  const rows = timeline(
+    [snap("2", "2026-02-01T00:01Z"), snap("1", "2026-02-01T01:59+02:00")],
+    "response",
+  );
+  expect(rows[0].score).toBeNull();
+  expect(rows[1]).toMatchObject({ breaking: 1, previous: "1", score: 80 });
+});
+
+import { impact, trace } from "@/components/studio/impact";
+it("traces declared consumers once through cycles", () => {
+  const d = impact(
+    "/a -> service:x\nservice:x -> app:y\napp:y -> service:x\n/abc -> app:z",
+    analyze(infer({ a: 1 }), infer({ b: 1 }), "response").rows,
+  );
+  expect(d.consumers).toEqual(["service:x", "app:y"]);
+  expect(trace(d.affected, "app:y")).toEqual(["/a", "service:x", "app:y"]);
+  expect(() => impact("unknown", [])).toThrow();
+});
+
+import { mock, snippets } from "@/components/studio/mock";
+it("simulates JSON without interpreting scripts or unsafe schemas", () => {
+  const schema = {
+    type: "object",
+    properties: { a: { type: "integer", minimum: 4 } },
+    required: ["a"],
+  };
+  expect(mock(schema)).toEqual({ a: 4 });
+  expect(() => mock(schema, {})).toThrow();
+  expect(() => mock({ type: "string", pattern: "evil" })).toThrow();
+  expect(snippets("POST", "/orders", "{}").Fetch).toContain("example.invalid");
+});
+
+import { format, summary } from "@/components/studio/report";
+it("excludes samples and escapes HTML and formula injection in exports", () => {
+  const r = summary(
+    analyze(infer({ a: "customer-private" }), infer({ b: 2 }), "response"),
+    "=1",
+    "<script>",
+    [],
+  );
+  expect(format(r, "html")).not.toContain("<script>");
+  expect(format(r, "csv")).toContain("'=1");
+  expect(format(r, "json")).not.toContain("customer-private");
+});

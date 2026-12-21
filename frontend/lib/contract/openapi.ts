@@ -323,8 +323,9 @@ function compareSchema(before: unknown, after: unknown, pointer: string, request
   const afterEnum = Array.isArray(after.enum) ? after.enum : null;
   if (!(beforeEnum !== null && afterEnum !== null && jsonSetEqual(beforeEnum, afterEnum)) && (beforeEnum !== null || afterEnum !== null)) {
     const narrowed = beforeEnum === null ? afterEnum !== null : afterEnum !== null && afterEnum.every((value) => beforeEnum.some((old) => jsonEqual(value, old)));
-    const severity = request ? (narrowed ? "breaking" : "safe") : (narrowed ? "safe" : "warning");
-    const title = beforeEnum === null ? "Enum values constrained" : afterEnum === null ? "Enum constraint removed" : narrowed ? "Enum values removed" : "Enum values added";
+    const replaced = beforeEnum && afterEnum && !narrowed && beforeEnum.some(value => !afterEnum.some(next => jsonEqual(value, next)));
+    const severity = request ? (narrowed || replaced ? "breaking" : "safe") : (narrowed ? "safe" : "warning");
+    const title = replaced ? "Enum values added and removed" : beforeEnum === null ? "Enum values constrained" : afterEnum === null ? "Enum constraint removed" : narrowed ? "Enum values removed" : "Enum values added";
     addChange(output, change(`${pointer}/enum`, "enum-changed", severity, title, request ? "Request enum changes alter the values callers may send." : "Response enum changes alter the values consumers may receive.", beforeEnum as JsonValue, afterEnum as JsonValue));
   }
   const beforeNullable = before.nullable === true;
