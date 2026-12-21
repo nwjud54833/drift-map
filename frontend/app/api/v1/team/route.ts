@@ -14,7 +14,7 @@ import {
   checkLimit,
   type Tx,
 } from "@/lib/saas/ledger";
-import { analyze } from "@/components/studio/analysis";
+import { compareContracts } from "@/lib/contract/compare";
 import type { StoredContract } from "@/lib/contract/types";
 
 const role = z.enum(["admin", "editor", "viewer"]);
@@ -146,17 +146,15 @@ export async function POST(req: Request) {
           next = docs.find((d) => d.id === candidate);
         const changes =
           old && next
-            ? analyze(
+            ? compareContracts(
                 old.contract as unknown as StoredContract,
                 next.contract as unknown as StoredContract,
                 w.direction,
-              )
-                .rows.filter((x) => x.severity !== "unchanged")
-                .map(({ pointer, title, severity }) => ({
-                  pointer,
-                  title,
-                  severity,
-                }))
+              ).map(({ pointer, title, severity }) => ({
+                pointer,
+                title,
+                severity,
+              }))
             : [];
         return Response.json({
           mine,

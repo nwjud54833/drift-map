@@ -91,6 +91,14 @@ export function recommendation(
     ? "Check strict client validation against both versions."
     : "Add a regression example to the consumer test suite.";
 }
+export function compatibilityScore(changes: readonly ContractChange[]) {
+  const breaking = changes.filter((c) => c.severity === "breaking").length,
+    warnings = changes.filter((c) => c.severity === "warning").length;
+  return changes.some((c) => c.kind === "contract-format-changed")
+    ? null
+    : Math.max(0, 100 - 20 * breaking - 5 * warnings);
+}
+
 export function insights(
   before: StoredContract,
   after: StoredContract,
@@ -190,13 +198,8 @@ export function insights(
   }
   for (const s of suggestions)
     if (duplicates.has(s.to) || truncated) s.ambiguous = true;
-  const breaking = changes.filter((c) => c.severity === "breaking").length,
-    warnings = changes.filter((c) => c.severity === "warning").length;
-  const score = changes.some((c) => c.kind === "contract-format-changed")
-    ? null
-    : Math.max(0, 100 - 20 * breaking - 5 * warnings);
   return {
-    score,
+    score: compatibilityScore(changes),
     formula:
       "100 minus 20 per breaking and 5 per warning, minimum 0. Advisory only.",
     suggestions,

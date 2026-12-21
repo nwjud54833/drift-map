@@ -1,7 +1,7 @@
 export const LANDING_FAQ_ITEMS = [
   {
     question: "What does DriftMap do?",
-    answer: "DriftMap is an API contract testing tool that compares JSON payload samples or OpenAPI 3.0 documents. It infers a contract from the inputs, compares a baseline with a candidate, and reports structural changes with compatibility classifications.",
+    answer: "DriftMap is an API contract testing tool that compares JSON payload samples or OpenAPI 3.0 or 3.1 documents. It infers a contract from the inputs, compares a baseline with a candidate, and reports structural changes with compatibility classifications.",
   },
   {
     question: "What counts as breaking, warning, or safe?",
@@ -9,7 +9,7 @@ export const LANDING_FAQ_ITEMS = [
   },
   {
     question: "Does DriftMap keep my data local?",
-    answer: "Local Workbench comparisons run in the browser and local workspace data is stored in IndexedDB. Cloud sync sends selected workspace snapshots to DriftMap. A local Share Review Link embeds compressed review data in its URL, so share it only with people allowed to see that data. Submitting the early-access or onboarding forms sends the fields you enter to DriftMap; Google sign-in sends authentication information to Google.",
+    answer: "Local Workbench comparisons run in the browser and local workspace data is stored in IndexedDB. Cloud sync sends selected workspace snapshots to DriftMap. A local Share Review Link embeds compressed review data in its URL, so share it only with people allowed to see that data. Submitting the early-access or onboarding forms sends the fields you enter to DriftMap; sign-in uses your selected provider, Google or GitHub.",
   },
   {
     question: "How do I run DriftMap in CI?",

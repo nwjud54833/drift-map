@@ -201,3 +201,23 @@ it("rejects impossible mocks and validates Unicode and enum bounds", () => {
   expect(mock({type:"string",maxLength:1},"💡")).toBe("💡");
   expect(mock({type:"integer",minimum:1.1,maximum:2.2})).toBe(2);
 });
+
+it("keeps history aligned with Studio without disclosing samples or unchanged rows", () => {
+  const spec = infer({ openapi: "3.0.3", info: { title: "Cart", version: "1" }, paths: { "/cart": { get: { responses: { "200": { description: "Cart" } } } } } });
+  const base = infer({ customer_id: "private", same: 1 });
+  const next = infer({ customerId: "private", same: 1 });
+  const snapshots = [base, base, next, spec].map((contract, i) => ({
+    id: String(i), versionLabel: "v" + i, createdAt: new Date(i * 1000).toISOString(), contract,
+  }));
+  const history = timeline(snapshots, "response");
+  expect(history[1]).toMatchObject({ score: 100, changes: [] });
+  expect(history[3].score).toBeNull();
+  for (let i = 1; i < snapshots.length; i++) {
+    const full = analyze(snapshots[i - 1].contract, snapshots[i].contract, "response");
+    expect(history[i].score).toBe(full.score);
+    expect(history[i].changes).toEqual(full.rows
+      .filter(row => row.severity !== "unchanged")
+      .map(({ pointer, severity, title }) => ({ pointer, severity, title })));
+  }
+  expect(JSON.stringify(history)).not.toContain("private");
+});

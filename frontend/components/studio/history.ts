@@ -1,5 +1,6 @@
 import type { ContractSnapshot, ContractDirection } from "@/lib/contract/types";
-import { analyze } from "./analysis";
+import { compareContracts } from "@/lib/contract/compare";
+import { compatibilityScore } from "@/lib/contract/insights";
 export function timeline(
   items: Pick<
     ContractSnapshot,
@@ -12,22 +13,20 @@ export function timeline(
     .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
   return ordered.map((s, i) => {
     const prev = ordered[i - 1],
-      diff = prev ? analyze(prev.contract, s.contract, direction) : null;
+      diff = prev ? compareContracts(prev.contract, s.contract, direction) : null;
     const changes =
-      diff?.rows
-        .filter((r) => r.severity !== "unchanged")
-        .map(({ pointer, severity, title }) => ({
-          pointer,
-          severity,
-          title,
-        })) ?? [];
+      diff?.map(({ pointer, severity, title }) => ({
+        pointer,
+        severity,
+        title,
+      })) ?? [];
     return {
       id: s.id,
       label: s.versionLabel,
       previous: prev?.id,
       from: prev?.versionLabel,
       date: new Date(s.createdAt).toISOString(),
-      score: diff?.score ?? null,
+      score: diff ? compatibilityScore(diff) : null,
       breaking: changes.filter((c) => c.severity === "breaking").length,
       changes,
     };

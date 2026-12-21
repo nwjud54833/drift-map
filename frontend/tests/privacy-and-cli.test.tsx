@@ -11,7 +11,9 @@ describe("privacy policy and CLI hero snippet", () => {
     expect(html).toContain("Privacy Policy");
     expect(html).toContain("IndexedDB");
     expect(html).toContain("Google OAuth");
-    expect(html).toContain("PostgreSQL database through the Neon adapter");
+    expect(html).toContain("PostgreSQL database through PrismaPg");
+    expect(html).toContain("GitHub OAuth");
+    expect(html).toContain("Shared reports include field paths");
     expect(html).toContain("does not currently provide a self-service account");
   });
 

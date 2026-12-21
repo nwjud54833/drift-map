@@ -69,7 +69,7 @@ export function PricingSection({ onOpenWorkbench }: { onOpenWorkbench: () => voi
     </div>
     <div className="atlas-steps">
       <h3>Team CI Cloud · Early access</h3>
-      <p>Join the waitlist for shared default-branch baselines, automatic PR comparisons and team review history.</p>
+      <p>Sign in to review changes with invited teammates. Join the waitlist for shared default-branch baselines and automatic PR comparisons.</p>
       {checkoutUrl && <a className="btn bp" href={checkoutUrl} target="_blank" rel="noopener noreferrer">Upgrade to Team CI Cloud ↗</a>}
       {!submitted && <form aria-label="Request Team Cloud early access" onSubmit={requestEarlyAccess} noValidate>
         <label>Email<input type="email" name="email" required autoComplete="email" maxLength={254} placeholder="you@company.com" value={email} onChange={e=>setEmail(e.target.value)} /></label>

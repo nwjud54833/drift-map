@@ -1091,7 +1091,7 @@ const ENRICHMENTS: Record<string, ArticleEnrichment> = {
         id: "workflow",
         heading: "Step-by-step workflow",
         bullets: [
-          "Load or paste baseline and candidate payloads (or OpenAPI 3.0 specs) and select a finding row.",
+          "Load or paste baseline and candidate payloads (or OpenAPI 3.0 or 3.1 specs) and select a finding row.",
           "Click Ask AI in the toolbar or press Alt+I to open the Intelligence side panel.",
           "Expand Evidence to verify each finding reference (F1–F12) and its aliased pointer.",
           "Use Local Analysis immediately at zero cost, or review an approved external model if enabled.",

@@ -7,7 +7,7 @@ export const SOFTWARE_APPLICATION_SCHEMA = {
   applicationCategory: "DeveloperApplication",
   operatingSystem: "Web",
   url: "https://driftmap.in/",
-  description: "DriftMap compares JSON payload samples and OpenAPI 3.0 documents, infers API contracts, and classifies structural changes by compatibility.",
+  description: "DriftMap compares JSON payload samples and OpenAPI 3.0 or 3.1 documents, infers API contracts, and classifies structural changes by compatibility.",
 };
 
 export const FAQ_PAGE_SCHEMA = {

@@ -26,9 +26,9 @@ export default function PrivacyPage() {
           </section>
 
           <section className="py-8">
-            <h2 className="text-xl font-semibold">Google sign-in</h2>
+            <h2 className="text-xl font-semibold">Google and GitHub sign-in</h2>
             <p className="mt-3 text-sm leading-7 text-[#b1b1bd]">
-              Google OAuth requests the openid, email, and profile scopes from Google. DriftMap uses the returned account identity to authenticate you and associate synced workspaces with their owner. If your Google profile includes a photo, the browser requests that image from its image URL to display your avatar.
+              Google OAuth requests the openid, email, and profile scopes from Google. GitHub OAuth lets you sign in with your GitHub account. DriftMap uses the returned account identity to authenticate you and associate synced workspaces with their owner. If your Google profile includes a photo, the browser requests that image from its image URL to display your avatar.
             </p>
           </section>
 
@@ -42,7 +42,7 @@ export default function PrivacyPage() {
           <section className="py-8">
             <h2 className="text-xl font-semibold">Synced workspaces and survey responses</h2>
             <p className="mt-3 text-sm leading-7 text-[#b1b1bd]">
-              If you enable workspace sync, selected snapshots and related workspace data are stored in DriftMap’s PostgreSQL database through the Neon adapter. Workspace routes require an authenticated owner session. If you complete the optional onboarding survey, your company-size range, primary API type, and CI/CD tool are stored with your user profile. The admin survey export returns aggregate category counts rather than individual survey records or email addresses.
+              If you enable workspace sync, selected snapshots and related workspace data are stored in DriftMap’s PostgreSQL database through PrismaPg. Authorized reviewers can see changes and review activity. Shared reports include field paths. Anyone with a valid report link can read the report until expiry or revocation. If you complete the optional onboarding survey, your company-size range, primary API type, and CI/CD tool are stored with your user profile. The admin survey export returns aggregate category counts rather than individual survey records or email addresses.
             </p>
           </section>
 

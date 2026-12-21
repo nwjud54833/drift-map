@@ -40,7 +40,7 @@ function pageMetadata({ title, description, canonical, noIndex = false }: SeoPag
 export const SEO_METADATA = {
   home: pageMetadata({
     title: "DriftMap API Contract Testing",
-    description: "Compare JSON payloads and OpenAPI 3.0 contracts. DriftMap infers schemas, classifies compatibility changes, and supports browser review and CI.",
+    description: "Compare JSON payloads and OpenAPI 3.0 or 3.1 contracts. DriftMap infers schemas, classifies compatibility changes, and supports browser review and CI.",
     canonical: "/",
   }),
   pricing: pageMetadata({
@@ -50,7 +50,7 @@ export const SEO_METADATA = {
   }),
   workbench: pageMetadata({
     title: "API Contract Workbench | DriftMap",
-    description: "Compare JSON samples or OpenAPI 3.0 documents, inspect inferred contracts, and review breaking, warning, safe, and informational findings.",
+    description: "Compare JSON samples or OpenAPI 3.0 or 3.1 documents, inspect inferred contracts, and review breaking, warning, safe, and informational findings.",
     canonical: "/workbench",
   }),
   onboarding: pageMetadata({
@@ -61,13 +61,13 @@ export const SEO_METADATA = {
   }),
   contractAtlas: pageMetadata({
     title: "Contract Atlas | DriftMap",
-    description: "Open the DriftMap contract workbench to compare JSON payload samples and OpenAPI 3.0 documents.",
+    description: "Open the DriftMap contract workbench to compare JSON payload samples and OpenAPI 3.0 or 3.1 documents.",
     canonical: "/workbench",
     noIndex: true,
   }),
   signIn: pageMetadata({
     title: "Sign In | DriftMap",
-    description: "Sign in with Google to access synced DriftMap workspaces and shared API contract baselines.",
+    description: "Sign in with Google or GitHub to access synced DriftMap workspaces and shared API contract baselines.",
     canonical: "/signin",
     noIndex: true,
   }),
@@ -79,7 +79,7 @@ export const SEO_METADATA = {
   }),
   privacy: pageMetadata({
     title: "Privacy Policy | DriftMap",
-    description: "Learn how DriftMap handles browser data, Google sign-in, synced workspaces, and onboarding survey responses.",
+    description: "Learn how DriftMap handles browser data, Google and GitHub sign-in, synced workspaces, and onboarding survey responses.",
     canonical: "/privacy",
   }),
   terms: pageMetadata({
@@ -94,7 +94,7 @@ export const SEO_METADATA = {
   }),
   docsPlayground: pageMetadata({
     title: "Contract Diff Playground | DriftMap Docs",
-    description: "Compare JSON samples and OpenAPI 3.0 YAML directly in your browser with custom rule overrides.",
+    description: "Compare JSON samples and OpenAPI 3.0 or 3.1 YAML directly in your browser with custom rule overrides.",
     canonical: "/docs/playground",
   }),
   docsApiReference: pageMetadata({
