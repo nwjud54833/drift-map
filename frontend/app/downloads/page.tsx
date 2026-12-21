@@ -133,9 +133,10 @@ export default function Downloads() {
         <details>
           <summary>Which CLI build should I use?</summary>
           <p>
-            Use npm for the published comparison command. Download the source
-            build for custom compatibility rules and the diff command. The
-            versions follow separate release histories.
+            Use npm for the currently published <code>0.1.1</code>{" "}
+            <code>compare</code> command. Download the newer{" "}
+            <code>0.1.2</code> archive for custom compatibility rules and the{" "}
+            <code>diff</code> command (pending npm publication approval).
           </p>
         </details>
         <details>

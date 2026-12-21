@@ -13,6 +13,7 @@ import {
   archiveInstall,
   registry,
 } from "@/lib/downloads/commands";
+import { CLI_VERSION } from "@/lib/driftmap/rule-catalog";
 
 const directory = resolve("public/downloads");
 const sums = readFileSync(resolve(directory, "SHA256SUMS.txt"), "utf8");
@@ -51,6 +52,7 @@ describe("Developer downloads", () => {
           expect(manifest.vscode.commands).toEqual(
             source.contributes.commands.map((c: { title: string }) => c.title),
           );
+        if (tool === "cli") expect(CLI_VERSION).toBe(source.version);
       },
     );
     it("links the same " + tool + " download from the index and guide", () => {

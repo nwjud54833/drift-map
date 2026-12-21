@@ -15,10 +15,10 @@
     ]
   },
   "cli": {
-    "name": "driftmap-cli-0.1.0.tgz",
-    "version": "0.1.0",
+    "name": "driftmap-cli-0.1.2.tgz",
+    "version": "0.1.2",
     "requires": ">=20",
-    "bytes": 158535,
-    "sha256": "0fe799a278274ef8fc4fa7d48741ac704faaaa782a9158146ff771d7adab81f1"
+    "bytes": 158546,
+    "sha256": "d71be578075946b39377cd26584412fe7f7d748904866b2fe9d8fadfeb1c610e"
   }
 }

@@ -175,8 +175,9 @@ export function Installation() {
         />
         <CopyLine value={archiveInstall} label="local install" />
         <p>
-          This source build supports <code>diff</code>, <code>compare</code> and{" "}
-          <code>--config</code>. The separate npm release uses{" "}
+          This newer <code>v{manifest.cli.version}</code> archive supports{" "}
+          <code>diff</code>, <code>compare</code> and <code>--config</code>. The
+          currently published npm release (<code>{registry}</code>) uses{" "}
           <code>compare</code> and lacks rule overrides.
         </p>
       </div>
