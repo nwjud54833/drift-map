@@ -1,7 +1,7 @@
 "use client";
 
 import { NotificationCenter } from "@/components/billing/inbox";
-import { PanelsTopLeft, Terminal, Search } from "lucide-react";
+import { PanelsTopLeft, Terminal, Search, Download, CodeXml } from "lucide-react";
 import { ControlDisclosure } from "./control-disclosure";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -93,16 +93,22 @@ export function SiteHeader({ billing = true }: { billing?: boolean } = {}) {
         <Link href="/workbench" aria-current={pathname === "/workbench" ? "page" : undefined}><Terminal aria-hidden size={14} /><span>Workbench</span></Link>
         <Link href="/docs" aria-current={pathname?.startsWith("/docs") ? "page" : undefined}>Docs</Link>
         <Link href="/pricing" aria-current={pathname === "/pricing" ? "page" : undefined}>Pricing</Link>
+        <ControlDisclosure label="Downloads">
+          <Link href="/downloads/vscode" aria-current={pathname === "/downloads/vscode" ? "page" : undefined}><CodeXml size={16} aria-hidden />VS Code Extension</Link>
+          <Link href="/downloads/cli" aria-current={pathname === "/downloads/cli" ? "page" : undefined}><Terminal size={16} aria-hidden />Command Line Interface</Link>
+          <Link href="/downloads" aria-current={pathname === "/downloads" ? "page" : undefined}><Download size={16} aria-hidden />All Downloads</Link>
+        </ControlDisclosure>
       </nav>
       <div className="dm-nav-tools">
         <button type="button" className="dm-command" onClick={openCommand} aria-label="Open command palette" aria-keyshortcuts="Control+K Meta+K">
           <Search size={15} aria-hidden="true" /><span>Commands</span><kbd>Ctrl / ⌘ K</kbd>
         </button>
         <ControlDisclosure label="More">
-          {status === "authenticated" && <>
+          {status === "authenticated" && (
             <Link className="dm-mobile-resource" href="/docs">Docs</Link>
-            <Link className="dm-mobile-resource" href="/pricing">Pricing</Link>
-          </>}
+          )}
+          <Link className="dm-mobile-resource" href="/pricing">Pricing</Link>
+          <Link className="dm-mobile-downloads" href="/downloads"><Download size={15} aria-hidden />Downloads</Link>
           {sections.map(([id, label]) => <Link key={id} href={"/#" + id}>{label}</Link>)}
           <button type="button" className="dm-compact-commands" onClick={openCommand}>Commands</button>
           <AudioSynthToggle />

@@ -15,6 +15,9 @@ describe("search indexing routes", () => {
     expect(sitemap().map(({ url }) => url)).toEqual([
       "https://driftmap.in/",
       "https://driftmap.in/pricing",
+      "https://driftmap.in/downloads",
+      "https://driftmap.in/downloads/vscode",
+      "https://driftmap.in/downloads/cli",
       "https://driftmap.in/workbench",
       "https://driftmap.in/docs",
       "https://driftmap.in/docs/playground",

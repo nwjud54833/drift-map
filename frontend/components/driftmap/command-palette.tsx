@@ -49,6 +49,13 @@ export function CommandPalette() {
         run: () => router.push("/"),
       },
       {
+        id: "nav-downloads",
+        title: "Downloads",
+        category: "View",
+        keywords: ["vs code", "extension", "vsix", "cli", "terminal", "install", "npm"],
+        run: () => router.push("/downloads"),
+      },
+      {
         id: "toggle-audio",
         title: "Toggle interface sounds",
         category: "Audio",

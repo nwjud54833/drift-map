@@ -2,7 +2,7 @@
 // Engine code is never duplicated into packages/: the bundle resolves the
 // "@/*" TypeScript path alias to frontend/ and emits one plain-Node JS file.
 import { build } from "esbuild";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -25,7 +25,15 @@ await build({
   // Action. The frontend path supports building from the application repo.
   nodePaths: [join(here, "node_modules"), join(frontend, "node_modules")],
   tsconfig: join(frontend, "tsconfig.json"),
+  // Omit esbuild source-path comments from the public tarball.
+  minifyWhitespace: true,
   legalComments: "none",
 });
 
 console.log("built packages/driftmap/dist/cli.js");
+
+// The standalone CLI embeds both dependencies. Retain their license notices.
+const notices = ["js-yaml", "zod"].map((name) =>
+  name + "\n\n" + readFileSync(join(here, "node_modules", name, "LICENSE"), "utf8"),
+);
+writeFileSync(join(here, "dist", "THIRD-PARTY-NOTICES.txt"), notices.join("\n\n"));
