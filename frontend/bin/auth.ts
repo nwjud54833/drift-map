@@ -104,6 +104,7 @@ export function createOsCredentialStore(): CredentialStore {
   const p = osPlatform();
   if (p === "win32") {
     const psHeader = `
+$ErrorActionPreference = 'Stop'
 Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
@@ -129,14 +130,25 @@ namespace DriftMapWin32 {
 }
 '@
 `;
-    const runPs = (script: string, stdin?: string) =>
-      execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], {
-        input: stdin,
-        encoding: "utf8",
-        stdio: ["pipe", "pipe", "pipe"],
-        windowsHide: true,
-        timeout: 10_000,
-      });
+    const runPs = (script: string, stdin?: string) => {
+      // A Windows PowerShell process can exit 0 before the command runs.
+      // Only retry a silent exit. All three operations use the same key and payload.
+      const done = ":driftmap-complete";
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const output = execFileSync("powershell.exe", [
+          "-NoProfile", "-NonInteractive", "-Command", script + "\n[Console]::Out.Write('" + done + "')",
+        ], {
+          input: stdin,
+          encoding: "utf8",
+          stdio: ["pipe", "pipe", "pipe"],
+          windowsHide: true,
+          timeout: 10_000,
+        });
+        if (output.endsWith(done)) return output.slice(0, -done.length);
+        if (output.length) break;
+      }
+      throw new Error("Windows Credential Manager did not confirm the operation.");
+    };
 
     return {
       kind: "Windows Credential Manager",
@@ -167,6 +179,7 @@ if ([DriftMapWin32.CredMan]::CredReadW('${target}', 1, 0, [ref]$ptr)) {
         }
         const script = `${psHeader}
 $secret = [Console]::In.ReadToEnd()
+if ($secret.Length -ne ${payload.length}) { throw 'Incomplete credential input' }
 $bytes = [System.Text.Encoding]::UTF8.GetBytes($secret)
 $ptr = [System.Runtime.InteropServices.Marshal]::AllocHGlobal($bytes.Length)
 try {
@@ -477,7 +490,7 @@ async function resolveBearerToken(host: string, deps: AuthDeps): Promise<{ token
         sessionId: typeof res.data.session_id === "string" ? res.data.session_id : cred.sessionId,
         workspaceId: typeof res.data.workspace_id === "string" ? res.data.workspace_id : cred.workspaceId,
       };
-      await deps.store.set(host, next);
+      await persistCredential(host, next, deps);
       return next.accessToken;
     })().finally(() => inflightRefreshes.delete(host));
     inflightRefreshes.set(host, pending);
@@ -506,18 +519,37 @@ function deviceMeta() {
   };
 }
 
+async function persistCredential(host: string, next: StoredCredential, deps: AuthDeps) {
+  try {
+    await deps.store.set(host, next);
+    const saved = await deps.store.get(host);
+    if (saved?.host === host && saved.accessToken === next.accessToken &&
+        saved.refreshToken === next.refreshToken && saved.accessExpiresAt === next.accessExpiresAt) return;
+  } catch {
+    // Never relay native error output, which could include credential data.
+  }
+  const revoked = await fetchJson(deps.fetchImpl, `${host}/api/developer/auth/revoke`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ token: next.refreshToken, reason: "logout" }),
+  }).then((res) => res.ok).catch(() => false);
+  throw new Error("Unable to verify OS keyring storage. " + (revoked
+    ? "The new session was revoked."
+    : "Revoke the session in Developer Access before retrying."));
+}
+
 async function saveTokenResponse(host: string, data: Record<string, unknown>, deps: AuthDeps) {
   if (!isValidReturnedTokenPair(data)) {
     throw new Error("Server returned an incomplete token response.");
   }
-  await deps.store.set(host, {
+  await persistCredential(host, {
     host,
     accessToken: data.access_token,
     refreshToken: data.refresh_token,
     accessExpiresAt: Date.now() + safeTtlSeconds(data.expires_in) * 1000,
     sessionId: typeof data.session_id === "string" ? data.session_id : undefined,
     workspaceId: typeof data.workspace_id === "string" ? data.workspace_id : null,
-  });
+  }, deps);
 }
 
 async function printIdentity(host: string, token: string, deps: AuthDeps) {

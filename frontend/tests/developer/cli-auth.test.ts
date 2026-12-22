@@ -167,6 +167,49 @@ describe("CLI developer auth", () => {
     await expect(fetch(leakedRedirect)).rejects.toThrow();
   });
 
+  it("rejects a silent keyring write after PKCE and revokes the new session without printing it", async () => {
+    const store = createMemoryStore();
+    store.set = async () => {};
+    const refresh = "dmr_" + "x".repeat(32);
+    let revoked = false;
+    const { deps, openBrowser, out, err } = makeDeps(store, async (url, init) => {
+      if (String(url).endsWith("/auth/revoke")) {
+        revoked = init?.method === "POST" && JSON.parse(String(init.body)).token === refresh;
+        return Response.json({ revoked });
+      }
+      return Response.json({
+        access_token: "dma_" + "y".repeat(32),
+        refresh_token: refresh,
+        workspace_id: null,
+      });
+    });
+    openBrowser.mockImplementation((url: string) => {
+      const params = new URL(url).searchParams;
+      void fetch(params.get("redirect_uri") + "?code=dmc_testcode123456&state=" + params.get("state"));
+    });
+    expect(await runAuthCommand(["login"], deps)).toBe(1);
+    expect(revoked).toBe(true);
+    expect(err.join(" ")).toMatch(/new session was revoked/i);
+    expect([...out, ...err].join(" ")).not.toMatch(/Authentication successful|dma_|dmr_/);
+  });
+
+  it("fails closed when keyring refresh returns a stale record and cleanup is offline", async () => {
+    const store = createMemoryStore({
+      host: "https://driftmap.in",
+      accessToken: "dma_" + "a".repeat(32),
+      refreshToken: "dmr_" + "b".repeat(32),
+      accessExpiresAt: 0,
+    });
+    store.set = async () => {};
+    const { deps, out, err } = makeDeps(store, async (url) => {
+      if (String(url).endsWith("/auth/revoke")) throw new Error("Offline");
+      return Response.json({ access_token: "dma_" + "c".repeat(32), refresh_token: "dmr_" + "d".repeat(32) });
+    });
+    expect(await runAuthCommand(["whoami"], deps)).toBe(1);
+    expect(err.join(" ")).toMatch(/Revoke the session in Developer Access/);
+    expect([...out, ...err].join(" ")).not.toMatch(/Account:|dma_|dmr_/);
+  });
+
   it("handles browser authorization denial cleanly", async () => {
     const store = createMemoryStore();
     const fetchMock = vi.fn() as typeof fetch;
