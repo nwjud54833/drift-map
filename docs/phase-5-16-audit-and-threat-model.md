@@ -191,9 +191,9 @@ Reviewed draft PR #36 (`786c9487ab8d66f075a95cc880a8614e3090a6e4`) against `main
 
 | Platform | Credential Store | Status in Phase 5.16.19 | Evidence |
 | --- | --- | --- | --- |
-| **Windows (`win32`)** | Windows Credential Manager (`DriftMapWin32` P/Invoke via stdin, base64) | **Real OS verified** | `cli-auth.test.ts` roundtrip test passed (set with quotes/backslashes → get → delete → null) |
-| **macOS (`darwin`)** | macOS Keychain (`/usr/bin/security -i` via stdin, base64) | **Static review + mocked unit only (macOS host unavailable)** | Base64 encoding + origin target regex reviewed; real Keychain test requires macOS runner/hardware |
-| **Linux (`linux`)** | Secret Service (`secret-tool` via stdin, base64) | **Static review + mocked unit only (`secret-tool` / D-Bus unavailable)** | Base64 encoding reviewed; fails cleanly without plaintext fallback when keyring missing/locked |
+| **Windows (`win32`)** | Windows Credential Manager (`DriftMapWin32` P/Invoke via stdin, base64 + `:driftmap-complete` confirmation) | **Real OS verified (local + CI)** | `cli-auth.test.ts` roundtrip passed locally and on `windows-latest` CI (runs `50904338628`, `51149080061`) |
+| **macOS (`darwin`)** | macOS Keychain (`/usr/bin/security -i` via stdin, base64) | **Real OS verified (CI `b9bea50`)** | Run `50904338628` (`macos-latest`, unlocked temp keychain) passed 10/13 (3 skipped). Run `51149080061` timed out acquiring a hosted macOS arm64 runner (capacity, not test failure). |
+| **Linux (`linux`)** | Secret Service (`secret-tool` via stdin, base64) | **Real OS verified (CI `b9bea50` + `42c6e6c`)** | `ubuntu-latest` verified BOTH graceful failure without plaintext fallback (`DRIFTMAP_TEST_NO_KEYRING=1`) AND real `gnome-keyring-daemon` + `secret-tool` roundtrip (`DRIFTMAP_TEST_OS_KEYRING=1`) in runs `50904338628` & `51149080061`. |
 | **Headless / SSH / Containers / CI** | `DRIFTMAP_TOKEN` env var (ephemeral, never written to disk) | **Unit verified** | `cli-auth.test.ts` covers env usage, zero keyring writes, and redaction |
 | **VS Code Desktop** | `vscode.SecretStorage` + `AuthenticationProvider` | **Mocked unit + isolated VSIX install verified** | `auth.test.cjs` + `code --install-extension` (`driftmap.driftmap@0.2.0`) |
 | **VS Code Remote SSH / WSL / Dev Containers** | `SecretStorage` + external URI handler | **Not live-tested (requires remote host)** | Uses official `vscode.env.openExternal` + `registerUriHandler` (no hardcoded localhost callback) |
