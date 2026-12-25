@@ -2,12 +2,14 @@
 
 import { FindingPath } from "./finding-path";
 
-import { useEffect, useMemo, useState, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Check, Link2, ScanLine } from "lucide-react";
 import { astDiffInputFor, buildSplitAstDiffHTML } from "@/lib/driftmap/ast-diff";
 import { presencePercent, type Finding } from "@/lib/driftmap/presentation";
 import { severityPillClass } from "@/lib/driftmap/rules";
 import { stringFormatLabel } from "@/lib/contract/formats";
+import { ensureGsapCore, gsap, useGSAP } from "@/lib/motion/gsap-config";
+import { MOTION_EASE, MOTION_MEDIA } from "@/lib/motion/presets";
 
 /**
  * Deep finding inspector (right column).
@@ -40,9 +42,23 @@ export function WorkbenchInspector({
   inspectorRef?: RefObject<HTMLDivElement | null>;
 }) {
   const [copiedPermalink, setCopiedPermalink] = useState(false);
+  const detailsRef = useRef<HTMLDivElement>(null);
   const astHtml = useMemo(
     () => (finding ? buildSplitAstDiffHTML(astDiffInputFor(finding.change, candidateVersion)) : ""),
     [finding, candidateVersion],
+  );
+
+  useGSAP(
+    () => {
+      if (!finding || !detailsRef.current || window.matchMedia(MOTION_MEDIA.reduced).matches) return;
+      ensureGsapCore();
+      gsap.fromTo(
+        detailsRef.current,
+        { opacity: 0.65, y: 3 },
+        { opacity: 1, y: 0, duration: 0.16, ease: MOTION_EASE.snappy, clearProps: "transform,opacity" },
+      );
+    },
+    { dependencies: [finding?.id] },
   );
 
   useEffect(() => {
@@ -84,7 +100,7 @@ export function WorkbenchInspector({
         isPermalinkFocused ? "ring-1 ring-inset ring-sky-400/45 " : ""
       }`}
     >
-      <div className="finding-details">
+      <div ref={detailsRef} className="finding-details">
         {onAsk&&<details className="dm-ai-options"><summary>Ask AI about this finding</summary>
         {["Explain this change",...(finding.severity==="breaking"?["Why is this breaking?"]:[]),"Who could be affected?","Suggest a compatible fix","Generate migration steps","Generate regression tests","Explain in simple English"].map(q=><button key={q} onClick={()=>onAsk(q)}>{q}</button>)}</details>}
         <div className="pb-3 border-b border-white/[0.08]">

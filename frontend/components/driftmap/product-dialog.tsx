@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, type ReactNode } from "react";
+import { ensureGsapCore, gsap } from "@/lib/motion/gsap-config";
+import { MOTION_EASE, prefersReducedMotion } from "@/lib/motion/presets";
 
 export function ProductDialog({ titleId, onClose, children, className = "" }: {
   titleId: string;
@@ -11,8 +13,20 @@ export function ProductDialog({ titleId, onClose, children, className = "" }: {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current;
-    dialog?.showModal();
-    return () => dialog?.close();
+    if (!dialog) return;
+    dialog.showModal();
+    if (!prefersReducedMotion()) {
+      ensureGsapCore();
+      gsap.fromTo(
+        dialog,
+        { opacity: 0, y: 10, scale: 0.985 },
+        { opacity: 1, y: 0, scale: 1, duration: 0.24, ease: MOTION_EASE.primary, clearProps: "transform,opacity" },
+      );
+    }
+    return () => {
+      gsap.killTweensOf(dialog);
+      dialog.close();
+    };
   }, []);
 
   return (

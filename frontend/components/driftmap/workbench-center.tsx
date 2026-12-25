@@ -10,6 +10,8 @@ import { Sparkline } from "./sparkline";
 import type { ContractForceGraphHandle } from "./contract-force-graph";
 import { TimelineScrubber } from "./timeline-scrubber";
 import { useFloatingRowHighlight } from "./use-floating-row-highlight";
+import { ensureGsapCore, gsap, useGSAP } from "@/lib/motion/gsap-config";
+import { MOTION_EASE, MOTION_MEDIA } from "@/lib/motion/presets";
 
 const ContractForceGraph = lazy(async () => ({
   default: (await import("./contract-force-graph")).ContractForceGraph,
@@ -66,6 +68,8 @@ export const WorkbenchCenter = forwardRef<WorkbenchCenterHandle, {
   recomputing,
 }, ref) {
   const graphRef = useRef<ContractForceGraphHandle>(null);
+  const centerWrapRef = useRef<HTMLDivElement>(null);
+  const radarSummaryRef = useRef<HTMLDivElement>(null);
   const counts = useMemo(() => {
     const tally = { breaking: 0, warning: 0, safe: 0, info: 0 };
     for (const finding of findings) tally[finding.severity] += 1;
@@ -122,8 +126,41 @@ export const WorkbenchCenter = forwardRef<WorkbenchCenterHandle, {
 
 
 
+  // Restrained, usability-first Workbench radar bar and view transitions.
+  useGSAP(
+    () => {
+      if (!radarSummaryRef.current || window.matchMedia(MOTION_MEDIA.reduced).matches) return;
+      ensureGsapCore();
+      const segs = radarSummaryRef.current.querySelectorAll("span");
+      if (segs.length) {
+        gsap.fromTo(
+          segs,
+          { scaleX: 0, transformOrigin: "left center" },
+          { scaleX: 1, duration: 0.36, stagger: 0.03, ease: MOTION_EASE.primary, clearProps: "transform" },
+        );
+      }
+    },
+    { scope: radarSummaryRef, dependencies: [counts.breaking, counts.warning, counts.safe, counts.info] },
+  );
+
+  useGSAP(
+    () => {
+      if (!centerWrapRef.current || window.matchMedia(MOTION_MEDIA.reduced).matches) return;
+      ensureGsapCore();
+      const body = centerWrapRef.current.querySelector(":scope > div:nth-child(2)");
+      if (body) {
+        gsap.fromTo(
+          body,
+          { opacity: 0.55, y: 4 },
+          { opacity: 1, y: 0, duration: 0.2, ease: MOTION_EASE.snappy, clearProps: "transform,opacity" },
+        );
+      }
+    },
+    { scope: centerWrapRef, dependencies: [mode] },
+  );
+
   return (
-    <div id="radar" className="bg-obsidian-950 flex flex-col live-grid-wrapper min-w-0">
+    <div ref={centerWrapRef} id="radar" className="bg-obsidian-950 flex flex-col live-grid-wrapper min-w-0">
 
 
       {/* Controls */}
@@ -173,7 +210,7 @@ export const WorkbenchCenter = forwardRef<WorkbenchCenterHandle, {
             </div>
           </div>
 
-          <div className="radar-summary w-full h-2 rounded-full bg-obsidian-800 border border-white/[0.07] overflow-hidden flex gap-0.5 p-0.5" role="img" aria-label={`Diff radar: ${radar.breaking}% breaking, ${radar.warning}% warning, ${radar.safe}% safe, ${radar.info}% info`}>
+          <div ref={radarSummaryRef} className="radar-summary w-full h-2 rounded-full bg-obsidian-800 border border-white/[0.07] overflow-hidden flex gap-0.5 p-0.5" role="img" aria-label={`Diff radar: ${radar.breaking}% breaking, ${radar.warning}% warning, ${radar.safe}% safe, ${radar.info}% info`}>
             <span className="h-full bg-rose-500 rounded-l-full transition-all duration-500" style={{ flex: counts.breaking }} />
             <span className="h-full bg-amber-400 transition-all duration-500" style={{ flex: counts.warning }} />
             <span className="h-full bg-emerald-400 transition-all duration-500" style={{ flex: counts.safe }} />

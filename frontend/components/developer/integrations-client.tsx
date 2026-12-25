@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import integrationsData from "@/lib/developer/integrations.json";
 import { ACTION_PIN_SHA } from "@/lib/developer/docs-content";
+import { ensureGsapCore, gsap, useGSAP } from "@/lib/motion/gsap-config";
+import { MOTION_EASE, MOTION_MEDIA } from "@/lib/motion/presets";
 import { CodeBlock } from "./code-block";
 
 interface IntegrationItem {
@@ -20,7 +22,24 @@ const TYPES = ["All", "Native", "CI template", "Webhook", "Collection"] as const
 
 export function IntegrationsClient() {
   const [selectedType, setSelectedType] = useState<(typeof TYPES)[number]>("All");
+  const gridRef = useRef<HTMLDivElement>(null);
   const visible = selectedType === "All" ? INTEGRATIONS : INTEGRATIONS.filter((item) => item.type === selectedType);
+
+  useGSAP(
+    () => {
+      if (!gridRef.current || window.matchMedia(MOTION_MEDIA.reduced).matches) return;
+      ensureGsapCore();
+      const cards = gridRef.current.querySelectorAll(".dm-docs-int-card");
+      if (cards.length) {
+        gsap.fromTo(
+          cards,
+          { opacity: 0.45, y: 8 },
+          { opacity: 1, y: 0, duration: 0.28, stagger: 0.03, ease: MOTION_EASE.primary, clearProps: "transform,opacity" },
+        );
+      }
+    },
+    { scope: gridRef, dependencies: [selectedType] },
+  );
 
   return (
     <div>
@@ -66,7 +85,7 @@ export function IntegrationsClient() {
         ))}
       </div>
 
-      <div className="dm-docs-int-grid">
+      <div ref={gridRef} className="dm-docs-int-grid">
         {visible.map((item) => (
           <article key={item.id} className="dm-docs-int-card">
             <span className="dm-docs-badge-type">{item.type}</span>

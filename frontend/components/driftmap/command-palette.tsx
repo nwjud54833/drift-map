@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { DriftAudioSynth } from "@/lib/driftmap/audio-synth";
 import { usePaletteCommands, type PaletteCommand } from "@/lib/driftmap/command-registry";
+import { ensureGsapCore, gsap, useGSAP } from "@/lib/motion/gsap-config";
+import { MOTION_EASE, MOTION_MEDIA } from "@/lib/motion/presets";
 import { useSpatialUIStore } from "@/stores/spatial-ui-store";
 
 /**
@@ -28,7 +30,30 @@ export function CommandPalette() {
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(0);
   const dialogRef = useRef<HTMLDivElement>(null);
+  const backdropRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  useGSAP(
+    () => {
+      if (!open || window.matchMedia(MOTION_MEDIA.reduced).matches) return;
+      ensureGsapCore();
+      if (backdropRef.current) {
+        gsap.fromTo(
+          backdropRef.current,
+          { opacity: 0 },
+          { opacity: 1, duration: 0.18, ease: MOTION_EASE.snappy, clearProps: "opacity" },
+        );
+      }
+      if (dialogRef.current) {
+        gsap.fromTo(
+          dialogRef.current,
+          { opacity: 0, y: 12, scale: 0.975 },
+          { opacity: 1, y: 0, scale: 1, duration: 0.24, ease: MOTION_EASE.primary, clearProps: "transform,opacity" },
+        );
+      }
+    },
+    { dependencies: [open] },
+  );
 
   const isWorkbench = pathname?.startsWith("/workbench") ?? false;
 
@@ -182,6 +207,7 @@ export function CommandPalette() {
 
   return (
     <div
+      ref={backdropRef}
       id="command-palette-modal"
       className="fixed inset-0 z-50 flex items-start justify-center pt-20 px-4 bg-black/75 backdrop-blur-md"
       onClick={(event) => {

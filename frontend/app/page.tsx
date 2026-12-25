@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { LandingFaq } from "@/components/driftmap/landing-faq";
 import { WorkbenchScene } from "@/components/driftmap/workbench-scene";
+import { ApiFlowDiagram } from "@/components/motion/api-flow-diagram";
 import { EXAMPLE_DIFF_PRESETS } from "@/lib/workbench/example-presets";
 import { compareExample } from "@/lib/workbench/landing-comparison";
 import "./landing-stage.css";
@@ -28,7 +29,11 @@ const examples = [
 export default function HomePage() {
   return (
     <>
-      <LandingV4 faq={<>{process.env.DRIFTMAP_AI_LANDING==="on"&&<section className="mx-auto max-w-3xl px-6 py-10"><h2 className="text-2xl">DriftMap Intelligence</h2><p className="my-3">Explore a finding, plan a migration and prepare regression tests in the Workbench. Local Analysis works without a model key.</p><Link className="underline" href="/docs/ai">Explore contract intelligence</Link></section>}<LandingFaq /></>} scene={<WorkbenchScene examples={examples} />} />
+      <LandingV4
+        faq={<>{process.env.DRIFTMAP_AI_LANDING==="on"&&<section className="mx-auto max-w-3xl px-6 py-10"><h2 className="text-2xl">DriftMap Intelligence</h2><p className="my-3">Explore a finding, plan a migration and prepare regression tests in the Workbench. Local Analysis works without a model key.</p><Link className="underline" href="/docs/ai">Explore contract intelligence</Link></section>}<LandingFaq /></>}
+        scene={<WorkbenchScene examples={examples} />}
+        visualizer={<ApiFlowDiagram examples={examples} />}
+      />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(SOFTWARE_APPLICATION_SCHEMA) }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(FAQ_PAGE_SCHEMA) }} />
     </>

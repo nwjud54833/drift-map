@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { Fragment, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import openApiSpec from "@/public/developer/openapi.json";
+import { ensureGsapCore, gsap, useGSAP } from "@/lib/motion/gsap-config";
+import { MOTION_EASE, MOTION_MEDIA } from "@/lib/motion/presets";
 import { CodeBlock } from "./code-block";
 
 function renderInlineCode(text: string) {
@@ -156,7 +158,21 @@ const ENDPOINTS: EndpointSpec[] = [
 export function ApiReferenceClient() {
   const [selectedId, setSelectedId] = useState(ENDPOINTS[1].id);
   const [lang, setLang] = useState<"curl" | "js" | "python">("curl");
+  const detailRef = useRef<HTMLElement>(null);
   const active = ENDPOINTS.find((item) => item.id === selectedId) ?? ENDPOINTS[0];
+
+  useGSAP(
+    () => {
+      if (!detailRef.current || window.matchMedia(MOTION_MEDIA.reduced).matches) return;
+      ensureGsapCore();
+      gsap.fromTo(
+        detailRef.current,
+        { opacity: 0.55, y: 5 },
+        { opacity: 1, y: 0, duration: 0.22, ease: MOTION_EASE.snappy, clearProps: "transform,opacity" },
+      );
+    },
+    { dependencies: [selectedId] },
+  );
 
   return (
     <div>
@@ -207,7 +223,7 @@ export function ApiReferenceClient() {
           ))}
         </div>
 
-        <article className="min-w-0">
+        <article ref={detailRef} className="min-w-0">
           <div className="flex flex-wrap items-center gap-2 mb-2">
             <span className="dm-method-tag" data-method={active.method}>{active.method}</span>
             <code className="font-mono text-sm text-white break-all">{active.path}</code>

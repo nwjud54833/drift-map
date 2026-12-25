@@ -1,0 +1,718 @@
+/*
+ * DriftMap GSAP Motion Companion Stylesheet.
+ *
+ * Principles:
+ * - Zero elements default to opacity: 0 here (SSR/no-JS always stays visible).
+ * - Preserve the Black Diamond (#000 / #090909 / #121212 / #c0c0c0) palette.
+ * - Red (#ff5965 / #ff303f) for breaking, green (#00e676) for compatible/safe,
+ *   amber (#ffb020) for warning, silver (#b3b3b3) for info.
+ * - No neon glow spam; restrained Linear / Vercel / Stripe precision polish.
+ */
+
+/* ---- Hero headline masking & animated silver sheen ---- */
+
+.map-hero {
+  position: relative;
+}
+
+.hero-silver-ambient {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background: radial-gradient(
+    ellipse 48% 42% at 24% 38%,
+    rgb(229 229 229 / 6%),
+    rgb(192 192 192 / 2%) 42%,
+    transparent 74%
+  );
+  transform: translate3d(0, 0, 0);
+  will-change: transform, opacity;
+}
+
+@media (forced-colors: none) {
+  .map-intro h1 span.hero-accent-line {
+    background-image: linear-gradient(
+      110deg,
+      #a8a8a8 0%,
+      #ffffff 24%,
+      #d8d8dc 48%,
+      #ffffff 72%,
+      #9c9ca4 100%
+    );
+    background-size: 220% 100%;
+    background-position: 0% 50%;
+    background-clip: text;
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  /* SplitText child word spans inherit metallic silver gradient cleanly */
+  .map-intro h1 span.hero-accent-line > *,
+  .map-intro h1 span.hero-accent-line .dm-split-word {
+    background-image: inherit;
+    background-size: inherit;
+    background-position: inherit;
+    background-clip: text;
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+}
+
+.dm-split-mask {
+  overflow: hidden;
+  display: inline-block;
+  vertical-align: top;
+  padding-bottom: 0.08em;
+  margin-bottom: -0.08em;
+}
+
+.dm-split-word {
+  display: inline-block;
+  will-change: transform;
+}
+
+/* ---- Subtle SVG API connection overlay in hero ---- */
+
+.hero-flow-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 0;
+}
+
+.hero-flow-path {
+  fill: none;
+  stroke: rgb(229 229 229 / 14%);
+  stroke-width: 1;
+}
+
+.hero-flow-path-accent {
+  fill: none;
+  stroke: rgb(255 89 101 / 28%);
+  stroke-width: 1.1;
+  stroke-dasharray: 4 6;
+}
+
+.hero-flow-path-safe {
+  fill: none;
+  stroke: rgb(0 230 118 / 26%);
+  stroke-width: 1.1;
+  stroke-dasharray: 4 6;
+}
+
+.hero-flow-node {
+  fill: #0b0b0d;
+  stroke: rgb(229 229 229 / 34%);
+  stroke-width: 1;
+}
+
+/* Keep hero interactive markers crisp above the SVG overlay */
+.map-model .map-pin,
+.map-model .map-caption {
+  z-index: 2;
+}
+
+/* ---- Disable conflicting CSS entrance animations where GSAP drives motion ---- */
+
+.map-intro,
+.stage-scene,
+.dm-disclosure[open] > .dm-disclosure-content,
+.dm-dialog[open],
+.dl-output {
+  animation: none;
+}
+
+/* ---- Active navigation glide indicator ---- */
+
+.dm-switch {
+  position: relative;
+}
+
+.dm-switch-indicator {
+  position: absolute;
+  top: 2px;
+  left: 0;
+  height: calc(100% - 4px);
+  border-radius: 5px;
+  background: linear-gradient(165deg, #484848, #202020 54%, #101010) padding-box, var(--dm-reflection) border-box;
+  border: 1px solid transparent;
+  box-shadow: inset 0 1px #fff3, 0 2px 5px #0009;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  will-change: transform, width, opacity;
+}
+
+.dm-switch > a,
+.dm-switch > .dm-disclosure {
+  position: relative;
+  z-index: 1;
+}
+
+.dm-switch.has-glide-indicator > a[aria-current="page"],
+.dm-switch.has-glide-indicator > details:has([aria-current]) > summary {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  color: #fff;
+}
+
+.dm-switch > a:focus-visible,
+.dm-switch > details > summary:focus-visible {
+  z-index: 2;
+}
+
+/* Smooth disclosure chevron driven by GSAP (avoid fighting CSS rotate) */
+.dm-disclosure > summary > svg:last-child {
+  transition: none;
+}
+
+/* ---- Micro-interactions: buttons, cards, tooltips ---- */
+
+.dm-landing .btn,
+.btn-geist-primary,
+.btn-geist-secondary,
+.dm-navbar .dm-open,
+.dm-downloads .dl-primary,
+.dm-docs-cta {
+  position: relative;
+  overflow: hidden;
+  transition:
+    filter var(--dm-speed),
+    border-color var(--dm-speed),
+    background-color var(--dm-speed),
+    box-shadow var(--dm-speed),
+    transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dm-landing .btn:active,
+.btn-geist-primary:active,
+.btn-geist-secondary:active,
+.dm-navbar .dm-open:active,
+.dm-downloads .dl-primary:active,
+.dm-docs-cta:active {
+  transform: scale(0.985) translateY(0);
+}
+
+/* Metallic sheen sweep on primary silver buttons on hover */
+.dm-landing .btn.bp::after,
+.dm-navbar .dm-open::after,
+.dm-downloads .dl-primary::after,
+.dm-docs-cta::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    110deg,
+    transparent 20%,
+    rgb(255 255 255 / 45%) 48%,
+    transparent 76%
+  );
+  transform: translateX(-115%);
+  transition: transform 520ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.dm-landing .btn.bp:hover::after,
+.dm-navbar .dm-open:hover::after,
+.dm-downloads .dl-primary:hover::after,
+.dm-docs-cta:hover::after {
+  transform: translateX(115%);
+}
+
+/* Refined card hover borders (Black Diamond machined edge) */
+.dm-tiers article,
+.dm-docs-card,
+.dm-docs-int-card,
+.dl-cards article {
+  transition:
+    border-color 220ms ease,
+    box-shadow 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dm-tiers article:hover,
+.dm-docs-card:hover,
+.dm-docs-int-card:hover {
+  border-color: rgb(229 229 229 / 28%);
+  box-shadow:
+    0 18px 42px -18px rgb(0 0 0 / 82%),
+    inset 0 1px 0 rgb(255 255 255 / 12%);
+  transform: translateY(-2px);
+}
+
+/* Tooltip fade/lift refinement for copy feedback */
+.dl-copy [role="status"]:not(:empty) {
+  transition: opacity 180ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Stage meter smooth GPU scaleX origin */
+.stage-meter i {
+  transform-origin: left center;
+  will-change: transform;
+}
+
+.dm-quota-progress-fill {
+  transform-origin: left center;
+  will-change: transform;
+}
+
+/* Segmented cycle toggle smooth backdrop pill */
+.dm-cycle {
+  position: relative;
+}
+
+.dm-cycle-pill {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  height: calc(100% - 6px);
+  border-radius: 6px;
+  background: var(--dm-metal);
+  box-shadow: var(--dm-bevel);
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  will-change: transform, width;
+}
+
+.dm-cycle button {
+  position: relative;
+  z-index: 1;
+}
+
+.dm-cycle.has-glide-pill button[aria-pressed="true"] {
+  background: transparent;
+  box-shadow: none;
+  color: #000;
+}
+
+/* ---- Interactive API Flow Visualization (#api-flow) ---- */
+
+.api-flow-section {
+  border-top: 1px solid var(--line);
+  padding-block: clamp(54px, 7vw, 102px);
+  scroll-margin-top: 90px;
+}
+
+.api-flow-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 24px;
+  margin-bottom: 30px;
+}
+
+.api-flow-head h2 {
+  font-family: var(--font-display);
+  font-size: var(--size-section);
+  letter-spacing: var(--tracking-display);
+  line-height: 1.12;
+  font-weight: var(--weight-action);
+  margin: 16px 0 12px;
+}
+
+.api-flow-head p {
+  max-width: 58ch;
+  color: var(--dm-secondary);
+}
+
+.api-flow-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.api-flow-preset-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 13px;
+  border-radius: 7px;
+  border: 1px solid var(--dm-border);
+  background: var(--dm-panel);
+  color: var(--dm-secondary);
+  font: var(--weight-medium) 12.5px/1.2 var(--font-mono);
+  cursor: pointer;
+  transition: color 160ms ease, border-color 160ms ease, background-color 160ms ease;
+}
+
+.api-flow-preset-btn:hover {
+  color: #fff;
+  border-color: var(--dm-rim);
+}
+
+.api-flow-preset-btn[aria-pressed="true"] {
+  background: var(--dm-active);
+  color: #fff;
+  border-color: var(--dm-silver);
+  box-shadow: var(--dm-active-edge);
+}
+
+.api-flow-frame {
+  position: relative;
+  border-radius: 14px;
+  border: 1px solid transparent;
+  background:
+    linear-gradient(180deg, #0b0b0d, #060607) padding-box,
+    var(--dm-reflection) border-box;
+  box-shadow: 0 26px 68px -18px rgb(0 0 0 / 88%), inset 0 1px 0 rgb(255 255 255 / 8%);
+  overflow: hidden;
+}
+
+/* Architecture pipeline strip */
+.api-flow-pipeline {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  padding: 20px 22px;
+  border-bottom: 1px solid var(--dm-border);
+  background: linear-gradient(180deg, rgb(255 255 255 / 2.5%), transparent);
+}
+
+.api-flow-pipeline-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.api-flow-node {
+  position: relative;
+  z-index: 1;
+  padding: 12px 14px;
+  border-radius: 9px;
+  border: 1px solid var(--dm-border);
+  background: var(--dm-panel);
+  display: grid;
+  gap: 4px;
+}
+
+.api-flow-node-active {
+  border-color: rgb(229 229 229 / 36%);
+  background: linear-gradient(160deg, #161619, #0b0b0c);
+}
+
+.api-flow-node-breaking {
+  border-color: color-mix(in srgb, var(--dm-signal) 48%, var(--dm-border));
+}
+
+.api-flow-node-safe {
+  border-color: color-mix(in srgb, var(--dm-safe) 44%, var(--dm-border));
+}
+
+.api-flow-node-tag {
+  font: 600 10.5px/1.2 var(--font-mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--dm-silver);
+}
+
+.api-flow-node strong {
+  font-size: 13.5px;
+  font-weight: 560;
+  color: #fff;
+}
+
+.api-flow-node small {
+  font: 11.5px/1.35 var(--font-mono);
+  color: var(--dm-muted);
+}
+
+/* Filter toolbar inside visualizer */
+.api-flow-filterbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 22px;
+  border-bottom: 1px solid var(--dm-border);
+  background: var(--dm-ink);
+}
+
+.api-flow-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.api-flow-filter-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--dm-secondary);
+  font: 12px/1.2 var(--font-mono);
+  text-transform: capitalize;
+  cursor: pointer;
+}
+
+.api-flow-filter-btn:hover {
+  color: #fff;
+  background: var(--dm-raised);
+}
+
+.api-flow-filter-btn[aria-pressed="true"] {
+  color: #fff;
+  background: var(--dm-active);
+  box-shadow: var(--dm-active-edge);
+}
+
+.api-flow-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--dm-silver);
+}
+
+.api-flow-dot[data-level="breaking"] { background: var(--dm-signal); }
+.api-flow-dot[data-level="warning"] { background: var(--dm-warning); }
+.api-flow-dot[data-level="safe"] { background: var(--dm-safe); }
+.api-flow-dot[data-level="info"] { background: var(--dm-info); }
+
+.api-flow-badge {
+  font: 600 11.5px/1.2 var(--font-mono);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Side-by-side schema diff with dependency SVG connector rail */
+.api-flow-schema-grid {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 124px minmax(0, 1fr);
+  align-items: stretch;
+  padding: 18px 22px;
+  gap: 0;
+}
+
+.api-flow-schema-col {
+  min-width: 0;
+  border: 1px solid var(--dm-border);
+  border-radius: 10px;
+  background: var(--dm-bg);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.api-flow-col-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  background: var(--dm-panel);
+  border-bottom: 1px solid var(--dm-border);
+  font: 600 11.5px/1.2 var(--font-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--dm-silver);
+}
+
+.api-flow-row-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.api-flow-field {
+  width: 100%;
+  min-height: 54px;
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border: 0;
+  border-bottom: 1px solid rgb(255 255 255 / 6%);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+
+.api-flow-field:last-child {
+  border-bottom: 0;
+}
+
+.api-flow-field:hover {
+  background: rgb(255 255 255 / 4%);
+}
+
+.api-flow-field[aria-pressed="true"] {
+  background: rgb(255 255 255 / 6%);
+}
+
+.api-flow-field[data-level="breaking"][aria-pressed="true"] {
+  background: color-mix(in srgb, var(--dm-signal) 12%, transparent);
+  box-shadow: inset 2px 0 var(--dm-signal);
+}
+
+.api-flow-field[data-level="safe"][aria-pressed="true"] {
+  background: color-mix(in srgb, var(--dm-safe) 10%, transparent);
+  box-shadow: inset 2px 0 var(--dm-safe);
+}
+
+.api-flow-field[data-level="warning"][aria-pressed="true"] {
+  background: color-mix(in srgb, var(--dm-warning) 10%, transparent);
+  box-shadow: inset 2px 0 var(--dm-warning);
+}
+
+.api-flow-field[data-level="breaking"] .api-flow-type { color: var(--dm-breaking); }
+.api-flow-field[data-level="safe"] .api-flow-type { color: var(--dm-safe); }
+.api-flow-field[data-level="warning"] .api-flow-type { color: var(--dm-warning); }
+.api-flow-field[data-level="info"] .api-flow-type { color: var(--dm-silver); }
+
+.api-flow-pointer {
+  color: #fff;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.api-flow-type {
+  flex-shrink: 0;
+  color: var(--dm-secondary);
+  font-size: 11.5px;
+}
+
+.api-flow-connector-rail {
+  position: relative;
+  width: 100%;
+  min-height: 100%;
+}
+
+.api-flow-connector-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.api-flow-link {
+  fill: none;
+  stroke-width: 1.5;
+  opacity: 0.42;
+  transition: opacity 180ms ease, stroke-width 180ms ease;
+}
+
+.api-flow-link.is-active {
+  opacity: 0.96;
+  stroke-width: 2.25;
+}
+
+.api-flow-link[data-level="breaking"] { stroke: var(--dm-signal); }
+.api-flow-link[data-level="warning"] { stroke: var(--dm-warning); }
+.api-flow-link[data-level="safe"] { stroke: var(--dm-safe); }
+.api-flow-link[data-level="info"] { stroke: var(--dm-info); }
+
+.api-flow-detail {
+  padding: 14px 22px 18px;
+  border-top: 1px solid var(--dm-border);
+  background: var(--dm-panel);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px 24px;
+}
+
+.api-flow-detail code {
+  font: 600 13px/1.3 var(--font-mono);
+  color: #fff;
+}
+
+.api-flow-detail p {
+  color: var(--dm-secondary);
+  font-size: 13px;
+  max-width: 68ch;
+  margin: 0;
+}
+
+.api-flow-detail-meta {
+  font: 11.5px/1.3 var(--font-mono);
+  color: var(--dm-muted);
+}
+
+/* ---- Reduced motion safeguard ---- */
+
+@media (prefers-reduced-motion: reduce) {
+  .dm-landing .btn:active,
+  .btn-geist-primary:active,
+  .btn-geist-secondary:active,
+  .dm-navbar .dm-open:active,
+  .dm-downloads .dl-primary:active,
+  .dm-docs-cta:active,
+  .dm-tiers article:hover,
+  .dm-docs-card:hover,
+  .dm-docs-int-card:hover {
+    transform: none !important;
+  }
+
+  .dm-landing .btn.bp::after,
+  .dm-navbar .dm-open::after,
+  .dm-downloads .dl-primary::after,
+  .dm-docs-cta::after {
+    display: none !important;
+  }
+
+  .api-flow-pulse,
+  .hero-flow-pulse {
+    display: none !important;
+  }
+
+  .dm-switch-indicator,
+  .dm-cycle-pill {
+    transition: none !important;
+  }
+}
+
+/* ---- Responsive API flow diagram ---- */
+
+@media (max-width: 960px) {
+  .api-flow-pipeline {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .api-flow-pipeline-svg {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .api-flow-pipeline {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 16px;
+  }
+  .api-flow-schema-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    padding: 14px 16px;
+  }
+  .api-flow-connector-rail {
+    display: none;
+  }
+  .api-flow-filterbar,
+  .api-flow-detail {
+    padding-inline: 16px;
+  }
+  .api-flow-field {
+    min-height: 46px;
+    padding: 9px 12px;
+  }
+}

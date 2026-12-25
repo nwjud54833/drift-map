@@ -5,10 +5,12 @@ import { PanelsTopLeft, Terminal, Search, Download, CodeXml } from "lucide-react
 import { ControlDisclosure } from "./control-disclosure";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { signOut, useSession } from "next-auth/react";
 import { DriftAudioSynth } from "@/lib/driftmap/audio-synth";
 import { DriftMapLogo } from "@/components/brand/driftmap-logo";
+import { ensureGsapCore, gsap, useGSAP } from "@/lib/motion/gsap-config";
+import { MOTION_EASE, MOTION_MEDIA } from "@/lib/motion/presets";
 import { useSpatialUIStore } from "@/stores/spatial-ui-store";
 
 /* --------------------------------------------------------------------------
@@ -83,12 +85,66 @@ export function SiteHeader({ billing = true }: { billing?: boolean } = {}) {
   const openCommand = useSpatialUIStore(state => state.openCommandPalette);
   const openModal = useSpatialUIStore(state => state.openModal);
   const setCenterMode = useSpatialUIStore(state => state.setCenterMode);
+  const navRef = useRef<HTMLElement>(null);
+  const indicatorRef = useRef<HTMLSpanElement>(null);
+  const hasPlacedRef = useRef(false);
+
+  // Smooth gliding active navigation pill driven by GSAP.
+  useGSAP(
+    () => {
+      ensureGsapCore();
+      const nav = navRef.current;
+      const pill = indicatorRef.current;
+      if (!nav || !pill) return;
+
+      const measureAndPlace = (animate: boolean) => {
+        const activeLink =
+          nav.querySelector<HTMLElement>(':scope > a[aria-current="page"]') ??
+          nav.querySelector<HTMLElement>(":scope > details:has([aria-current]) > summary");
+
+        if (!activeLink || activeLink.offsetParent === null) {
+          gsap.set(pill, { opacity: 0 });
+          nav.classList.remove("has-glide-indicator");
+          return;
+        }
+
+        const navRect = nav.getBoundingClientRect();
+        const itemRect = activeLink.getBoundingClientRect();
+        const x = itemRect.left - navRect.left;
+        const width = itemRect.width;
+        const reduced = window.matchMedia(MOTION_MEDIA.reduced).matches;
+
+        nav.classList.add("has-glide-indicator");
+        if (!animate || !hasPlacedRef.current || reduced) {
+          gsap.set(pill, { x, width, opacity: 1 });
+          hasPlacedRef.current = true;
+        } else {
+          gsap.to(pill, {
+            x,
+            width,
+            opacity: 1,
+            duration: 0.28,
+            ease: MOTION_EASE.primary,
+            overwrite: true,
+          });
+        }
+      };
+
+      measureAndPlace(true);
+
+      const observer = new ResizeObserver(() => measureAndPlace(false));
+      observer.observe(nav);
+      return () => observer.disconnect();
+    },
+    { scope: navRef, dependencies: [pathname] },
+  );
+
   if (pathname === "/signin" || pathname === "/signup") return null;
 
   return (
     <header className="dm-navbar">
       <Link href="/" aria-label="DriftMap home" className="dm-brand"><DriftMapLogo size={33} /><span>DriftMap</span></Link>
-      <nav className="dm-switch" aria-label="Application">
+      <nav ref={navRef} className="dm-switch" aria-label="Application">
         <Link href="/" aria-current={pathname === "/" ? "page" : undefined}><PanelsTopLeft aria-hidden size={14} />Home</Link>
         <Link href="/workbench" aria-current={pathname === "/workbench" ? "page" : undefined}><Terminal aria-hidden size={14} /><span>Workbench</span></Link>
         <Link href="/docs" aria-current={pathname?.startsWith("/docs") ? "page" : undefined}>Docs</Link>
@@ -98,6 +154,7 @@ export function SiteHeader({ billing = true }: { billing?: boolean } = {}) {
           <Link href="/downloads/cli" aria-current={pathname === "/downloads/cli" ? "page" : undefined}><Terminal size={16} aria-hidden />Command Line Interface</Link>
           <Link href="/downloads" aria-current={pathname === "/downloads" ? "page" : undefined}><Download size={16} aria-hidden />All Downloads</Link>
         </ControlDisclosure>
+        <span ref={indicatorRef} className="dm-switch-indicator" aria-hidden="true" />
       </nav>
       <div className="dm-nav-tools">
         <button type="button" className="dm-command" onClick={openCommand} aria-label="Open command palette" aria-keyshortcuts="Control+K Meta+K">

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { CodeBlockReveal } from "@/components/motion/code-block-reveal";
 
 export function CodeBlock({
   code,
@@ -32,16 +33,18 @@ export function CodeBlock({
   }
 
   return (
-    <div className="dm-docs-code">
-      <div className="dm-docs-code-head">
-        <span>{label ?? language}</span>
-        <button type="button" onClick={() => void handleCopy()} aria-live="polite">
-          {status === "copied" ? "Copied" : status === "failed" ? "Copy failed" : "Copy"}
-        </button>
+    <CodeBlockReveal>
+      <div className="dm-docs-code">
+        <div className="dm-docs-code-head">
+          <span>{label ?? language}</span>
+          <button type="button" onClick={() => void handleCopy()} aria-live="polite">
+            {status === "copied" ? "Copied" : status === "failed" ? "Copy failed" : "Copy"}
+          </button>
+        </div>
+        <pre>
+          <code data-language={language}>{code}</code>
+        </pre>
       </div>
-      <pre>
-        <code data-language={language}>{code}</code>
-      </pre>
-    </div>
+    </CodeBlockReveal>
   );
 }

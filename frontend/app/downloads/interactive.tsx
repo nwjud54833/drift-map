@@ -2,6 +2,8 @@
 
 import { Check, Copy, Terminal } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { ensureGsapCore, gsap, useGSAP } from "@/lib/motion/gsap-config";
+import { MOTION_EASE, MOTION_MEDIA } from "@/lib/motion/presets";
 import {
   archiveInstall,
   examples,
@@ -15,7 +17,20 @@ import manifest from "@/lib/downloads/manifest.json";
 export function CopyLine({ value, label }: { value: string; label: string }) {
   const [state, setState] = useState("");
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const statusRef = useRef<HTMLSpanElement>(null);
   useEffect(() => () => clearTimeout(timer.current), []);
+  useGSAP(
+    () => {
+      if (!state || !statusRef.current || window.matchMedia(MOTION_MEDIA.reduced).matches) return;
+      ensureGsapCore();
+      gsap.fromTo(
+        statusRef.current,
+        { opacity: 0, y: 4, scale: 0.96 },
+        { opacity: 1, y: 0, scale: 1, duration: 0.18, ease: MOTION_EASE.primary, clearProps: "transform,opacity" },
+      );
+    },
+    { dependencies: [state] },
+  );
   async function copy() {
     clearTimeout(timer.current);
     try {
@@ -37,15 +52,30 @@ export function CopyLine({ value, label }: { value: string; label: string }) {
       >
         {state === "Copied" ? <Check size={16} /> : <Copy size={16} />}
       </button>
-      <span role="status">{state}</span>
+      <span ref={statusRef} role="status">{state}</span>
     </div>
   );
 }
 
 export function TerminalDemo({ compact = false }: { compact?: boolean }) {
   const [index, setIndex] = useState(compact ? 2 : 0);
+  const outputRef = useRef<HTMLDivElement>(null);
   const demo = examples[index];
   const command = "npx driftmap-cli " + demo.args;
+
+  useGSAP(
+    () => {
+      if (!outputRef.current || window.matchMedia(MOTION_MEDIA.reduced).matches) return;
+      ensureGsapCore();
+      gsap.fromTo(
+        outputRef.current,
+        { opacity: 0.35, y: 5 },
+        { opacity: 1, y: 0, duration: 0.22, ease: MOTION_EASE.snappy, clearProps: "transform,opacity" },
+      );
+    },
+    { dependencies: [index] },
+  );
+
   return (
     <div className="dl-console">
       <div className="dl-console-top">
@@ -66,7 +96,7 @@ export function TerminalDemo({ compact = false }: { compact?: boolean }) {
             </button>
           ))}
       </div>
-      <div key={index} className="dl-output" aria-live="polite">
+      <div ref={outputRef} key={index} className="dl-output" aria-live="polite">
         <CopyLine value={command} label="example command" />
         <div className={"dl-result " + demo.severity}>
           <b>{demo.severity === "safe" ? "pass" : demo.severity}</b>{" "}
@@ -89,6 +119,21 @@ const systems = ["Windows", "macOS", "Linux"];
 export function Installation() {
   const [active, setActive] = useState(0);
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  useGSAP(
+    () => {
+      if (!panelRef.current || window.matchMedia(MOTION_MEDIA.reduced).matches) return;
+      ensureGsapCore();
+      gsap.fromTo(
+        panelRef.current,
+        { opacity: 0.4, y: 6 },
+        { opacity: 1, y: 0, duration: 0.24, ease: MOTION_EASE.primary, clearProps: "transform,opacity" },
+      );
+    },
+    { dependencies: [active] },
+  );
+
   return (
     <>
       <div className="dl-tabs" role="tablist" aria-label="Operating system">
@@ -126,6 +171,7 @@ export function Installation() {
         ))}
       </div>
       <div
+        ref={panelRef}
         id="install-panel"
         role="tabpanel"
         aria-labelledby={"tab-" + active}

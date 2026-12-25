@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeftRight, FileJson, FolderTree, Pencil, Plus, Trash2, X } from "lucide-react";
+import { ensureGsapCore, gsap, useGSAP } from "@/lib/motion/gsap-config";
+import { MOTION_EASE, MOTION_MEDIA } from "@/lib/motion/presets";
 import type { ContractDirection, ContractSnapshot, Workspace } from "@/lib/contract/types";
 
 /**
@@ -68,8 +70,27 @@ export function WorkbenchDrawer({
   onLoadSamplePair,
 }: WorkbenchDrawerProps) {
   const panelRef = useRef<HTMLDivElement>(null);
+  const backdropRef = useRef<HTMLButtonElement>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
+
+  useGSAP(
+    () => {
+      if (!open || window.matchMedia(MOTION_MEDIA.reduced).matches) return;
+      ensureGsapCore();
+      if (backdropRef.current) {
+        gsap.fromTo(backdropRef.current, { opacity: 0 }, { opacity: 1, duration: 0.18, ease: MOTION_EASE.snappy, clearProps: "opacity" });
+      }
+      if (panelRef.current) {
+        gsap.fromTo(
+          panelRef.current,
+          { x: -24, opacity: 0 },
+          { x: 0, opacity: 1, duration: 0.24, ease: MOTION_EASE.primary, clearProps: "transform,opacity" },
+        );
+      }
+    },
+    { dependencies: [open] },
+  );
 
   useEffect(() => {
     if (!open) return;
@@ -111,7 +132,7 @@ export function WorkbenchDrawer({
 
   return (
     <>
-      <button type="button" className="fixed inset-0 z-[70] bg-black/70 backdrop-blur-sm" aria-label="Close workspace browser" onClick={onClose} />
+      <button ref={backdropRef} type="button" className="fixed inset-0 z-[70] bg-black/70 backdrop-blur-sm" aria-label="Close workspace browser" onClick={onClose} />
       <div
         ref={panelRef}
         id="workbench-drawer"

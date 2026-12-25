@@ -2,8 +2,11 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { BookOpen, Braces, Code2, Menu, Plug, Terminal, X } from "lucide-react";
+import { PageMotion } from "@/components/motion/page-motion";
+import { ensureGsapCore, gsap, useGSAP } from "@/lib/motion/gsap-config";
+import { MOTION_EASE, MOTION_MEDIA } from "@/lib/motion/presets";
 import { getDocsByGroup } from "@/lib/developer/docs-content";
 
 const QUICK_LINKS = [
@@ -19,7 +22,21 @@ export function DocsShell({ children }: { children: ReactNode }) {
   const pathname = usePathname() ?? "/docs";
   const [query, setQuery] = useState("");
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const sidebarRef = useRef<HTMLElement>(null);
   const groups = useMemo(() => getDocsByGroup(), []);
+
+  useGSAP(
+    () => {
+      if (!drawerOpen || !sidebarRef.current || window.matchMedia(MOTION_MEDIA.reduced).matches) return;
+      ensureGsapCore();
+      gsap.fromTo(
+        sidebarRef.current,
+        { opacity: 0, y: -6 },
+        { opacity: 1, y: 0, duration: 0.22, ease: MOTION_EASE.primary, clearProps: "transform,opacity" },
+      );
+    },
+    { dependencies: [drawerOpen] },
+  );
   const totalGuides = useMemo(() => groups.reduce((sum, g) => sum + g.articles.length, 0), [groups]);
 
   const filteredGroups = useMemo(() => {
@@ -55,7 +72,7 @@ export function DocsShell({ children }: { children: ReactNode }) {
         </button>
       </div>
 
-      <aside id="dm-docs-sidebar-nav" className="dm-docs-sidebar" data-open={drawerOpen} aria-label="Documentation navigation">
+      <aside ref={sidebarRef} id="dm-docs-sidebar-nav" className="dm-docs-sidebar" data-open={drawerOpen} aria-label="Documentation navigation">
         <input
           type="search"
           value={query}
@@ -105,7 +122,9 @@ export function DocsShell({ children }: { children: ReactNode }) {
         </nav>
       </aside>
 
-      <main className="dm-docs-main">{children}</main>
+      <main className="dm-docs-main">
+        <PageMotion key={pathname} variant="docs">{children}</PageMotion>
+      </main>
     </div>
   );
 }
