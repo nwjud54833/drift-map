@@ -364,6 +364,10 @@ suite("Developer identity PostgreSQL 17 integration", () => {
       await expect(authenticateDeveloperToken(pat.token, ["profile:read"])).rejects.toThrow(/suspended/i);
       await expect(rotatePersonalAccessToken(otherUserId, pat.metadata.id)).rejects.toThrow(/suspended/i);
     } finally {
+      // A refused approval leaves this code unowned, so user cleanup cannot cascade to it.
+      await prisma.developerDeviceCode.deleteMany({
+        where: { deviceCodeDigest: digestSecret(devStart.device_code) },
+      });
       await prisma.subscription.update({
         where: { userId: otherUserId },
         data: { suspended: false, status: "active" },
