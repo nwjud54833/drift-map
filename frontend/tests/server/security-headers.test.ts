@@ -13,9 +13,11 @@ describe("application security headers", () => {
     expect(rules?.[0].headers).toEqual(expect.arrayContaining([
       { key: "X-Content-Type-Options", value: "nosniff" },
       { key: "X-Frame-Options", value: "DENY" },
-      { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
       { key: "Permissions-Policy", value: "camera=(), geolocation=(), microphone=()" },
       { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
     ]));
+    // Referrer-Policy is scoped per route in middleware. A global rule in
+    // next.config.ts overrode the page-specific /auth/developer rule at runtime.
+    expect(rules?.[0].headers?.some((h) => h.key.toLowerCase() === "referrer-policy")).toBe(false);
   });
 });

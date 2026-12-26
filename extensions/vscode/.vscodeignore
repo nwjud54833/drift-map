@@ -1,6 +1,9 @@
 src/**
 build.cjs
 tests.cjs
+auth.test.cjs
+*.test.cjs
+.gitignore
 dist/check.cjs
 node_modules/**
 **/*.vsix
