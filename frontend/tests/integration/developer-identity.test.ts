@@ -178,6 +178,36 @@ suite("Developer identity PostgreSQL 17 integration", () => {
     expect(failCount).toBe(1);
   });
 
+  it("rejects denied and expired device codes without creating a session or allowing reapproval", async () => {
+    const sessions = () => prisma.developerSession.count({ where: { userId } });
+    const before = await sessions();
+    const request = () => startDeviceAuthorization({
+      clientKind: "cli", scopes: ["profile:read"], baseUrl: "http://localhost:3000",
+    });
+    const denied = await request();
+    const expired = await request();
+    const expiredKey = { deviceCodeDigest: digestSecret(expired.device_code) };
+    try {
+      await decideDeviceAuthorization({ userId, userCodeRaw: denied.user_code, decision: "deny" });
+      await expect(pollDeviceToken(denied.device_code)).rejects.toThrow(/denied/i);
+      await prisma.developerDeviceCode.update({
+        where: expiredKey,
+        data: { createdAt: new Date(Date.now() - 60_000), expiresAt: new Date(Date.now() - 1000) },
+      });
+      await expect(pollDeviceToken(expired.device_code)).rejects.toThrow(/expired/i);
+      for (const pending of [denied, expired]) {
+        await expect(decideDeviceAuthorization({
+          userId, userCodeRaw: pending.user_code, decision: "approve",
+        })).rejects.toThrow(/expired|already processed/i);
+      }
+      expect(await sessions()).toBe(before);
+    } finally {
+      await prisma.developerDeviceCode.deleteMany({
+        where: { deviceCodeDigest: { in: [expiredKey.deviceCodeDigest, digestSecret(denied.device_code)] } },
+      });
+    }
+  });
+
   it("handles device authorization approval, slow_down interval backoff, polling, and logout revocation", async () => {
     const start = await startDeviceAuthorization({
       clientKind: "cli",

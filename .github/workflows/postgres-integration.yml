@@ -28,6 +28,7 @@ on:
       - "frontend/public/downloads/**"
       - "packages/driftmap/**"
       - "scripts/**"
+      - "frontend/package*.json"
       - "frontend/prisma/**"
       - "frontend/tests/integration/**"
       - ".github/workflows/postgres-integration.yml"
