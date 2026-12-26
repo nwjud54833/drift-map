@@ -86,7 +86,9 @@ const vsixEntries =
 
 const readVsixEntry = (entry) => {
   if (process.platform !== "win32") {
-    return execFileSync("unzip", ["-p", vsixArchive, entry], { encoding: "utf8", maxBuffer: 8 * 1024 * 1024 });
+    // Info-ZIP treats member names as glob patterns, including [Content_Types].xml.
+    const literal = entry.replace(/[*?\[]/g, "[$&]");
+    return execFileSync("unzip", ["-p", vsixArchive, literal], { encoding: "utf8", maxBuffer: 8 * 1024 * 1024 });
   }
   const ps = `
 Add-Type -AssemblyName System.IO.Compression.FileSystem
