@@ -24,6 +24,18 @@ export function middleware(request: NextRequest) {
 
   const response = NextResponse.next({ request: { headers: requestHeaders } });
   response.headers.set("Content-Security-Policy", contentSecurityPolicy);
+  // Scoped here rather than in next.config.ts: a broad /:path* header rule
+  // overrides per-path rules on page routes, which leaked the consent URL.
+  const pathname = request.nextUrl.pathname;
+  const isDeveloperAuth =
+    pathname === "/auth/developer" ||
+    pathname.startsWith("/auth/developer/") ||
+    pathname === "/api/developer" ||
+    pathname.startsWith("/api/developer/");
+  response.headers.set(
+    "Referrer-Policy",
+    isDeveloperAuth ? "no-referrer" : "strict-origin-when-cross-origin",
+  );
   return response;
 }
 

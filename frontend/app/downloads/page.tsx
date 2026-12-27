@@ -135,8 +135,9 @@ export default function Downloads() {
           <p>
             Use npm for the currently published <code>0.1.1</code>{" "}
             <code>compare</code> command. Download the newer{" "}
-            <code>0.1.2</code> archive for custom compatibility rules and the{" "}
-            <code>diff</code> command (pending npm publication approval).
+            <code>0.1.3</code> archive for custom compatibility rules,{" "}
+            <code>diff</code>, and secure developer authentication (pending npm
+            publication approval).
           </p>
         </details>
         <details>

@@ -14,5 +14,14 @@ export default async function SignInPage({
   const target = resolved?.returnTo;
   const pricingReturn = typeof target === "string" &&
     /^\/billing\?cycle=(monthly|annual)&plan=[a-z][a-z0-9_-]{0,47}#upgrade$/.test(target) ? target : undefined;
-  return <AuthPage callbackUrl={pricingReturn} mode="signin" errorCode={errorCode ?? null} />;
+  const rawCallback = Array.isArray(resolved?.callbackUrl) ? resolved.callbackUrl[0] : resolved?.callbackUrl;
+  const developerReturn = typeof rawCallback === "string" &&
+    rawCallback.length <= 1024 &&
+    !rawCallback.includes("\\") &&
+    !rawCallback.startsWith("//") &&
+    (/^\/settings\/developer-access$/.test(rawCallback) ||
+      /^\/auth\/developer(?:\?[A-Za-z0-9._~:/?&=%+\-\[\]]*)?$/.test(rawCallback))
+    ? rawCallback
+    : undefined;
+  return <AuthPage callbackUrl={pricingReturn ?? developerReturn} mode="signin" errorCode={errorCode ?? null} />;
 }

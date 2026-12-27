@@ -20,6 +20,24 @@ describe("Content Security Policy", () => {
     expect(firstPolicy).not.toContain("unsafe-eval");
   });
 
+  it("sets no-referrer on developer auth pages and endpoints only", () => {
+    const cases: Array<[string, string]> = [
+      ["https://driftmap.test/auth/developer", "no-referrer"],
+      ["https://driftmap.test/auth/developer/", "no-referrer"],
+      ["https://driftmap.test/api/developer", "no-referrer"],
+      ["https://driftmap.test/api/developer/me", "no-referrer"],
+      ["https://driftmap.test/api/developer/auth/token", "no-referrer"],
+      ["https://driftmap.test/settings/developer-access", "strict-origin-when-cross-origin"],
+      ["https://driftmap.test/signin", "strict-origin-when-cross-origin"],
+      ["https://driftmap.test/api/health", "strict-origin-when-cross-origin"],
+      ["https://driftmap.test/", "strict-origin-when-cross-origin"],
+    ];
+    for (const [url, expected] of cases) {
+      const response = middleware(new NextRequest(url));
+      expect(response.headers.get("Referrer-Policy"), url).toBe(expected);
+    }
+  });
+
   it("does not exclude legacy spatial HTML from the middleware matcher", () => {
     expect(middlewareConfig.matcher).toEqual(["/((?!_next/static|_next/image|favicon.ico).*)"]);
   });

@@ -18,7 +18,7 @@ or add it to a project:
 npm install --save-dev driftmap-cli@0.1.1
 ```
 
-The registry release 0.1.1 uses `compare`. For this newer downloadable build 0.1.2 (including `diff` and `--config`), install the downloaded archive in a separate project with `npm install --save-dev ./driftmap-cli-0.1.2.tgz`. Run `npx driftmap-cli --help` to check available flags.
+The registry release 0.1.1 uses `compare`. For this newer downloadable build 0.1.3 (including `diff`, `--config`, and unified developer authentication commands `login`, `logout`, `whoami`, `auth`, and `workspace`), install the downloaded archive in a separate project with `npm install --save-dev ./driftmap-cli-0.1.3.tgz`. Run `npx driftmap-cli --help` to check available flags.
 
 ## Quick start
 

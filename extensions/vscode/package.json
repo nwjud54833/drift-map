@@ -2,8 +2,8 @@
   "name": "driftmap",
   "displayName": "DriftMap",
   "publisher": "driftmap",
-  "version": "0.1.0",
-  "description": "Inspect API contract changes locally in your editor.",
+  "version": "0.2.0",
+  "description": "Inspect API contract changes locally in your editor and connect securely to DriftMap workspaces.",
   "license": "MIT",
   "engines": {
     "vscode": "^1.90.0"
@@ -12,18 +12,35 @@
     "Other"
   ],
   "main": "./dist/extension.cjs",
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Local contract comparison works in untrusted workspaces. Cloud sign-in and workspace operations require Workspace Trust."
+    }
+  },
   "scripts": {
     "build": "node build.cjs",
-    "test": "npm run build && node --test tests.cjs",
+    "test": "npm run build && node --test tests.cjs auth.test.cjs",
     "vscode:prepublish": "npm run build"
   },
   "contributes": {
+    "authentication": [
+      {
+        "id": "driftmap",
+        "label": "DriftMap"
+      }
+    ],
     "commands": [
       {
         "command": "driftmap.compare",
-        "title": "Compare contract files",
+        "title": "Compare API Contracts",
         "category": "DriftMap",
         "icon": "$(diff)"
+      },
+      {
+        "command": "driftmap.viewReport",
+        "title": "View Compatibility Report",
+        "category": "DriftMap"
       },
       {
         "command": "driftmap.save",
@@ -49,6 +66,41 @@
         "command": "driftmap.open",
         "title": "Open comparison in Workbench",
         "category": "DriftMap"
+      },
+      {
+        "command": "driftmap.signIn",
+        "title": "Sign In",
+        "category": "DriftMap"
+      },
+      {
+        "command": "driftmap.signOut",
+        "title": "Sign Out",
+        "category": "DriftMap"
+      },
+      {
+        "command": "driftmap.showAccount",
+        "title": "Show Account",
+        "category": "DriftMap"
+      },
+      {
+        "command": "driftmap.switchWorkspace",
+        "title": "Switch Workspace",
+        "category": "DriftMap"
+      },
+      {
+        "command": "driftmap.manageAccess",
+        "title": "Manage Developer Access",
+        "category": "DriftMap"
+      },
+      {
+        "command": "driftmap.refreshSession",
+        "title": "Refresh Session",
+        "category": "DriftMap"
+      },
+      {
+        "command": "driftmap.openDashboard",
+        "title": "Open Dashboard",
+        "category": "DriftMap"
       }
     ],
     "views": {
@@ -56,6 +108,10 @@
         {
           "id": "driftmap.findings",
           "name": "DriftMap"
+        },
+        {
+          "id": "driftmap.account",
+          "name": "DriftMap Account"
         }
       ]
     },

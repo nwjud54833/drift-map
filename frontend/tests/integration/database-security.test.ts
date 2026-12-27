@@ -44,6 +44,8 @@ const tables = [
   "MonitorOverride",
   "ReviewMember", "ReviewInvite", "ReviewActivity",
   "MonitorSystemState", "AiPolicy", "AiRequest", "AiCredential",
+  "DeveloperSession", "DeveloperRefreshToken", "DeveloperAuthorization",
+  "DeveloperDeviceCode", "PersonalAccessToken", "DeveloperSecurityEvent",
 ];
 
 describe.runIf(security)("private DriftMap schema", () => {

@@ -28,6 +28,7 @@ import { parseImportArtifact } from "@/lib/workbench/import-artifact";
 import { dispatchDriftWebhook } from "@/lib/webhook";
 
 import { createPaint, type ColorRole, type Paint } from "./colors";
+import { runAuthCommand } from "./auth";
 
 export type FailOn = "breaking" | "warning" | "off";
 export type OutputFormat = "text" | "json" | "markdown";
@@ -945,6 +946,8 @@ async function main(): Promise<number> {
     return 0;
   }
   if (argv[0] === "promote") return runPromoteCommand(argv.slice(1));
+  const authExit = await runAuthCommand(argv);
+  if (authExit !== null) return authExit;
   const parsed = parseCliArguments(argv);
   if (!parsed.ok) {
     process.stderr.write(`${errorBlock(parsed.message)}\n\n${USAGE}\n`);

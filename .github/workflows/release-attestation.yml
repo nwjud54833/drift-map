@@ -1,0 +1,96 @@
+name: Verify developer downloads and prepare provenance
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/release-attestation.yml"
+      - "scripts/*downloads*"
+      - "scripts/audit-packages.mjs"
+      - "packages/driftmap/**"
+      - "extensions/vscode/**"
+      - "frontend/bin/**"
+      - "frontend/lib/**"
+      - "frontend/package*.json"
+      - "frontend/public/downloads/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rebuild:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          package-manager-cache: false
+      - name: Verify the reviewed archives before rebuilding
+        run: |
+          (cd frontend/public/downloads && sha256sum --strict -c SHA256SUMS.txt)
+          node scripts/audit-packages.mjs
+          mkdir "$RUNNER_TEMP/reviewed"
+          cp frontend/public/downloads/*.{tgz,vsix} "$RUNNER_TEMP/reviewed/"
+      - name: Install build dependencies in the read-only job
+        run: |
+          npm ci --prefix frontend
+          npm ci --prefix packages/driftmap
+          npm install --prefix "$RUNNER_TEMP/tools" --ignore-scripts --no-fund --no-audit @vscode/vsce@3.9.2
+          echo "$RUNNER_TEMP/tools/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: Rebuild, scan and compare every package member
+        env:
+          TZ: UTC
+        run: |
+          export SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
+          node scripts/package-downloads.mjs
+          node scripts/audit-packages.mjs
+          (cd frontend/public/downloads && sha256sum --strict -c SHA256SUMS.txt)
+          python3 scripts/compare-downloads.py "$RUNNER_TEMP/reviewed" frontend/public/downloads
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rebuilt-downloads
+          path: |
+            frontend/public/downloads/driftmap-cli-*.tgz
+            frontend/public/downloads/driftmap-*.vsix
+            frontend/public/downloads/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 7
+
+  attest:
+    needs: rebuild
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'nwjud54833/drift-map'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rebuilt-downloads
+          path: downloads
+      - name: Validate the exact archives from this run
+        working-directory: downloads
+        run: |
+          sha256sum --strict -c SHA256SUMS.txt
+          sha256sum driftmap-*.vsix driftmap-cli-*.tgz | cmp - SHA256SUMS.txt
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            downloads/driftmap-cli-*.tgz
+            downloads/driftmap-*.vsix
+          create-storage-record: false
+      - name: Verify source commit and signer for both generated archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for file in downloads/*.{tgz,vsix}; do
+            gh attestation verify "$file" --repo "$GITHUB_REPOSITORY" \
+              --source-digest "$GITHUB_SHA" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release-attestation.yml"
+          done

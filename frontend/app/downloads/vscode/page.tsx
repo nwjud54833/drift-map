@@ -101,9 +101,12 @@ export default function Editor() {
         <details id="release" open>
           <summary>Release notes · v{manifest.vscode.version}</summary>
           <p>
-            Local file comparisons, inline diagnostics, a findings tree, saved
-            baseline, migration recommendations, comparison history and optional
-            read-only Workbench handoff.
+            Adds official VS Code <code>AuthenticationProvider</code> sign-in
+            with PKCE S256 and <code>SecretStorage</code>, Account sidebar,
+            status bar states, Workspace Trust gating, and workspace switching,
+            alongside local file comparisons, inline diagnostics, findings tree,
+            saved baselines, migration recommendations, comparison history, and
+            optional read-only Workbench handoff.
           </p>
         </details>
         <details>

@@ -149,7 +149,7 @@ const ENRICHMENTS: Record<string, ArticleEnrichment> = {
         code: {
           label: "Repository root",
           language: "sh",
-          code: "npm ci --prefix packages/driftmap\nnpm run build --prefix packages/driftmap\nnode packages/driftmap/dist/cli.js --version\n# driftmap-cli 0.1.2 (checkout)",
+          code: "npm ci --prefix packages/driftmap\nnpm run build --prefix packages/driftmap\nnode packages/driftmap/dist/cli.js --version\n# driftmap-cli 0.1.3 (checkout)",
         },
       },
       {

@@ -86,6 +86,11 @@ model User {
   incidents       Incident[]
   alertChannels   AlertChannel[]
   monitorOverride MonitorOverride?
+  developerSessions DeveloperSession[]
+  developerAuthorizations DeveloperAuthorization[]
+  developerDeviceCodes DeveloperDeviceCode[]
+  personalAccessTokens PersonalAccessToken[]
+  developerSecurityEvents DeveloperSecurityEvent[]
 
   @@index([registeredAt])
 }
@@ -173,6 +178,10 @@ model Workspace {
   grants                     AccessGrant[]
   storage                    StorageEntry[]
   monitors                   Monitor[]
+  developerSessions          DeveloperSession[]
+  developerAuthorizations    DeveloperAuthorization[]
+  developerDeviceCodes       DeveloperDeviceCode[]
+  personalAccessTokens       PersonalAccessToken[]
   user                       User               @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, updatedAt])
@@ -761,4 +770,122 @@ model ReviewActivity {
   candidate String? @db.Uuid
   workspace Workspace @relation(fields:[workspaceId],references:[id],onDelete:Cascade)
   @@index([workspaceId,createdAt])
+}
+
+model DeveloperSession {
+  id               String                  @id @db.Uuid
+  userId           String
+  workspaceId      String?                 @db.Uuid
+  clientKind       String                  @db.VarChar(16)
+  clientName       String                  @db.VarChar(80)
+  deviceLabel      String                  @db.VarChar(80)
+  platform         String?                 @db.VarChar(40)
+  scopes           String[]                @default([])
+  familyId         String                  @db.Uuid
+  accessDigest     String                  @unique
+  accessExpiresAt  DateTime                @db.Timestamptz(3)
+  expiresAt        DateTime                @db.Timestamptz(3)
+  createdAt        DateTime                @default(now()) @db.Timestamptz(3)
+  lastUsedAt       DateTime                @default(now()) @db.Timestamptz(3)
+  revokedAt        DateTime?               @db.Timestamptz(3)
+  revocationReason String?                 @db.VarChar(64)
+  user             User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace        Workspace?              @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+  refreshTokens    DeveloperRefreshToken[]
+
+  @@index([userId, revokedAt])
+  @@index([familyId])
+  @@index([expiresAt])
+}
+
+model DeveloperRefreshToken {
+  digest    String           @id
+  sessionId String           @db.Uuid
+  familyId  String           @db.Uuid
+  createdAt DateTime         @default(now()) @db.Timestamptz(3)
+  usedAt    DateTime?        @db.Timestamptz(3)
+  expiresAt DateTime         @db.Timestamptz(3)
+  session   DeveloperSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId])
+  @@index([familyId])
+}
+
+model DeveloperAuthorization {
+  codeDigest          String     @id
+  userId              String
+  workspaceId         String?    @db.Uuid
+  clientKind          String     @db.VarChar(16)
+  clientName          String     @db.VarChar(80)
+  redirectUri         String
+  codeChallenge       String
+  codeChallengeMethod String     @db.VarChar(8)
+  state               String     @db.VarChar(256)
+  scopes              String[]   @default([])
+  deviceLabel         String?    @db.VarChar(80)
+  platform            String?    @db.VarChar(40)
+  expiresAt           DateTime   @db.Timestamptz(3)
+  consumedAt          DateTime?  @db.Timestamptz(3)
+  createdAt           DateTime   @default(now()) @db.Timestamptz(3)
+  user                User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace           Workspace? @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model DeveloperDeviceCode {
+  deviceCodeDigest String     @id
+  userCodeHash     String     @unique
+  clientKind       String     @db.VarChar(16)
+  clientName       String     @db.VarChar(80)
+  scopes           String[]   @default([])
+  deviceLabel      String?    @db.VarChar(80)
+  platform         String?    @db.VarChar(40)
+  status           String     @default("pending") @db.VarChar(16)
+  userId           String?
+  workspaceId      String?    @db.Uuid
+  intervalSeconds  Int        @default(5)
+  lastPolledAt     DateTime?  @db.Timestamptz(3)
+  expiresAt        DateTime   @db.Timestamptz(3)
+  createdAt        DateTime   @default(now()) @db.Timestamptz(3)
+  user             User?      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace        Workspace? @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+
+  @@index([expiresAt])
+}
+
+model PersonalAccessToken {
+  id               String     @id @db.Uuid
+  userId           String
+  workspaceId      String?    @db.Uuid
+  name             String     @db.VarChar(80)
+  tokenDigest      String     @unique
+  tokenPrefix      String     @db.VarChar(20)
+  scopes           String[]   @default([])
+  expiresAt        DateTime   @db.Timestamptz(3)
+  createdAt        DateTime   @default(now()) @db.Timestamptz(3)
+  lastUsedAt       DateTime?  @db.Timestamptz(3)
+  revokedAt        DateTime?  @db.Timestamptz(3)
+  revocationReason String?    @db.VarChar(64)
+  user             User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace        Workspace? @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@index([workspaceId])
+}
+
+model DeveloperSecurityEvent {
+  id         String   @id @db.Uuid
+  userId     String?
+  event      String   @db.VarChar(64)
+  clientKind String?  @db.VarChar(24)
+  targetId   String?  @db.VarChar(100)
+  scopes     String[] @default([])
+  metadata   Json     @default("{}")
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([createdAt])
 }
