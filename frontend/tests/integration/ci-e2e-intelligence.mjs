@@ -1,5 +1,7 @@
 import { PrismaPg } from "@prisma/adapter-pg";
 import { chromium } from "playwright";
+import assert from "node:assert/strict";
+import { gzipSync } from "node:zlib";
 import { mkdirSync } from "node:fs";
 import { PrismaClient } from "../../generated/prisma/client";
 
@@ -67,14 +69,57 @@ async function main() {
   const browser = await chromium.launch({ headless: true });
   const errors = [];
   try {
+    // Direct requests must be denied before any client code runs.
+    const guest = await browser.newContext({ javaScriptEnabled: false });
+    for (const path of ["/workbench", "/workbench?view=graph", "/contract-atlas"]) {
+      const response = await guest.request.get(baseUrl + path);
+      assert.equal(new URL(response.url()).pathname, "/signin");
+      assert.doesNotMatch(await response.text(), /Infer &amp; Compare/);
+    }
+    for (const path of ["/docs", "/pricing", "/downloads", "/downloads/cli", "/downloads/vscode"]) {
+      const response = await guest.request.get(baseUrl + path, { maxRedirects: 0 });
+      assert.equal(response.status(), 200, path);
+    }
+    const workspaceId = crypto.randomUUID();
+    for (const [path, methods] of [
+      ["workspaces", ["GET", "POST"]],
+      ["workspaces/" + workspaceId, ["GET", "PATCH", "DELETE"]],
+      ["workspaces/" + workspaceId + "/snapshots", ["GET", "POST"]],
+      ["workspaces/" + workspaceId + "/baseline/token", ["POST"]],
+      ["snapshots/" + crypto.randomUUID(), ["GET", "PATCH", "DELETE"]],
+      ["diffs", ["GET", "POST"]],
+      ["reports", ["POST"]],
+      ["notifications", ["POST"]],
+      ["ai", ["GET", "POST"]],
+      ["ai/generate", ["POST"]],
+      ["team", ["GET", "POST"]],
+    ]) {
+      for (const method of methods) {
+        const response = await guest.request.fetch(baseUrl + "/api/v1/" + path, { method });
+        assert.equal(response.status(), 401, method + " " + path);
+        assert.match(response.headers()["cache-control"], /no-store/);
+      }
+    }
+    await guest.close();
+    console.log("Guest redirects, public pages and private API guards passed");
+
     // 1. Verify non-owner is strictly blocked from /admin/ai and /api/v1/admin/ai
     const userCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     await userCtx.addCookies([
       { name: "authjs.session-token", value: userToken, url: baseUrl, httpOnly: true, sameSite: "Lax" },
     ]);
     const userPage = await userCtx.newPage();
+    let expiredOnServer = false;
     userPage.on("response", (res) => {
       const path = new URL(res.url()).pathname;
+      // The inbox also syncs on refocus. It must fail closed if its request
+      // reaches the server before the Auth.js redirect unmounts the header.
+      if (expiredOnServer && path === "/api/v1/notifications" && res.request().method() === "POST") {
+        if (res.status() !== 401 || !res.headers()["cache-control"]?.includes("no-store")) {
+          errors.push("Expired session inbox was not denied securely");
+        }
+        return;
+      }
       if (res.status() >= 400 && !([403, 404].includes(res.status()) &&
         ["/admin/ai", "/api/v1/admin/ai"].includes(path))) errors.push("Unexpected customer HTTP " + res.status());
     });
@@ -84,7 +129,79 @@ async function main() {
     if (![403, 404].includes(deniedPage?.status()) || ![403, 404].includes(deniedApi)) {
       throw new Error(`Expected non-owner denial, got page=${deniedPage?.status()} api=${deniedApi}`);
     }
+    await userPage.goto(baseUrl + "/workbench");
+    await userPage.getByRole("button", { name: "Infer & Compare", exact: true }).waitFor();
+    const current = await userCtx.request.get(baseUrl + "/api/auth/session");
+    const session = await current.json();
+    assert.equal(session.user.id, userId);
+    assert.equal("sessionToken" in session, false);
+    // Stand in for the completed OAuth round trip with an existing test
+    // session. The VS Code fragment must never become a server query string.
+    const review = "z." + gzipSync(JSON.stringify({
+      version: 1,
+      workspace: { id: "editor", name: "VS Code", direction: "response" },
+      baseline: { id: "first", versionLabel: "v1", document: { id: 1, currency: "USD" } },
+      candidate: { id: "second", versionLabel: "v2", document: { id: 1 } },
+    })).toString("base64url");
+    const reviewTab = await userCtx.newPage();
+    await reviewTab.goto(baseUrl + "/signin");
+    await reviewTab.evaluate((payload) => {
+      sessionStorage.setItem("driftmap.pending-workbench", JSON.stringify({
+        fragment: "#review=" + payload, time: Date.now(),
+      }));
+    }, review);
+    await reviewTab.goto(baseUrl + "/workbench");
+    await reviewTab.getByText(/Read-only review · VS Code/).waitFor();
+    assert.equal(new URL(reviewTab.url()).search, "");
+    assert.ok(new URL(reviewTab.url()).hash.startsWith("#review=z."));
+    await reviewTab.close();
+
+    const otherTab = await userCtx.newPage();
+    await otherTab.goto(baseUrl + "/workbench");
+    await otherTab.getByRole("button", { name: "Infer & Compare", exact: true }).waitFor();
+    await userPage.bringToFront();
+    await userPage.waitForLoadState("networkidle");
+    await userPage.locator(".dm-nav-tools summary").filter({ hasText: "Account" }).click();
+    await userPage.getByRole("button", { name: "Sign out", exact: true }).click();
+    await userPage.waitForURL("**/signin");
+    assert.equal(await prisma.session.count({ where: { userId } }), 0);
+    await otherTab.waitForURL("**/signin?**");
+    assert.equal(await otherTab.locator("#preset-loader").count(), 0);
+    await otherTab.close();
+    await userPage.goBack();
+    await userPage.waitForURL("**/signin?**");
+    assert.equal(await userPage.locator("#preset-loader").count(), 0);
+
+    for (const path of ["/api/v1/workspaces", "/workbench"]) {
+      const expired = crypto.randomUUID();
+      await prisma.session.create({ data: { userId, expires: new Date(0), sessionToken: expired } });
+      await userCtx.addCookies([
+        { name: "authjs.session-token", value: expired, url: baseUrl, httpOnly: true, sameSite: "Lax" },
+      ]);
+      const denied = await userCtx.request.get(baseUrl + path);
+      if (path === "/workbench") assert.equal(new URL(denied.url()).pathname, "/signin");
+      else assert.equal(denied.status(), 401);
+    }
+    // Simulate the server expiring a session while the editor is still open.
+    const expiring = crypto.randomUUID();
+    await prisma.session.create({ data: { userId, expires, sessionToken: expiring } });
+    await userCtx.addCookies([
+      { name: "authjs.session-token", value: expiring, url: baseUrl, httpOnly: true, sameSite: "Lax" },
+    ]);
+    await userPage.goto(baseUrl + "/workbench");
+    await userPage.getByRole("button", { name: "Infer & Compare", exact: true }).waitFor();
+    // Expire an established session after initial authenticated requests settle.
+    await userPage.waitForLoadState("networkidle");
+    await prisma.session.update({ where: { sessionToken: expiring }, data: { expires: new Date(0) } });
+    expiredOnServer = true;
+    await userPage.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await userPage.waitForURL("**/signin?**");
+    assert.equal(await userPage.locator("#preset-loader").count(), 0);
+    const inbox = await userCtx.request.post(baseUrl + "/api/v1/notifications", { data: { action: "sync" } });
+    assert.equal(inbox.status(), 401);
+    assert.deepEqual(await inbox.json(), { error: "Sign in is required." });
     await userCtx.close();
+    console.log("Database session, logout, back navigation and expired session checks passed");
 
     // 2. Owner authenticated verification
     const ownerCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });

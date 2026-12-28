@@ -22,7 +22,7 @@ export async function GET(_request: Request, context: Context) {
         include: { snapshots: { orderBy: { createdAt: "asc" }, include: { samples: true } } },
       });
       if (!workspace) return apiError("Workspace not found.", 404);
-      return NextResponse.json({ workspace });
+      return NextResponse.json({ workspace }, { headers: { "Cache-Control": "private, no-store" } });
     } catch {
       return apiError("Unable to load the workspace.", 500);
     }

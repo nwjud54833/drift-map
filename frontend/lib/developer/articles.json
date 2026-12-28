@@ -17,7 +17,7 @@
     "slug": "installation",
     "title": "Installation",
     "group": "Getting started",
-    "lead": "For browser use, open the playground or Workbench without an account. For CI and local scripting, install Node.js 20 or later and build the repository CLI from the checkout root.",
+    "lead": "Try the public playground or sign in to open the Workbench. For CI and local scripting, install Node.js 20 or later and build the repository CLI from the checkout root.",
     "detail": "The checkout CLI package in packages/driftmap is driftmap-cli 0.1.0. Keep the checkout and its frontend engine source together when rebuilding locally."
   },
   {
@@ -116,7 +116,7 @@
     "title": "Local and cloud workspaces",
     "group": "Workbench",
     "lead": "Local workspaces use IndexedDB in this browser. Cloud workspaces use the authenticated account and persist server-side.",
-    "detail": "Use Local for private experiments. Sign in and choose Cloud only when the selected data may be stored on DriftMap."
+    "detail": "Sign in to use either Workbench mode. Choose Cloud only when the selected data may be stored on DriftMap."
   },
   {
     "slug": "import",
@@ -304,7 +304,7 @@
     "slug": "faq",
     "title": "Frequently asked questions",
     "group": "Troubleshooting",
-    "lead": "Do I need an account? No for local comparisons. Can I compare YAML? Yes for supported OpenAPI 3.0 documents. Can I manage billing with a read token? No.",
+    "lead": "Do I need an account? Yes for the Workbench. The docs playground and offline CLI work without one. Can I compare YAML? Yes for supported OpenAPI 3.0 documents. Can I manage billing with a read token? No.",
     "detail": "Why are there no findings? Check both files and their direction. A clean comparison covers the observed structure only."
   },
   {

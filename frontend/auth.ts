@@ -119,12 +119,17 @@ export function createAuthConfig(request?: Request | NextRequest): NextAuthConfi
         return true;
       },
       session({ session, user }) {
-        const normalizedEmail = normalizeEmail(user.email);
-        if (session.user) {
-          session.user.id = user.id;
-          session.user.email = normalizedEmail as string;
-        }
-        return session;
+        // The database adapter also supplies sessionToken and private User fields.
+        // Only serialize the identity fields needed by the UI and API guards.
+        return {
+          expires: session.expires,
+          user: {
+            id: user.id,
+            name: user.name,
+            email: normalizeEmail(user.email),
+            image: user.image,
+          },
+        };
       },
     },
     providers: [

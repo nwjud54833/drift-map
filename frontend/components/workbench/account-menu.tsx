@@ -51,7 +51,7 @@ export function AccountMenu({ user }: { user: AccountUser | null }) {
       {({ close }) => (
         <>
           <MenuHeader name={user.name ?? "Signed in"} meta={user.email ?? undefined} />
-          <MenuItem onSelect={() => { close(); void signOut({ redirectTo: "/workbench" }); setSigningOut(true); }} danger>
+          <MenuItem onSelect={() => { close(); void signOut({ redirectTo: "/signin" }); setSigningOut(true); }} danger>
             <LogOut size={14} aria-hidden="true" /> Sign out
           </MenuItem>
           <MenuSeparator />

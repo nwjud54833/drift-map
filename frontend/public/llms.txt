@@ -4,7 +4,7 @@
 
 DriftMap infers structural contracts from samples or specifications, compares a baseline with a candidate, and classifies changes as breaking, warning, safe, or informational. It provides a browser Workbench, a command-line interface, and a GitHub Action for CI checks.
 
-Local Workbench comparisons run in the browser and local workspaces are saved in IndexedDB. Cloud sync sends selected snapshots to DriftMap. A local Share Review Link embeds compressed review data in its URL; anyone who receives that URL can inspect the shared review. Submitting early-access or onboarding forms sends the entered fields to DriftMap, and sign-in uses your selected provider, Google or GitHub.
+Opening the Workbench requires sign-in. Local Workbench comparisons run in the browser and local workspaces are saved in IndexedDB. Cloud sync sends selected snapshots to DriftMap. A local Share Review Link embeds compressed review data in its URL; anyone who receives that URL can decode its contents. Submitting early-access or onboarding forms sends the entered fields to DriftMap, and sign-in uses your selected provider, Google or GitHub.
 
 ## Main features
 

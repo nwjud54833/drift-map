@@ -126,8 +126,8 @@ export default function Downloads() {
         <details>
           <summary>Do I need an account?</summary>
           <p>
-            No. Downloads and local comparisons work without signing in. Cloud
-            workspaces require authentication.
+            Downloads and offline CLI and VS Code comparisons work without an account.
+            Sign in to use the browser Workbench, including local mode.
           </p>
         </details>
         <details>
