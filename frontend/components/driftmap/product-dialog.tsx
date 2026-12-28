@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, type ReactNode } from "react";
+import { enter } from "@/lib/motion/native";
 
 export function ProductDialog({ titleId, onClose, children, className = "" }: {
   titleId: string;
@@ -11,8 +12,13 @@ export function ProductDialog({ titleId, onClose, children, className = "" }: {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current;
-    dialog?.showModal();
-    return () => dialog?.close();
+    if (!dialog) return;
+    dialog.showModal();
+    const cancel = enter(dialog, { opacity: 0, transform: "translateY(10px) scale(.985)" }, 240);
+    return () => {
+      cancel?.();
+      dialog.close();
+    };
   }, []);
 
   return (

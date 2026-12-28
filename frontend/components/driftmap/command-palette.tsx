@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { DriftAudioSynth } from "@/lib/driftmap/audio-synth";
 import { usePaletteCommands, type PaletteCommand } from "@/lib/driftmap/command-registry";
+import { useEntrance } from "@/lib/motion/native";
 import { useSpatialUIStore } from "@/stores/spatial-ui-store";
 
 /**
@@ -28,7 +29,11 @@ export function CommandPalette() {
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(0);
   const dialogRef = useRef<HTMLDivElement>(null);
+  const backdropRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  useEntrance(backdropRef, open, { opacity: 0 }, 180, open, true);
+  useEntrance(dialogRef, open, { opacity: 0, transform: "translateY(12px) scale(.975)" }, 240, open);
 
   const isWorkbench = pathname?.startsWith("/workbench") ?? false;
 
@@ -182,6 +187,7 @@ export function CommandPalette() {
 
   return (
     <div
+      ref={backdropRef}
       id="command-palette-modal"
       className="fixed inset-0 z-50 flex items-start justify-center pt-20 px-4 bg-black/75 backdrop-blur-md"
       onClick={(event) => {

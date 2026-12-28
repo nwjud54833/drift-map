@@ -2,6 +2,7 @@
 
 import { Check, Copy, Terminal } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { useEntrance } from "@/lib/motion/native";
 import {
   archiveInstall,
   examples,
@@ -15,7 +16,9 @@ import manifest from "@/lib/downloads/manifest.json";
 export function CopyLine({ value, label }: { value: string; label: string }) {
   const [state, setState] = useState("");
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const statusRef = useRef<HTMLSpanElement>(null);
   useEffect(() => () => clearTimeout(timer.current), []);
+  useEntrance(statusRef, state, { opacity: 0, transform: "translateY(4px) scale(.96)" }, 180, !!state);
   async function copy() {
     clearTimeout(timer.current);
     try {
@@ -37,15 +40,19 @@ export function CopyLine({ value, label }: { value: string; label: string }) {
       >
         {state === "Copied" ? <Check size={16} /> : <Copy size={16} />}
       </button>
-      <span role="status">{state}</span>
+      <span ref={statusRef} role="status">{state}</span>
     </div>
   );
 }
 
 export function TerminalDemo({ compact = false }: { compact?: boolean }) {
   const [index, setIndex] = useState(compact ? 2 : 0);
+  const outputRef = useRef<HTMLDivElement>(null);
   const demo = examples[index];
   const command = "npx driftmap-cli " + demo.args;
+
+  useEntrance(outputRef, index, { opacity: .35, transform: "translateY(5px)" }, 220, true, true);
+
   return (
     <div className="dl-console">
       <div className="dl-console-top">
@@ -66,7 +73,7 @@ export function TerminalDemo({ compact = false }: { compact?: boolean }) {
             </button>
           ))}
       </div>
-      <div key={index} className="dl-output" aria-live="polite">
+      <div ref={outputRef} key={index} className="dl-output" aria-live="polite">
         <CopyLine value={command} label="example command" />
         <div className={"dl-result " + demo.severity}>
           <b>{demo.severity === "safe" ? "pass" : demo.severity}</b>{" "}
@@ -89,6 +96,10 @@ const systems = ["Windows", "macOS", "Linux"];
 export function Installation() {
   const [active, setActive] = useState(0);
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  useEntrance(panelRef, active, { opacity: .4, transform: "translateY(6px)" }, 240);
+
   return (
     <>
       <div className="dl-tabs" role="tablist" aria-label="Operating system">
@@ -126,6 +137,7 @@ export function Installation() {
         ))}
       </div>
       <div
+        ref={panelRef}
         id="install-panel"
         role="tabpanel"
         aria-labelledby={"tab-" + active}
@@ -194,4 +206,36 @@ export function Installation() {
       </details>
     </>
   );
+}
+
+// A guide only. Nothing here executes a shell command or reports an installation.
+export function InstallGuide({tool}: {tool: "cli" | "vscode"}) {
+  const [step, setStep] = useState(0);
+  const pkg = manifest[tool];
+  const steps = [
+    ["Verify", "Compare the SHA-256 digest for " + pkg.name + " against the published checksum."],
+    ["Install", tool === "cli" ? archiveInstall : "code --install-extension " + pkg.name],
+    ["Inspect", tool === "cli" ? "Run npx driftmap-cli --help in the project and inspect the available commands." : "Open the VS Code Command Palette and search for DriftMap: Compare contract files."],
+  ];
+  return <div className="dl-guide-steps">
+    <small>Archive guide · v{pkg.version}</small>
+    <div role="group" className="dl-modes" aria-label="Archive installation steps">
+      {steps.map(([label],i)=><button type="button" key={label} aria-pressed={i===step} onClick={()=>setStep(i)}>{i+1}. {label}</button>)}
+    </div>
+    <div role="status" key={step}>{step === 1 ? <code>{steps[step][1]}</code> : steps[step][1]}</div>
+  </div>;
+}
+
+export function DiagnosticPreview() {
+  const [candidate, setCandidate] = useState(false);
+  return <div className="dl-diagnostic">
+    <div className="dl-modes" role="group" aria-label="Diagnostic example">
+      {["Baseline","Candidate"].map((label,i)=><button type="button" key={label}
+        aria-pressed={candidate===!!i} onClick={()=>setCandidate(!!i)}>{label}</button>)}
+    </div>
+    <div key={String(candidate)} role="status">
+      <pre>{'{\n  "total": 1299'}{!candidate && <>{',\n  '}<mark>{'"currency": "USD"'}</mark></>}{'\n}'}</pre>
+      <small>{candidate ? "Candidate omits currency." : "Baseline · line 3 · currency removed in candidate"}</small>
+    </div>
+  </div>;
 }

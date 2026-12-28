@@ -1,0 +1,155 @@
+/* Keep the native browser in charge of hash traversal, keyboard and touch. */
+html.lenis.lenis-smooth {scroll-behavior:auto!important}
+html.lenis [data-lenis-prevent] {overscroll-behavior:contain}
+.dm-navbar[data-raised] {
+  box-shadow: inset 0 1px #fff3, 0 12px 26px #0009;
+  background:linear-gradient(#171717,#080808) padding-box,var(--dm-reflection) border-box;
+}
+.dm-sky {position:absolute; inset:2% 2% 42% 4%; pointer-events:none; mask-image:linear-gradient(transparent,#000 26% 62%,transparent)}
+.dm-sky :is(svg,canvas) {width:100%;height:100%;position:absolute;inset:0}
+.dm-sky svg {opacity:.62}
+.dm-sky:has(canvas) svg {display:none}
+.dm-landing .map-model:has(.dm-sky) {background-image:none}
+.dm-landing .map-hero .hero-flow-svg {opacity:.64}
+.dm-landing .stage-status a {font-size:12px}
+#product-tour {border-top:1px solid var(--line);padding-block:clamp(44px,6vw,86px)}
+#product-tour h2, #product-tour h3 {
+  font:var(--weight-action) var(--size-section)/1.08 var(--font-display);
+  letter-spacing:var(--tracking-display);margin:16px 0 34px;text-wrap:balance
+}
+#product-tour h3 {font-size:clamp(25px,3vw,40px);margin-top:64px}
+#product-tour button:focus-visible,#product-tour a:focus-visible {outline:2px solid white;outline-offset:3px}
+.tour-trace,.tour-explorer {display:grid;grid-template-columns:minmax(0,2.1fr) minmax(238px,1fr);gap:clamp(20px,4vw,64px);align-items:start}
+.tour-console,.tour-lab {
+  background:linear-gradient(150deg,#141414,#070707 65%) padding-box,var(--dm-reflection) border-box;
+  border:1px solid transparent; border-radius:11px; overflow:clip; min-width:0;
+  box-shadow:inset 0 1px #ffffff10,0 16px 42px #0005;
+}
+.tour-top,.tour-top span,.tour-report,.tour-report a,.tour-line,.tour-change {display:flex;align-items:center;gap:10px}
+.tour-top,.tour-change,.tour-report {justify-content:space-between}
+.tour-top {padding:15px 21px;letter-spacing:.01em;font:13px var(--font-mono);border-bottom:1px solid var(--line)}
+.tour-top span+span,.tour-steps span {color:var(--dm-silver);font:12px var(--font-mono)}
+.tour-meter {height:2px;background:#191919}
+.tour-meter i {display:block;height:100%;background:linear-gradient(90deg,#868686,white);transform-origin:left}
+.tour-pair {display:grid;grid-template-columns:1fr 46px 1fr;padding:20px;background:#050505}
+.tour-pair .tour-file:nth-child(2){grid-column:3;grid-row:1}
+.tour-file {font:12px var(--font-mono);color:var(--dm-silver);min-width:0}
+.tour-file>div {padding:6px 10px}
+.tour-file[data-current=true]>div {color:white;background:#ffffff0c}
+.tour-pair pre {padding:8px 0;overflow:auto;line-height:23px;font-family:inherit}
+.tour-pair pre span {display:block;padding-inline:8px;min-width:max-content;color:#ddd}
+.tour-pair [data-hot=true] {background:#ff303f1c;color:#ff9199;box-shadow:inset 2px 0 var(--dm-breaking)}
+.tour-pair [data-hot=true][data-side="1"] {color:#ffe1a8; box-shadow:inset 2px 0 var(--dm-warning);background:#ffb02012}
+.tour-bridge {grid-column:2;grid-row:1;width:46px;height:160px;margin-top:31px;color:#dedede}
+.tour-readout {min-height:170px;padding:20px 24px;border-top:1px solid var(--line)}
+.tour-readout strong {font-size:20px;letter-spacing:-.025em}
+.dm-landing .tour-readout p,.tour-output p {font-size:15px;line-height:1.55;margin:6px 0 0;max-width:63ch;overflow-wrap:anywhere}
+.tour-steps,.tour-nav {display:grid}
+.tour-steps button,.tour-nav button {
+ display:flex;align-items:center;min-height:52px;gap:16px;padding:10px 14px;
+ border-bottom:1px solid var(--line);font-size:15px;text-align:left;color:var(--dm-silver);
+}
+.tour-steps svg,.tour-nav svg {margin-left:auto;opacity:0;flex-shrink:0}
+#product-tour button:hover {color:#fff;background-color:#151515}
+#product-tour button[aria-pressed=true]{color:white;background:linear-gradient(110deg,#242424,#101010);box-shadow:inset 2px 0 #eee}
+#product-tour [aria-pressed=true] svg {opacity:1}
+.tour-explorer {grid-template-columns:minmax(260px,1fr) minmax(0,2.1fr)}
+.tour-lab {min-height:416px}
+.tour-choice {display:flex;gap:10px;padding:18px 24px 0;flex-wrap:wrap}
+.tour-choice button {min-height:36px;padding:5px 12px;border:1px solid var(--line);border-radius:5px;font-size:13px;color:#ccc}
+.tour-output {padding:20px 24px;font-size:15px}
+.tour-output pre {margin:12px 0 0;color:#ddd;max-height:210px;overflow:auto;font:13px/1.6 var(--font-mono);white-space:pre-wrap;overflow-wrap:anywhere}
+.tour-change,.tour-report {font-size:14px;flex-wrap:wrap;min-height:50px;padding-block:10px}
+.tour-change {border-bottom:1px solid var(--line)}
+.tour-change span[data-level=warning]{color:var(--dm-warning)}
+.tour-change span[data-level=breaking],.tour-report b,.tour-line b,.tour-output p b {color:#ff727c;font-weight:500}
+.tour-report a {color:white;min-height:34px;text-decoration:underline;text-underline-offset:5px}
+.tour-line {flex-wrap:wrap;font:14px var(--font-mono);margin-bottom:12px}
+.tour-line span,.tour-path code {border:1px solid #434343;padding:6px 11px;background:#131313;border-radius:4px}
+.tour-path div {display:grid;justify-items:center;gap:9px;margin:8px 0}
+.tour-path svg {color:var(--dm-breaking)}
+.tour-output small {display:block;margin-top:16px;font:12px var(--font-mono)}
+@media(min-width:900px) and (min-height:690px) and (prefers-reduced-motion:no-preference) {
+ .tour-console {position:sticky;top:clamp(96px,19vh,220px)}
+ .tour-steps button {min-height:clamp(94px,13vh,145px)}
+}
+@media(max-width:1050px) {
+ .tour-pair {padding:12px;grid-template-columns:1fr 26px 1fr}
+ .tour-pair pre {font-size:11px}
+ .tour-bridge {width:26px}
+}
+@media(max-width:899px) {
+ .tour-trace,.tour-explorer {grid-template-columns:1fr}
+ .tour-steps,.tour-nav {grid-template-columns:1fr 1fr}
+ .tour-steps button,.tour-nav button {font-size:14px;min-height:52px;gap:8px}
+ .tour-lab {min-height:355px}
+}
+@media(max-width:600px) {
+ .tour-pair {display:block;padding:8px 12px}
+ .tour-file>div {font-size:11px;padding:3px 7px}
+ .tour-file pre {line-height:16px;padding:4px 0}
+ .tour-bridge,.tour-steps svg,.tour-nav svg,.tour-steps span {display:none}
+ .tour-top,.tour-readout,.tour-output {padding:14px}
+ .tour-readout {min-height:176px}
+ .tour-choice {padding:14px 14px 0;gap:6px}
+ .tour-choice button {padding:6px 9px;min-height:40px}
+ .tour-change {font-size:12px}
+ .tour-change code {font-size:12px}
+ .tour-steps button,.tour-nav button {font-size:13px;line-height:1.35;padding:8px;overflow-wrap:anywhere}
+ .tour-steps,.tour-nav {gap:0 6px}
+ .tour-top {font-size:12px}
+ .dm-landing .stage-status {flex-wrap:wrap;height:auto}
+ #product-tour h2 {font-size:clamp(29px,7.5vw,38px)}
+}
+@media(prefers-reduced-motion:no-preference) {
+ .tour-meter i,.tour-file pre span {transition:transform .3s ease,background-color .2s,color .2s}
+ .tour-bridge path {animation:dm-wire .46s ease-out}
+ .tour-readout,.tour-output,.tour-path div,.tour-change {animation:dm-in .28s ease-out both}
+ .tour-path div:nth-child(2),.tour-change:nth-child(2){animation-delay:65ms}
+ .tour-path div:nth-child(3),.tour-change:nth-child(3){animation-delay:130ms}
+ .tour-change:nth-child(4){animation-delay:195ms}
+ .dl-output .dl-result {animation:dm-in .28s .12s ease-out both}
+ .dl-console .dl-copy code {animation:dm-type .8s steps(38,end)}
+ .dl-split figure:focus-within img,.dl-split figure:hover img {transform:scale(1.015)}
+ .dl-split figure img {transition:transform .4s}
+}
+@keyframes dm-type {from {clip-path:inset(0 100% 0 0)} to {clip-path:inset(0)}}
+@keyframes dm-wire {from {stroke-dasharray:1 100} to {stroke-dasharray:100 0}}
+@keyframes dm-in {from {opacity:.48;transform:translateY(5px)} to {opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce) {
+ html.scroll-smooth {scroll-behavior:auto!important}
+ #product-tour * {transition:none!important}
+}
+
+.tour-pair pre em {color:#fff;font-style:normal}
+.tour-pair [data-hot=true] em {color:inherit}
+.tour-explorer,.tour-trace,.tour-steps button,.tour-nav button {scroll-margin-top:96px}
+.dm-downloads :is(.dl-guide-steps,.dl-diagnostic) {border-left:1px solid #5a5a5a;padding-left:18px;margin:24px 0;overflow-wrap:anywhere}
+.dm-downloads :is(.dl-guide-steps,.dl-diagnostic) .dl-modes {padding:10px 0;flex-wrap:wrap;gap:8px}
+.dm-downloads :is(.dl-guide-steps,.dl-diagnostic) [role=status] {font-size:14px;line-height:1.6;min-height:5em;color:var(--dm-platinum)}
+.dm-downloads .dl-diagnostic pre {min-height:7em;font:14px/1.65 var(--font-mono)}
+.dm-downloads .dl-diagnostic mark {background:none;color:#fff;text-decoration:underline wavy var(--dm-breaking);text-underline-offset:4px}
+.dm-downloads .dl-diagnostic small {color:#ff9299}
+@media(prefers-reduced-motion:no-preference) {
+ .dm-downloads :is(.dl-guide-steps,.dl-diagnostic) [role=status] {animation:dm-in .22s ease-out}
+}
+
+@media (min-width:761px) and (max-width:940px) {
+  .dm-landing .map-caption {left:54%; font-size:12px}
+}
+@media(max-width:760px) {
+  .api-flow-detail > div, .api-flow-detail code {min-width:0; overflow-wrap:anywhere}
+  .api-flow-detail > div > div {flex-wrap:wrap}
+}
+.dm-landing .api-flow-detail-meta {color:var(--dm-silver)}
+.dm-landing .api-flow-pointer {white-space:normal; overflow-wrap:anywhere}
+.tour-pair pre {font-size:clamp(12px,1vw,15px)}
+@media (min-width:900px) and (max-width:1120px) {
+  .tour-pair {padding:10px;grid-template-columns:minmax(0,1fr) 24px minmax(0,1fr)}
+  .tour-bridge {width:24px}
+}
+@media(max-width:600px) {
+  .tour-pair pre {font-size:12px}
+  .tour-readout {min-height:158px}
+  .tour-readout p {font-size:14px}
+}

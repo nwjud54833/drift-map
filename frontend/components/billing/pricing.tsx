@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { ArrowRight, Check, Layers, Box, Boxes, Building2 } from "lucide-react";
+import { PageMotion } from "@/components/motion/page-motion";
+import { enter, placeIndicator } from "@/lib/motion/native";
 import type { Offer } from "@/lib/saas/catalog";
 import { labels, type Resource } from "@/lib/saas/policy";
 import { planPrice, type Cycle } from "@/lib/saas/prices";
@@ -26,7 +28,39 @@ type Props = { plans: Offer[]; signedIn: boolean; manual: boolean; mode: "observ
 
 export function Pricing({ plans, signedIn, manual, mode }: Props) {
   const [cycle, setCycle] = useState<Cycle>("monthly");
+  const cycleRef = useRef<HTMLDivElement>(null);
+  const pillRef = useRef<HTMLSpanElement>(null);
+  const tiersRef = useRef<HTMLElement>(null);
+  const placedRef = useRef(false);
+
+  useLayoutEffect(() => {
+      const wrap = cycleRef.current;
+      const pill = pillRef.current;
+      if (!wrap || !pill) return;
+
+      const place = (animate: boolean) => {
+        const activeBtn = wrap.querySelector<HTMLElement>('button[aria-pressed="true"]');
+        if (!activeBtn) return;
+        const wrapRect = wrap.getBoundingClientRect();
+        const btnRect = activeBtn.getBoundingClientRect();
+        const x = btnRect.left - wrapRect.left - 3;
+        const width = btnRect.width;
+        wrap.classList.add("has-glide-pill");
+        placeIndicator(pill, x, width, animate && placedRef.current, 240);
+        placedRef.current = true;
+      };
+
+      place(true);
+      const observer = new ResizeObserver(() => place(false));
+      observer.observe(wrap);
+
+      const prices = tiersRef.current?.querySelectorAll(".dm-price") ?? [];
+      const stops = Array.from(prices, (el, i) => enter(el, {opacity: .45, transform: "translateY(4px)"}, 240, i * 30, true));
+      return () => { observer.disconnect(); stops.forEach(stop => stop?.()); };
+  }, [cycle]);
+
   return (
+    <PageMotion variant="marketing">
     <main className="dm-pricing">
       <header>
         <div>
@@ -34,14 +68,15 @@ export function Pricing({ plans, signedIn, manual, mode }: Props) {
           <h1>Plans &amp; pricing</h1>
           <p>Compare locally for free. Choose a plan for cloud storage and CI.</p>
         </div>
-        <div className="dm-cycle" role="group" aria-label="Billing period">
+        <div ref={cycleRef} className="dm-cycle" role="group" aria-label="Billing period">
+          <span ref={pillRef} className="dm-cycle-pill" aria-hidden="true" />
           {(["monthly", "annual"] as const).map(c =>
             <button key={c} aria-pressed={c === cycle} onClick={() => setCycle(c)}>
               {c === "monthly" ? "Monthly" : "Annual"}
             </button>)}
         </div>
       </header>
-      <section className="dm-tiers" aria-label="Cloud plans">
+      <section ref={tiersRef} className="dm-tiers" aria-label="Cloud plans">
         {plans.map(plan => {
           const free = plan.id === "free";
           const Icon = free ? Box : plan.id === "pro" ? Layers : plan.id === "team" ? Boxes : Building2;
@@ -85,5 +120,6 @@ export function Pricing({ plans, signedIn, manual, mode }: Props) {
         </table>
       </div>
     </main>
+    </PageMotion>
   );
 }

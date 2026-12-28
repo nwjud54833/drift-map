@@ -1,6 +1,7 @@
 "use client";
 
 import { ContractTerrain } from "@/components/driftmap/contract-terrain";
+import { PageMotion } from "@/components/motion/page-motion";
 import Link from "next/link";
 import { ArrowLeft, ShieldCheck } from "lucide-react";
 import { signOut, useSession } from "next-auth/react";
@@ -32,7 +33,8 @@ export function AuthPage({ mode, errorCode, callbackUrl }: { callbackUrl?: strin
   const signedInEmail = session?.user?.email;
 
   return (
-    <main className="auth-page">
+    <PageMotion variant="auth">
+      <main className="auth-page">
       <div className="auth-map"><ContractTerrain /></div>
       <header className="auth-header">
         <Link href="/" className="auth-back-link">
@@ -132,5 +134,6 @@ export function AuthPage({ mode, errorCode, callbackUrl }: { callbackUrl?: strin
         </div>
       </footer>
     </main>
+    </PageMotion>
   );
 }

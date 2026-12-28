@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import integrationsData from "@/lib/developer/integrations.json";
 import { ACTION_PIN_SHA } from "@/lib/developer/docs-content";
+import { enter } from "@/lib/motion/native";
 import { CodeBlock } from "./code-block";
 
 interface IntegrationItem {
@@ -20,7 +21,14 @@ const TYPES = ["All", "Native", "CI template", "Webhook", "Collection"] as const
 
 export function IntegrationsClient() {
   const [selectedType, setSelectedType] = useState<(typeof TYPES)[number]>("All");
+  const gridRef = useRef<HTMLDivElement>(null);
   const visible = selectedType === "All" ? INTEGRATIONS : INTEGRATIONS.filter((item) => item.type === selectedType);
+
+  useLayoutEffect(() => {
+    const cards = gridRef.current?.querySelectorAll(".dm-docs-int-card") ?? [];
+    const stops = Array.from(cards, (el, i) => enter(el, {opacity: .45, transform: "translateY(8px)"}, 280, i * 30));
+    return () => stops.forEach(stop => stop?.());
+  }, [selectedType]);
 
   return (
     <div>
@@ -66,7 +74,7 @@ export function IntegrationsClient() {
         ))}
       </div>
 
-      <div className="dm-docs-int-grid">
+      <div ref={gridRef} className="dm-docs-int-grid">
         {visible.map((item) => (
           <article key={item.id} className="dm-docs-int-card">
             <span className="dm-docs-badge-type">{item.type}</span>

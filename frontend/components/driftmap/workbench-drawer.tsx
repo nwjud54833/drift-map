@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeftRight, FileJson, FolderTree, Pencil, Plus, Trash2, X } from "lucide-react";
+import { useEntrance } from "@/lib/motion/native";
 import type { ContractDirection, ContractSnapshot, Workspace } from "@/lib/contract/types";
 
 /**
@@ -68,8 +69,12 @@ export function WorkbenchDrawer({
   onLoadSamplePair,
 }: WorkbenchDrawerProps) {
   const panelRef = useRef<HTMLDivElement>(null);
+  const backdropRef = useRef<HTMLButtonElement>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
+
+  useEntrance(backdropRef, open, { opacity: 0 }, 180, open, true);
+  useEntrance(panelRef, open, { opacity: 0, transform: "translateX(-24px)" }, 240, open);
 
   useEffect(() => {
     if (!open) return;
@@ -111,7 +116,7 @@ export function WorkbenchDrawer({
 
   return (
     <>
-      <button type="button" className="fixed inset-0 z-[70] bg-black/70 backdrop-blur-sm" aria-label="Close workspace browser" onClick={onClose} />
+      <button ref={backdropRef} type="button" className="fixed inset-0 z-[70] bg-black/70 backdrop-blur-sm" aria-label="Close workspace browser" onClick={onClose} />
       <div
         ref={panelRef}
         id="workbench-drawer"
