@@ -1,7 +1,7 @@
 "use client";
 
 import { Activity, Box, List } from "lucide-react";
-import { forwardRef, lazy, Suspense, useEffect, useImperativeHandle, useMemo, useRef } from "react";
+import { useLayoutEffect, forwardRef, lazy, Suspense, useEffect, useImperativeHandle, useMemo, useRef } from "react";
 import type { ChangeSeverity } from "@/lib/contract/types";
 import type { Finding, TimelineRevision } from "@/lib/driftmap/presentation";
 import { severityPillClass } from "@/lib/driftmap/rules";
@@ -10,6 +10,7 @@ import { Sparkline } from "./sparkline";
 import type { ContractForceGraphHandle } from "./contract-force-graph";
 import { TimelineScrubber } from "./timeline-scrubber";
 import { useFloatingRowHighlight } from "./use-floating-row-highlight";
+import { enter } from "@/lib/motion/native";
 
 const ContractForceGraph = lazy(async () => ({
   default: (await import("./contract-force-graph")).ContractForceGraph,
@@ -66,6 +67,8 @@ export const WorkbenchCenter = forwardRef<WorkbenchCenterHandle, {
   recomputing,
 }, ref) {
   const graphRef = useRef<ContractForceGraphHandle>(null);
+  const centerWrapRef = useRef<HTMLDivElement>(null);
+  const radarSummaryRef = useRef<HTMLDivElement>(null);
   const counts = useMemo(() => {
     const tally = { breaking: 0, warning: 0, safe: 0, info: 0 };
     for (const finding of findings) tally[finding.severity] += 1;
@@ -122,8 +125,21 @@ export const WorkbenchCenter = forwardRef<WorkbenchCenterHandle, {
 
 
 
+  // Restrained, usability-first Workbench radar bar and view transitions.
+  useLayoutEffect(() => {
+    const bars = radarSummaryRef.current?.querySelectorAll("span") ?? [];
+    const stops = Array.from(bars, (el, i) =>
+      enter(el, { transform: "scaleX(0)", transformOrigin: "left center" }, 360, i * 30));
+    return () => stops.forEach(stop => stop?.());
+  }, [counts.breaking, counts.warning, counts.safe, counts.info]);
+
+  useLayoutEffect(() => {
+    const body = centerWrapRef.current?.querySelector(":scope > div:nth-child(2)");
+    return enter(body ?? null, { opacity: .55, transform: "translateY(4px)" }, 200, 0, true);
+  }, [mode]);
+
   return (
-    <div id="radar" className="bg-obsidian-950 flex flex-col live-grid-wrapper min-w-0">
+    <div ref={centerWrapRef} id="radar" className="bg-obsidian-950 flex flex-col live-grid-wrapper min-w-0">
 
 
       {/* Controls */}
@@ -173,7 +189,7 @@ export const WorkbenchCenter = forwardRef<WorkbenchCenterHandle, {
             </div>
           </div>
 
-          <div className="radar-summary w-full h-2 rounded-full bg-obsidian-800 border border-white/[0.07] overflow-hidden flex gap-0.5 p-0.5" role="img" aria-label={`Diff radar: ${radar.breaking}% breaking, ${radar.warning}% warning, ${radar.safe}% safe, ${radar.info}% info`}>
+          <div ref={radarSummaryRef} className="radar-summary w-full h-2 rounded-full bg-obsidian-800 border border-white/[0.07] overflow-hidden flex gap-0.5 p-0.5" role="img" aria-label={`Diff radar: ${radar.breaking}% breaking, ${radar.warning}% warning, ${radar.safe}% safe, ${radar.info}% info`}>
             <span className="h-full bg-rose-500 rounded-l-full transition-all duration-500" style={{ flex: counts.breaking }} />
             <span className="h-full bg-amber-400 transition-all duration-500" style={{ flex: counts.warning }} />
             <span className="h-full bg-emerald-400 transition-all duration-500" style={{ flex: counts.safe }} />

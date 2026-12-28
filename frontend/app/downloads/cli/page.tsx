@@ -1,6 +1,6 @@
 import { pageMetadata } from "@/lib/seo/metadata";
 import { ProductHeader, Guide } from "../products";
-import { Installation, TerminalDemo } from "../interactive";
+import { Installation, TerminalDemo, InstallGuide } from "../interactive";
 
 export const metadata = pageMetadata({
   title: "DriftMap CLI | Download and installation",
@@ -19,6 +19,7 @@ export default function CLI() {
       <div className="dl-columns">
         <section id="install">
           <h2>Install the CLI</h2>
+          <InstallGuide tool="cli" />
           <Installation />
         </section>
         <section>

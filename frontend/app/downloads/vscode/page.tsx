@@ -2,7 +2,7 @@ import Image from "next/image";
 import { pageMetadata } from "@/lib/seo/metadata";
 import manifest from "@/lib/downloads/manifest.json";
 import { ProductHeader } from "../products";
-import { CopyLine } from "../interactive";
+import { CopyLine, InstallGuide, DiagnosticPreview } from "../interactive";
 
 export const metadata = pageMetadata({
   title: "DriftMap for Visual Studio Code | Download VSIX",
@@ -21,6 +21,7 @@ export default function Editor() {
       <section className="dl-split" id="install">
         <div>
           <h2>Install the extension</h2>
+          <InstallGuide tool="vscode" />
           <ol>
             <li>
               Download and verify the VSIX. Open the Extensions view in VS Code.
@@ -57,6 +58,7 @@ export default function Editor() {
       <section className="dl-split">
         <div>
           <h2>Inspect a removed field</h2>
+          <DiagnosticPreview />
           <p>
             Run <strong>DriftMap: Compare contract files</strong>. Select the
             old JSON file first, then the new one. When currency is missing, the

@@ -1,14 +1,16 @@
 "use client";
 
+import { MarketingScroll, marketingRoute } from "@/components/motion/marketing-scroll";
 import { NotificationCenter } from "@/components/billing/inbox";
 import { PanelsTopLeft, Terminal, Search, Download, CodeXml } from "lucide-react";
 import { ControlDisclosure } from "./control-disclosure";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useLayoutEffect, useEffect, useRef, useState } from "react";
 import { signOut, useSession } from "next-auth/react";
 import { DriftAudioSynth } from "@/lib/driftmap/audio-synth";
 import { DriftMapLogo } from "@/components/brand/driftmap-logo";
+import { enter, placeIndicator } from "@/lib/motion/native";
 import { useSpatialUIStore } from "@/stores/spatial-ui-store";
 
 /* --------------------------------------------------------------------------
@@ -72,7 +74,7 @@ function AudioSynthToggle() {
  * ------------------------------------------------------------------------ */
 
 const sections = [
-  ["inspector", "Interactive demo"], ["how", "How it works"],
+  ["inspector", "Interactive demo"], ["product-tour", "Product tour"], ["how", "How it works"],
   ["capabilities", "CLI & GitHub Actions"], ["team", "Team CI Cloud"], ["limits", "Limitations"], ["faq", "FAQ"],
 ] as const;
 
@@ -83,12 +85,65 @@ export function SiteHeader({ billing = true }: { billing?: boolean } = {}) {
   const openCommand = useSpatialUIStore(state => state.openCommandPalette);
   const openModal = useSpatialUIStore(state => state.openModal);
   const setCenterMode = useSpatialUIStore(state => state.setCenterMode);
+  const navRef = useRef<HTMLElement>(null);
+  const indicatorRef = useRef<HTMLSpanElement>(null);
+  const hasPlacedRef = useRef(false);
+
+  const headerRef = useRef<HTMLElement>(null);
+  const marketing = marketingRoute(pathname);
+  useLayoutEffect(() => {
+    const el = headerRef.current;
+    if (!el || !marketing) return;
+    const sync = () => el.toggleAttribute("data-raised", scrollY > 12);
+    sync();
+    window.addEventListener("scroll", sync, { passive: true });
+    const cancel = enter(el, { transform: "translateY(-9px)", opacity: .55 }, 460);
+    return () => {
+      cancel?.();
+      window.removeEventListener("scroll", sync);
+      el.removeAttribute("data-raised");
+    };
+  }, [marketing]);
+
+  useLayoutEffect(() => {
+      const nav = navRef.current;
+      const pill = indicatorRef.current;
+      if (!nav || !pill) return;
+
+      const measureAndPlace = (animate: boolean) => {
+        const activeLink =
+          nav.querySelector<HTMLElement>(':scope > a[aria-current="page"]') ??
+          nav.querySelector<HTMLElement>(":scope > details:has([aria-current]) > summary");
+
+        if (!activeLink || activeLink.offsetParent === null) {
+          pill.style.opacity = "0";
+          nav.classList.remove("has-glide-indicator");
+          return;
+        }
+
+        const navRect = nav.getBoundingClientRect();
+        const itemRect = activeLink.getBoundingClientRect();
+        const x = itemRect.left - navRect.left;
+        const width = itemRect.width;
+        nav.classList.add("has-glide-indicator");
+        placeIndicator(pill, x, width, animate && hasPlacedRef.current, 280);
+        hasPlacedRef.current = true;
+      };
+
+      measureAndPlace(true);
+
+      const observer = new ResizeObserver(() => measureAndPlace(false));
+      observer.observe(nav);
+      return () => observer.disconnect();
+  }, [pathname]);
+
   if (pathname === "/signin" || pathname === "/signup") return null;
 
   return (
-    <header className="dm-navbar">
+    <header ref={headerRef} className="dm-navbar">
+      {marketing && <MarketingScroll path={pathname} />}
       <Link href="/" aria-label="DriftMap home" className="dm-brand"><DriftMapLogo size={33} /><span>DriftMap</span></Link>
-      <nav className="dm-switch" aria-label="Application">
+      <nav ref={navRef} className="dm-switch" aria-label="Application">
         <Link href="/" aria-current={pathname === "/" ? "page" : undefined}><PanelsTopLeft aria-hidden size={14} />Home</Link>
         <Link href="/workbench" aria-current={pathname === "/workbench" ? "page" : undefined}><Terminal aria-hidden size={14} /><span>Workbench</span></Link>
         <Link href="/docs" aria-current={pathname?.startsWith("/docs") ? "page" : undefined}>Docs</Link>
@@ -98,6 +153,7 @@ export function SiteHeader({ billing = true }: { billing?: boolean } = {}) {
           <Link href="/downloads/cli" aria-current={pathname === "/downloads/cli" ? "page" : undefined}><Terminal size={16} aria-hidden />Command Line Interface</Link>
           <Link href="/downloads" aria-current={pathname === "/downloads" ? "page" : undefined}><Download size={16} aria-hidden />All Downloads</Link>
         </ControlDisclosure>
+        <span ref={indicatorRef} className="dm-switch-indicator" aria-hidden="true" />
       </nav>
       <div className="dm-nav-tools">
         <button type="button" className="dm-command" onClick={openCommand} aria-label="Open command palette" aria-keyshortcuts="Control+K Meta+K">

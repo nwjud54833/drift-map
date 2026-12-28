@@ -12,6 +12,8 @@ import "./product.css";
 import "./studio.css";
 import "./commercial.css";
 import "./developer.css";
+import "./motion.css";
+import "./cinema.css";
 import { Providers } from "./providers";
 import { ThemeProvider } from "@/components/theme/theme-provider";
 import { dashboardEnabled } from "@/lib/saas/rollout";

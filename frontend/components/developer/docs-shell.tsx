@@ -2,8 +2,10 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { BookOpen, Braces, Code2, Menu, Plug, Terminal, X } from "lucide-react";
+import { PageMotion } from "@/components/motion/page-motion";
+import { useEntrance } from "@/lib/motion/native";
 import { getDocsByGroup } from "@/lib/developer/docs-content";
 
 const QUICK_LINKS = [
@@ -19,7 +21,10 @@ export function DocsShell({ children }: { children: ReactNode }) {
   const pathname = usePathname() ?? "/docs";
   const [query, setQuery] = useState("");
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const sidebarRef = useRef<HTMLElement>(null);
   const groups = useMemo(() => getDocsByGroup(), []);
+
+  useEntrance(sidebarRef, drawerOpen, { opacity: 0, transform: "translateY(-6px)" }, 220, drawerOpen);
   const totalGuides = useMemo(() => groups.reduce((sum, g) => sum + g.articles.length, 0), [groups]);
 
   const filteredGroups = useMemo(() => {
@@ -55,7 +60,7 @@ export function DocsShell({ children }: { children: ReactNode }) {
         </button>
       </div>
 
-      <aside id="dm-docs-sidebar-nav" className="dm-docs-sidebar" data-open={drawerOpen} aria-label="Documentation navigation">
+      <aside ref={sidebarRef} id="dm-docs-sidebar-nav" className="dm-docs-sidebar" data-open={drawerOpen} aria-label="Documentation navigation">
         <input
           type="search"
           value={query}
@@ -105,7 +110,9 @@ export function DocsShell({ children }: { children: ReactNode }) {
         </nav>
       </aside>
 
-      <main className="dm-docs-main">{children}</main>
+      <main className="dm-docs-main">
+        <PageMotion key={pathname} variant="docs">{children}</PageMotion>
+      </main>
     </div>
   );
 }
