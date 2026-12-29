@@ -117,4 +117,54 @@ export async function animateFlipTarget(
   });
 }
 
+let refreshRaf: number | null = null;
+
+/**
+ * Batch multiple component mounts into a single ScrollTrigger.refresh() pass
+ * per animation frame to avoid repeated forced synchronous layout reflows.
+ */
+export function scheduleScrollTriggerRefresh(ScrollTrigger: ScrollTriggerModule) {
+  if (typeof window === "undefined" || refreshRaf !== null) return;
+  refreshRaf = window.requestAnimationFrame(() => {
+    refreshRaf = null;
+    ScrollTrigger.refresh(false);
+  });
+}
+
+/**
+ * Defer loading/initializing below-the-fold GSAP plugins until a section
+ * approaches the viewport, keeping mobile initial hydration and TBT lean
+ * without changing any visible scroll animation.
+ */
+export function observeNearViewport(
+  target: Element,
+  onEnter: () => void,
+  rootMargin = "320px 0px",
+): () => void {
+  if (typeof window === "undefined") return () => {};
+  if (typeof IntersectionObserver === "undefined") {
+    onEnter();
+    return () => {};
+  }
+  const rect = target.getBoundingClientRect();
+  if (rect.top <= window.innerHeight + 320 && rect.bottom >= -320) {
+    onEnter();
+    return () => {};
+  }
+  let fired = false;
+  const observer = new IntersectionObserver(
+    (entries) => {
+      if (fired) return;
+      if (entries.some((entry) => entry.isIntersecting)) {
+        fired = true;
+        observer.disconnect();
+        onEnter();
+      }
+    },
+    { rootMargin },
+  );
+  observer.observe(target);
+  return () => observer.disconnect();
+}
+
 export { gsap, useGSAP };

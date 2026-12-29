@@ -1,7 +1,14 @@
 "use client";
 
 import { useRef, type ReactNode } from "react";
-import { ensureGsapCore, gsap, loadScrollTrigger, useGSAP } from "@/lib/motion/gsap-config";
+import {
+  ensureGsapCore,
+  gsap,
+  loadScrollTrigger,
+  observeNearViewport,
+  scheduleScrollTriggerRefresh,
+  useGSAP,
+} from "@/lib/motion/gsap-config";
 import { MOTION_DURATION, MOTION_EASE, MOTION_MEDIA } from "@/lib/motion/presets";
 
 type ScrollRevealProps = {
@@ -109,16 +116,19 @@ export function ScrollReveal({
               );
             }
 
-            // Ensure newly mounted sections compute accurate triggers without polling.
-            ScrollTrigger.refresh(false);
+            // Batch newly mounted sections into a single ScrollTrigger refresh.
+            scheduleScrollTriggerRefresh(ScrollTrigger);
           },
         );
       };
 
-      void setup();
+      const stopObserve = immediate
+        ? (void setup(), () => {})
+        : observeNearViewport(root, () => void setup(), "320px 0px");
 
       return () => {
         active = false;
+        stopObserve();
         mm?.revert();
       };
     },

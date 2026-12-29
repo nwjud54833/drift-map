@@ -24,70 +24,75 @@ export function HeroFlowLines({ hasBreaking }: { hasBreaking: boolean }) {
 
       let active = true;
       let mm: gsap.MatchMedia | null = null;
+      let rafId = 0;
 
-      void loadMotionPath().then(() => {
-        if (!active || !svgRef.current) return;
-        mm = gsap.matchMedia(svgRef.current);
-        mm.add(
-          {
-            motionOk: MOTION_MEDIA.allowed,
-            isDesktop: MOTION_MEDIA.desktop,
-          },
-          (ctx) => {
-            if (!ctx.conditions?.motionOk) return;
-            const desktop = Boolean(ctx.conditions?.isDesktop);
+      // Defer MotionPathPlugin init by one frame so hero heading LCP paints first.
+      rafId = window.requestAnimationFrame(() => {
+        void loadMotionPath().then(() => {
+          if (!active || !svgRef.current) return;
+          mm = gsap.matchMedia(svgRef.current);
+          mm.add(
+            {
+              motionOk: MOTION_MEDIA.allowed,
+              isDesktop: MOTION_MEDIA.desktop,
+            },
+            (ctx) => {
+              if (!ctx.conditions?.motionOk) return;
+              const desktop = Boolean(ctx.conditions?.isDesktop);
 
-            const drawPaths = svg.querySelectorAll<SVGPathElement>("path[data-draw]");
-            drawPaths.forEach((path, i) => {
-              const len = path.getTotalLength();
-              gsap.fromTo(
-                path,
-                { strokeDasharray: len, strokeDashoffset: len, opacity: 0 },
-                {
-                  strokeDashoffset: 0,
-                  opacity: 1,
-                  duration: 1.05,
-                  delay: 0.18 + i * 0.14,
-                  ease: "power2.out",
-                  clearProps: "strokeDasharray,strokeDashoffset",
-                },
-              );
-            });
-
-            const pulses = [
-              { el: "[data-pulse='primary']", path: "#hero-path-primary", duration: desktop ? 3.8 : 4.6, delay: 0.5 },
-              { el: "[data-pulse='upper']", path: "#hero-path-upper", duration: desktop ? 4.4 : 5.2, delay: 1.2 },
-              { el: "[data-pulse='lower']", path: "#hero-path-lower", duration: desktop ? 5.0 : 5.8, delay: 2.0 },
-            ];
-
-            pulses.forEach(({ el, path, duration, delay }) => {
-              const node = svg.querySelector(el);
-              if (!node) return;
-              gsap.to(node, {
-                duration,
-                delay,
-                repeat: -1,
-                repeatDelay: 0.7,
-                ease: "power1.inOut",
-                motionPath: {
+              const drawPaths = svg.querySelectorAll<SVGPathElement>("path[data-draw]");
+              drawPaths.forEach((path, i) => {
+                const len = path.getTotalLength();
+                gsap.fromTo(
                   path,
-                  align: path,
-                  alignOrigin: [0.5, 0.5],
-                },
-                keyframes: [
-                  { opacity: 0, duration: 0.12 },
-                  { opacity: 0.92, duration: 0.18 },
-                  { opacity: 0.92, duration: duration * 0.62 },
-                  { opacity: 0, duration: 0.2 },
-                ],
+                  { strokeDasharray: len, strokeDashoffset: len, opacity: 0 },
+                  {
+                    strokeDashoffset: 0,
+                    opacity: 1,
+                    duration: 1.05,
+                    delay: 0.18 + i * 0.14,
+                    ease: "power2.out",
+                    clearProps: "strokeDasharray,strokeDashoffset",
+                  },
+                );
               });
-            });
-          },
-        );
+
+              const pulses = [
+                { el: "[data-pulse='primary']", path: "#hero-path-primary", duration: desktop ? 3.8 : 4.6, delay: 0.5 },
+                { el: "[data-pulse='upper']", path: "#hero-path-upper", duration: desktop ? 4.4 : 5.2, delay: 1.2 },
+                { el: "[data-pulse='lower']", path: "#hero-path-lower", duration: desktop ? 5.0 : 5.8, delay: 2.0 },
+              ];
+
+              pulses.forEach(({ el, path, duration, delay }) => {
+                const node = svg.querySelector(el);
+                if (!node) return;
+                gsap.to(node, {
+                  duration,
+                  delay,
+                  repeat: -1,
+                  repeatDelay: 0.7,
+                  ease: "power1.inOut",
+                  motionPath: {
+                    path,
+                    align: path,
+                    alignOrigin: [0.5, 0.5],
+                  },
+                  keyframes: [
+                    { opacity: 0, duration: 0.12 },
+                    { opacity: 0.92, duration: 0.18 },
+                    { opacity: 0.92, duration: duration * 0.62 },
+                    { opacity: 0, duration: 0.2 },
+                  ],
+                });
+              });
+            },
+          );
+        });
       });
 
       return () => {
         active = false;
+        window.cancelAnimationFrame(rafId);
         mm?.revert();
       };
     },

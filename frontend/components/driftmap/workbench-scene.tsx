@@ -5,7 +5,14 @@ import { useEffect, useRef, useState } from "react";
 import { Activity, ArrowDown, ArrowRight, Braces, GitPullRequest, Play, ScanLine } from "lucide-react";
 import Link from "next/link";
 import { ContractTerrain, tracePoint } from "./contract-terrain";
-import { ensureGsapCore, gsap, loadScrollTrigger, loadSplitText, useGSAP } from "@/lib/motion/gsap-config";
+import {
+  ensureGsapCore,
+  gsap,
+  loadScrollTrigger,
+  loadSplitText,
+  scheduleScrollTriggerRefresh,
+  useGSAP,
+} from "@/lib/motion/gsap-config";
 import { MOTION_EASE, MOTION_MEDIA } from "@/lib/motion/presets";
 import { useSpatialUIStore } from "@/stores/spatial-ui-store";
 import type { ContractDirection } from "@/lib/contract/types";
@@ -223,7 +230,7 @@ export function WorkbenchScene({ examples }: { examples: Example[] }) {
               });
             }
 
-            ScrollTrigger.refresh(false);
+            scheduleScrollTriggerRefresh(ScrollTrigger);
           },
         );
       };

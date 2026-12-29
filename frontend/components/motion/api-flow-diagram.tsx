@@ -2,7 +2,16 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Activity, AlertOctagon, CheckCircle2, GitCompare, ShieldAlert } from "lucide-react";
-import { ensureGsapCore, gsap, loadFlip, loadMotionPath, loadScrollTrigger, useGSAP } from "@/lib/motion/gsap-config";
+import {
+  ensureGsapCore,
+  gsap,
+  loadFlip,
+  loadMotionPath,
+  loadScrollTrigger,
+  observeNearViewport,
+  scheduleScrollTriggerRefresh,
+  useGSAP,
+} from "@/lib/motion/gsap-config";
 import { MOTION_EASE, MOTION_MEDIA } from "@/lib/motion/presets";
 import type { ContractDirection } from "@/lib/contract/types";
 import type { compareExample } from "@/lib/workbench/landing-comparison";
@@ -54,6 +63,7 @@ export function ApiFlowDiagram({ examples }: { examples: ApiFlowExample[] }) {
   const rowsWrapRef = useRef<HTMLDivElement>(null);
   const detailRef = useRef<HTMLDivElement>(null);
   const pulseRef = useRef<SVGCircleElement>(null);
+  const enteredViewportRef = useRef(false);
 
   const [presetIndex, setPresetIndex] = useState(0);
   const [filter, setFilter] = useState<SeverityFilter>("all");
@@ -169,97 +179,105 @@ export function ApiFlowDiagram({ examples }: { examples: ApiFlowExample[] }) {
       let active = true;
       let mm: gsap.MatchMedia | null = null;
 
-      void Promise.all([loadScrollTrigger(), loadMotionPath()]).then(() => {
-        if (!active || !rootRef.current) return;
-        mm = gsap.matchMedia(rootRef.current);
-        mm.add(
-          {
-            motionOk: MOTION_MEDIA.allowed,
-            isDesktop: MOTION_MEDIA.desktop,
-          },
-          (ctx) => {
-            if (!ctx.conditions?.motionOk) return;
-            const desktop = Boolean(ctx.conditions?.isDesktop);
+      const init = () => {
+        enteredViewportRef.current = true;
+        void Promise.all([loadScrollTrigger(), loadMotionPath()]).then(([ScrollTrigger]) => {
+          if (!active || !rootRef.current) return;
+          mm = gsap.matchMedia(rootRef.current);
+          mm.add(
+            {
+              motionOk: MOTION_MEDIA.allowed,
+              isDesktop: MOTION_MEDIA.desktop,
+            },
+            (ctx) => {
+              if (!ctx.conditions?.motionOk) return;
+              const desktop = Boolean(ctx.conditions?.isDesktop);
 
-            const introTl = gsap.timeline({
-              scrollTrigger: {
-                trigger: root,
-                start: "top 84%",
-                once: true,
-              },
-            });
-
-            introTl
-              .from(".api-flow-head > *", {
-                y: 16,
-                opacity: 0,
-                duration: 0.48,
-                stagger: 0.06,
-                ease: MOTION_EASE.primary,
-                clearProps: "transform,opacity",
-              })
-              .from(
-                ".api-flow-frame",
-                {
-                  y: 22,
-                  opacity: 0,
-                  duration: 0.56,
-                  ease: MOTION_EASE.primary,
-                  clearProps: "transform,opacity",
+              const introTl = gsap.timeline({
+                scrollTrigger: {
+                  trigger: root,
+                  start: "top 84%",
+                  once: true,
                 },
-                "-=0.3",
-              )
-              .from(
-                ".api-flow-node",
-                {
-                  y: 10,
+              });
+
+              introTl
+                .from(".api-flow-head > *", {
+                  y: 16,
                   opacity: 0,
-                  duration: 0.36,
+                  duration: 0.48,
                   stagger: 0.06,
                   ease: MOTION_EASE.primary,
                   clearProps: "transform,opacity",
-                },
-                "-=0.34",
-              );
+                })
+                .from(
+                  ".api-flow-frame",
+                  {
+                    y: 22,
+                    opacity: 0,
+                    duration: 0.56,
+                    ease: MOTION_EASE.primary,
+                    clearProps: "transform,opacity",
+                  },
+                  "-=0.3",
+                )
+                .from(
+                  ".api-flow-node",
+                  {
+                    y: 10,
+                    opacity: 0,
+                    duration: 0.36,
+                    stagger: 0.06,
+                    ease: MOTION_EASE.primary,
+                    clearProps: "transform,opacity",
+                  },
+                  "-=0.34",
+                );
 
-            if (!desktop) return;
+              scheduleScrollTriggerRefresh(ScrollTrigger);
 
-            const pulseConfigs = [
-              { id: "[data-pipe-pulse='0']", path: "#api-pipe-0", delay: 0.2 },
-              { id: "[data-pipe-pulse='1']", path: "#api-pipe-1", delay: 1.0 },
-              { id: "[data-pipe-pulse='2']", path: "#api-pipe-2", delay: 1.8 },
-            ];
+              if (!desktop) return;
 
-            pulseConfigs.forEach(({ id, path, delay }) => {
-              const dot = root.querySelector(id);
-              if (!dot) return;
-              gsap.to(dot, {
-                duration: 2.3,
-                delay,
-                repeat: -1,
-                repeatDelay: 0.9,
-                ease: "power1.inOut",
-                motionPath: { path, align: path, alignOrigin: [0.5, 0.5] },
-                keyframes: [
-                  { opacity: 0, duration: 0.1 },
-                  { opacity: 0.95, duration: 0.2 },
-                  { opacity: 0.95, duration: 1.65 },
-                  { opacity: 0, duration: 0.35 },
-                ],
-                scrollTrigger: {
-                  trigger: root,
-                  start: "top bottom",
-                  end: "bottom top",
-                  toggleActions: "play pause resume pause",
-                },
+              const pulseConfigs = [
+                { id: "[data-pipe-pulse='0']", path: "#api-pipe-0", delay: 0.2 },
+                { id: "[data-pipe-pulse='1']", path: "#api-pipe-1", delay: 1.0 },
+                { id: "[data-pipe-pulse='2']", path: "#api-pipe-2", delay: 1.8 },
+              ];
+
+              pulseConfigs.forEach(({ id, path, delay }) => {
+                const dot = root.querySelector(id);
+                if (!dot) return;
+                gsap.to(dot, {
+                  duration: 2.3,
+                  delay,
+                  repeat: -1,
+                  repeatDelay: 0.9,
+                  ease: "power1.inOut",
+                  motionPath: { path, align: path, alignOrigin: [0.5, 0.5] },
+                  keyframes: [
+                    { opacity: 0, duration: 0.1 },
+                    { opacity: 0.95, duration: 0.2 },
+                    { opacity: 0.95, duration: 1.65 },
+                    { opacity: 0, duration: 0.35 },
+                  ],
+                  scrollTrigger: {
+                    trigger: root,
+                    start: "top bottom",
+                    end: "bottom top",
+                    toggleActions: "play pause resume pause",
+                  },
+                });
               });
-            });
-          },
-        );
-      });
+            },
+          );
+        });
+      };
+
+      const stopObserve = observeNearViewport(root, init, "360px 0px");
 
       return () => {
         active = false;
+        stopObserve();
         mm?.revert();
       };
     },
@@ -271,7 +289,7 @@ export function ApiFlowDiagram({ examples }: { examples: ApiFlowExample[] }) {
     () => {
       ensureGsapCore();
       const root = rootRef.current;
-      if (!root || window.matchMedia(MOTION_MEDIA.reduced).matches) return;
+      if (!root || !enteredViewportRef.current || window.matchMedia(MOTION_MEDIA.reduced).matches) return;
       const links = root.querySelectorAll<SVGPathElement>(".api-flow-link");
       links.forEach((path, i) => {
         const len = path.getTotalLength();

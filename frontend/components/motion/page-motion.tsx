@@ -1,7 +1,13 @@
 "use client";
 
 import { useRef, type ReactNode } from "react";
-import { ensureGsapCore, gsap, loadScrollTrigger, useGSAP } from "@/lib/motion/gsap-config";
+import {
+  ensureGsapCore,
+  gsap,
+  loadScrollTrigger,
+  scheduleScrollTriggerRefresh,
+  useGSAP,
+} from "@/lib/motion/gsap-config";
 import { MOTION_EASE, MOTION_MEDIA } from "@/lib/motion/presets";
 
 export type PageMotionVariant = "marketing" | "docs" | "auth" | "workspace";
@@ -156,7 +162,7 @@ export function PageMotion({
               });
             }
 
-            void loadScrollTrigger().then(() => {
+            void loadScrollTrigger().then((ScrollTrigger) => {
               if (!active || !ref.current) return;
               const scrollTargets = root.querySelectorAll(
                 ".dl-registry, .dl-split, .dl-columns > section, .dm-downloads > section, .dm-plan-table, .dm-pricing > h2",
@@ -195,6 +201,8 @@ export function PageMotion({
                   });
                 });
               }
+
+              scheduleScrollTriggerRefresh(ScrollTrigger);
             });
           },
         );
