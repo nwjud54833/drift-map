@@ -84,7 +84,7 @@ export async function GET(request: Request) {
           include: { changes: { orderBy: [{ severity: "asc" }, { pointer: "asc" }] } },
         });
         if (!diff) return apiError("Diff not found.", 404);
-        return NextResponse.json({ diff });
+        return NextResponse.json({ diff }, { headers: { "Cache-Control": "private, no-store" } });
       }
 
       const diffs = await tx.contractDiff.findMany({
@@ -100,7 +100,7 @@ export async function GET(request: Request) {
           generatedAt: true,
         },
       });
-      return NextResponse.json({ diffs });
+      return NextResponse.json({ diffs }, { headers: { "Cache-Control": "private, no-store" } });
     } catch {
       return apiError("Unable to load diffs.", 500);
     }

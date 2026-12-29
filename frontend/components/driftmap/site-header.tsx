@@ -188,7 +188,7 @@ export function SiteHeader({ billing = true }: { billing?: boolean } = {}) {
             <Link href="/settings/developer-access">Developer access</Link>
             <button type="button" disabled={signingOut} onClick={() => {
               setSigningOut(true);
-              void signOut({ redirectTo: "/workbench" }).finally(() => setSigningOut(false));
+              void signOut({ redirectTo: "/signin" }).finally(() => setSigningOut(false));
             }}>{signingOut ? "Signing out…" : "Sign out"}</button>
           </ControlDisclosure>
         ) : <Link className="dm-signin" href="/signin">Sign in</Link>}

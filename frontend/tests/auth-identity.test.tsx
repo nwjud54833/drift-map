@@ -358,11 +358,24 @@ describe("auth identity & account-linking protections", () => {
     expect(prismaMock.account.create).not.toHaveBeenCalled();
   });
 
+  it("rejects an expired database session and returns no identity", async () => {
+    prismaMock.session.findUnique.mockResolvedValueOnce({
+      sessionToken: "expired", expires: new Date(0), userId: "former",
+      user: { id: "former", email: null },
+    });
+    const response = await handlers.GET(new NextRequest("http://localhost:3000/api/auth/session", {
+      headers: { cookie: "authjs.session-token=expired" },
+    }));
+    expect(await response.json()).toBeNull();
+    expect(prismaMock.session.delete).toHaveBeenCalledWith({ where: { sessionToken: "expired" } });
+  });
+
   it("normalizes DB email in session payload so UI, requireAdmin, and requireVerifiedAdmin compare the same email", async () => {
     vi.stubEnv("DRIFTMAP_ADMIN_EMAILS", "  Admin@DriftMap.IN ");
     const dbUser = {
       id: "adm-1",
       name: "Admin",
+      surveyCompleted: true,
       email: "  Admin@DriftMap.IN ",
       emailVerified: new Date("2026-11-01T00:00:00.000Z"),
       image: null,
@@ -383,6 +396,10 @@ describe("auth identity & account-linking protections", () => {
     );
     const sessionBody = (await sessionRes.json()) as { user?: { id?: string; email?: string | null } };
     expect(sessionBody.user?.email).toBe("admin@driftmap.in");
+    expect(sessionBody.user?.id).toBe("adm-1");
+    expect(Object.keys(sessionBody).sort()).toEqual(["expires", "user"]);
+    expect(sessionBody.user).not.toHaveProperty("emailVerified");
+    expect(sessionBody.user).not.toHaveProperty("surveyCompleted");
 
     // 2. requireAdmin & requireVerifiedAdmin see and verify the exact same normalized email
     headerStore.headers = new Headers({ cookie: "authjs.session-token=sess-admin" });

@@ -52,6 +52,7 @@ export const SEO_METADATA = {
     title: "API Contract Workbench | DriftMap",
     description: "Compare JSON samples or OpenAPI 3.0 or 3.1 documents, inspect inferred contracts, and review breaking, warning, safe, and informational findings.",
     canonical: "/workbench",
+    noIndex: true,
   }),
   onboarding: pageMetadata({
     title: "Workspace Setup | DriftMap",
@@ -67,7 +68,7 @@ export const SEO_METADATA = {
   }),
   signIn: pageMetadata({
     title: "Sign In | DriftMap",
-    description: "Sign in with Google or GitHub to access synced DriftMap workspaces and shared API contract baselines.",
+    description: "Sign in with Google or GitHub to open the DriftMap Workbench and access local and cloud workspaces.",
     canonical: "/signin",
     noIndex: true,
   }),

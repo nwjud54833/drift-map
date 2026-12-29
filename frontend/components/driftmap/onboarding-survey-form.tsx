@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { rememberWorkbenchLink } from "@/lib/auth/workbench-return";
 import { useRouter } from "next/navigation";
 
 const fieldClass = "mt-2 w-full rounded-md border border-white/10 bg-[#111111] px-4 py-3 text-sm text-[#f5f5f5] outline-none transition focus:border-[#c0c0c0] focus:ring-2 focus:ring-[#c0c0c0]/20";
@@ -35,7 +36,10 @@ export function OnboardingSurveyForm({ settings }: { settings?: AccountSettings 
         throw new Error(body?.error || "Your answers could not be saved. Please try again.");
       }
       setSaved(true);
-      if (!settings) router.replace("/workbench");
+      if (!settings) {
+        if (window.location.hash) rememberWorkbenchLink();
+        router.replace("/workbench");
+      }
       router.refresh();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Your answers could not be saved. Please try again.");

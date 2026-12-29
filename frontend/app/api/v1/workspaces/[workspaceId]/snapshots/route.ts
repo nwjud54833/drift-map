@@ -31,7 +31,7 @@ export async function GET(_request: Request, context: Context) {
         orderBy: { createdAt: "asc" },
         include: { samples: true },
       });
-      return NextResponse.json({ snapshots });
+      return NextResponse.json({ snapshots }, { headers: { "Cache-Control": "private, no-store" } });
     } catch {
       return apiError("Unable to load snapshots.", 500);
     }

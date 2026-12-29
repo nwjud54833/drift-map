@@ -76,20 +76,21 @@ const LIVE_TRAFFIC_INTERVAL_MS = 1350;
  */
 export function WorkbenchPage({ billing = true }: { billing?: boolean } = {}) {
   const searchParams = useSearchParams();
-  const [localReview, setLocalReview] = useState<string | null>(null);
+  const [fragmentReview, setFragmentReview] = useState<string | null>(null);
   useEffect(() => {
     const readFragment = () => new URLSearchParams(window.location.hash.slice(1)).get("review");
     const hash = readFragment();
-    if (hash?.startsWith("z.") && hash.length <= 7000) setLocalReview(hash);
+    const isReview = (value: string | null) => value?.startsWith("z.") || value?.startsWith("c.");
+    if (hash && isReview(hash) && hash.length <= 7000) setFragmentReview(hash);
     // Keep private editor and read-only review state in separate page lifetimes.
     const onHash = () => {
       const next = readFragment();
-      if (next !== hash && (hash?.startsWith("z.") || next?.startsWith("z."))) window.location.reload();
+      if (next !== hash && (isReview(hash) || isReview(next))) window.location.reload();
     };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
-  const reviewParam = searchParams.get("review") || localReview;
+  const reviewParam = searchParams.get("review") || fragmentReview;
   const focusPathParam = useMemo(() => parseFocusPathParam(searchParams.get(FOCUS_PATH_PARAM)), [searchParams]);
   const { data: session, status: sessionStatus } = useSession();
 
@@ -142,7 +143,7 @@ export function WorkbenchPage({ billing = true }: { billing?: boolean } = {}) {
   const inspectorRef = useRef<HTMLDivElement>(null);
   const pendingFocusPathRef = useRef<string | null>(focusPathParam);
   const restoredMode = useRef(false);
-  const loadedMode = useRef<WorkbenchMode | null>(null);
+  const loadGeneration = useRef(0);
   const trafficTick = useRef(0);
 
   useEffect(() => {
@@ -166,6 +167,7 @@ export function WorkbenchPage({ billing = true }: { billing?: boolean } = {}) {
 
   const refresh = useCallback(async () => {
     if (!modeReady) return;
+    const generation = ++loadGeneration.current;
     if (reviewParam) {
       setLoading(false);
       return;
@@ -173,22 +175,18 @@ export function WorkbenchPage({ billing = true }: { billing?: boolean } = {}) {
     try {
       setLoading(true);
       setError(null);
-      if (loadedMode.current !== mode) {
-        setWorkspaces([]);
-        setSnapshots([]);
-        setActiveId(null);
-      }
       const result = mode === "cloud" ? await loadCloudWorkbench() : await loadWorkbench();
-      loadedMode.current = mode;
+      if (generation !== loadGeneration.current) return;
       setWorkspaces(result.workspaces);
       setSnapshots(result.snapshots);
       const preferred = readActiveWorkspaceId(browserPreferenceStorage(), mode);
       const selected = result.workspaces.find((workspace) => workspace.id === preferred) ?? result.workspaces[0] ?? null;
       setActiveId(selected?.id ?? null);
     } catch (reason) {
+      if (generation !== loadGeneration.current) return;
       setError(reason instanceof Error ? reason.message : "Local browser storage is unavailable.");
     } finally {
-      setLoading(false);
+      if (generation === loadGeneration.current) setLoading(false);
     }
   }, [mode, modeReady, reviewParam]);
 
@@ -852,6 +850,12 @@ export function WorkbenchPage({ billing = true }: { billing?: boolean } = {}) {
     }
     writeWorkbenchMode(browserPreferenceStorage(), next);
     setFocusedPermalinkPath(null);
+    // Switch mode and data together. A Cloud render must never issue a
+    // request with the previous Local workspace or snapshot identifiers.
+    ++loadGeneration.current;
+    setWorkspaces([]);
+    setSnapshots([]);
+    setActiveId(null);
     setMode(next);
   }, [mode, sessionStatus]);
 

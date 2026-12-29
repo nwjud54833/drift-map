@@ -1,36 +1,27 @@
-import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { dashboardEnabled } from "@/lib/saas/rollout";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/db/prisma";
 import { SEO_METADATA } from "@/lib/seo/metadata";
-import { WorkbenchPage } from "@/components/driftmap/workbench-page";
+import { WorkbenchSession } from "@/components/auth/workbench-session";
+import { workbenchSignIn, workbenchFragment } from "@/lib/auth/workbench-return";
 
 export const metadata = SEO_METADATA.workbench;
 
-export default async function WorkbenchRoute() {
+export default async function WorkbenchRoute({ searchParams }: {
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const session = await auth();
-  if (session?.user?.id) {
-    const user = await prisma.user.findUnique({
-      where: { id: session.user.id },
-      select: { surveyCompleted: true },
-    });
-    if (user && !user.surveyCompleted) redirect("/onboarding");
-  }
+  const userId = session?.user?.id;
+  const params = await searchParams;
+  if (!userId) redirect(workbenchSignIn(params));
 
-  return (
-    // `WorkbenchPage` reads `?view=graph` through `useSearchParams`, which needs a
-    // Suspense boundary so the shell can stream before the query resolves.
-    <Suspense fallback={<WorkbenchLoading />}>
-      <WorkbenchPage billing={dashboardEnabled()} />
-    </Suspense>
-  );
-}
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { surveyCompleted: true },
+  });
+  if (!user) redirect(workbenchSignIn(params));
+  if (!user.surveyCompleted) redirect("/onboarding" + workbenchFragment(params));
 
-function WorkbenchLoading() {
-  return (
-    <main id="view-workbench" className="relative z-10 flex-1 grid place-items-center p-16" aria-busy="true">
-      <p className="font-mono text-xs text-[#5E606E]" role="status" aria-live="polite">Opening the workbench…</p>
-    </main>
-  );
+  return <WorkbenchSession userId={userId} billing={dashboardEnabled()} />;
 }

@@ -6,6 +6,16 @@ import type {
   Workspace,
 } from "@/lib/contract/types";
 
+async function cloudRequest(path: string, options: RequestInit) {
+  const response = await fetch(path, options);
+  if (response.status === 401 && typeof window !== "undefined") {
+    // Refresh the session in all tabs before showing any more workspace data.
+    const { getSession } = await import("next-auth/react");
+    await getSession();
+  }
+  return response;
+}
+
 async function responseError(response: Response, fallback: string): Promise<string> {
   if (response.status === 401) return "Your session expired. Sign in again to use Cloud mode.";
   try {
@@ -24,7 +34,7 @@ function sourceFromDb(source: string): ContractSnapshot["samples"][number]["sour
 }
 
 export async function loadCloudWorkbench(): Promise<{ workspaces: Workspace[]; snapshots: ContractSnapshot[] }> {
-  const response = await fetch("/api/v1/workspaces", { cache: "no-store" });
+  const response = await cloudRequest("/api/v1/workspaces", { cache: "no-store" });
   if (!response.ok)
     throw new Error(
       response.status === 401
@@ -39,11 +49,11 @@ export async function loadCloudWorkbench(): Promise<{ workspaces: Workspace[]; s
     const path = single
       ? `/api/v1/workspaces/${ids[0]}`
       : "/api/v1/workspaces?" + new URLSearchParams(ids.map((id) => ["include", id]));
-    let response = await fetch(path, { cache: "no-store" });
+    let response = await cloudRequest(path, { cache: "no-store" });
     const wait = Number(response.headers.get("Retry-After"));
     if (response.status === 429 && wait > 0 && wait <= 60) {
       await new Promise((resolve) => setTimeout(resolve, wait * 1000));
-      response = await fetch(path, { cache: "no-store" });
+      response = await cloudRequest(path, { cache: "no-store" });
     }
     if (!single && [413, 500, 502].includes(response.status)) {
       const mid = Math.ceil(ids.length / 2);
@@ -103,7 +113,7 @@ export async function loadCloudWorkbench(): Promise<{ workspaces: Workspace[]; s
 }
 
 export async function createCloudWorkspace(name: string, direction: Workspace["direction"]): Promise<Workspace> {
-  const response = await fetch("/api/v1/workspaces", {
+  const response = await cloudRequest("/api/v1/workspaces", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ name, direction }),
@@ -118,7 +128,7 @@ export async function createCloudWorkspace(name: string, direction: Workspace["d
 }
 
 async function patchWorkspace(workspaceId: string, data: Record<string, unknown>): Promise<Workspace> {
-  const response = await fetch(`/api/v1/workspaces/${workspaceId}`, {
+  const response = await cloudRequest(`/api/v1/workspaces/${workspaceId}`, {
     method: "PATCH",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(data),
@@ -146,7 +156,7 @@ export function updateCloudWorkspace(
 }
 
 export async function deleteCloudWorkspace(workspaceId: string): Promise<void> {
-  const response = await fetch(`/api/v1/workspaces/${workspaceId}`, { method: "DELETE" });
+  const response = await cloudRequest(`/api/v1/workspaces/${workspaceId}`, { method: "DELETE" });
   if (!response.ok)
     throw new Error(
       response.status === 401
@@ -158,7 +168,7 @@ export async function deleteCloudWorkspace(workspaceId: string): Promise<void> {
 }
 
 export async function renameCloudSnapshot(snapshotId: string, versionLabel: string): Promise<ContractSnapshot> {
-  const response = await fetch(`/api/v1/snapshots/${snapshotId}`, {
+  const response = await cloudRequest(`/api/v1/snapshots/${snapshotId}`, {
     method: "PATCH",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ versionLabel }),
@@ -175,7 +185,7 @@ export async function renameCloudSnapshot(snapshotId: string, versionLabel: stri
 }
 
 export async function deleteCloudSnapshot(snapshotId: string): Promise<void> {
-  const response = await fetch(`/api/v1/snapshots/${snapshotId}`, { method: "DELETE" });
+  const response = await cloudRequest(`/api/v1/snapshots/${snapshotId}`, { method: "DELETE" });
   if (!response.ok)
     throw new Error(
       response.status === 401
@@ -196,7 +206,7 @@ export async function createCloudSnapshot(
   snapshot: ContractSnapshot;
   workspace: Pick<Workspace, "id" | "baselineSnapshotId" | "candidateSnapshotId" | "updatedAt">;
 }> {
-  const response = await fetch(`/api/v1/workspaces/${workspaceId}/snapshots`, {
+  const response = await cloudRequest(`/api/v1/workspaces/${workspaceId}/snapshots`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ versionLabel, sourceFileName, side, payloads: samples.map((sample) => sample.value) }),
@@ -225,7 +235,7 @@ export async function createCloudOpenApiSnapshot(
   snapshot: ContractSnapshot;
   workspace: Pick<Workspace, "id" | "baselineSnapshotId" | "candidateSnapshotId" | "updatedAt">;
 }> {
-  const response = await fetch(`/api/v1/workspaces/${workspaceId}/snapshots`, {
+  const response = await cloudRequest(`/api/v1/workspaces/${workspaceId}/snapshots`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ versionLabel, sourceFileName, side, documentText }),
@@ -259,9 +269,9 @@ export async function loadOrCreateCloudDiff(
   direction: ContractDirection,
 ): Promise<{ id: string; summary: DiffSummary; changes: ContractChange[] }> {
   const query = new URLSearchParams({ workspaceId, baselineSnapshotId, candidateSnapshotId, direction });
-  let response = await fetch(`/api/v1/diffs?${query}`, { cache: "no-store" });
+  let response = await cloudRequest(`/api/v1/diffs?${query}`, { cache: "no-store" });
   if (response.status === 404) {
-    response = await fetch("/api/v1/diffs", {
+    response = await cloudRequest("/api/v1/diffs", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ workspaceId, baselineSnapshotId, candidateSnapshotId }),

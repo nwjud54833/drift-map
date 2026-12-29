@@ -22,7 +22,7 @@ export async function GET(_request: Request, context: Context) {
         include: { samples: true },
       });
       if (!snapshot) return apiError("Snapshot not found.", 404);
-      return NextResponse.json({ snapshot });
+      return NextResponse.json({ snapshot }, { headers: { "Cache-Control": "private, no-store" } });
     } catch {
       return apiError("Unable to load the snapshot.", 500);
     }
@@ -92,7 +92,7 @@ export async function PATCH(request: Request, context: Context) {
         where: { id: snapshotId, workspace: { userId: authResult.userId } },
         include: { samples: true },
       });
-      return NextResponse.json({ snapshot });
+      return NextResponse.json({ snapshot }, { headers: { "Cache-Control": "private, no-store" } });
     } catch (error) {
       return apiError(
         error instanceof RangeError ? error.message : "Unable to rename the snapshot.",

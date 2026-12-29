@@ -82,7 +82,7 @@ const ENRICHMENTS: Record<string, ArticleEnrichment> = {
           headers: ["Surface", "Runs where", "Account required"],
           rows: [
             ["Docs Playground (/docs/playground)", "Browser only", "No"],
-            ["Local Workbench (/workbench)", "Browser + IndexedDB", "No"],
+            ["Local Workbench (/workbench)", "Browser + IndexedDB", "Yes"],
             ["Checkout CLI (driftmap-cli)", "Local Node.js 20+ or CI runner", "Only for hosted baseline URLs"],
             ["GitHub Action & Cloud Sync", "CI runner + DriftMap API", "Yes (scoped bearer token)"],
           ],
@@ -552,7 +552,7 @@ const ENRICHMENTS: Record<string, ArticleEnrichment> = {
         id: "two-links",
         heading: "Local vs hosted review links",
         bullets: [
-          "Local review link: compresses the comparison into the URL itself. Anyone holding the link can inspect it; it cannot be revoked server-side.",
+          "Local links contain compressed sample data. Opening the Workbench requires sign-in, but anyone with the URL can decode the data. Local links cannot be revoked on the server.",
           "Hosted review link: uses a signed review-scoped token bound to one workspace and snapshot pair. Revoke it immediately in Billing or by deleting either snapshot.",
         ],
       },
@@ -723,7 +723,7 @@ const ENRICHMENTS: Record<string, ArticleEnrichment> = {
         table: {
           headers: ["Plane", "Mechanism", "Used for"],
           rows: [
-            ["Browser session", "Google / GitHub OAuth + database session", "Workbench cloud sync, Billing, account settings, admin"],
+            ["Browser session", "Google / GitHub OAuth + database session", "Local and cloud Workbench, Billing, account settings, admin"],
             ["Machine-to-machine", "HMAC-v1 workspace-scoped Bearer token", "GET/POST /baseline, GET /badge, GET /review"],
           ],
         },
@@ -913,7 +913,7 @@ const ENRICHMENTS: Record<string, ArticleEnrichment> = {
         table: {
           headers: ["Question", "Answer"],
           rows: [
-            ["Do I need an account?", "No for the docs playground, local Workbench, and offline CLI comparisons."],
+            ["Do I need an account?", "Sign in for the Workbench. The docs playground and offline CLI comparisons are public."],
             ["Can I compare YAML?", "Yes, for OpenAPI 3.0.x or 3.1.x documents up to 2 MiB."],
             ["Can a read token promote a baseline?", "No. Promotion requires a separate promote-scoped token."],
             ["Are SDKs published on npm or PyPI?", "Not yet. Both packages remain private local candidates in this repo."],

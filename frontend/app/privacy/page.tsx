@@ -21,7 +21,7 @@ export default function PrivacyPage() {
           <section className="py-8">
             <h2 className="text-xl font-semibold">Local-first by default</h2>
             <p className="mt-3 text-sm leading-7 text-[#b1b1bd]">
-              Local Workbench comparisons process imported samples in the browser and store local workspace data in IndexedDB. Cloud sync sends the workspace snapshots you choose to sync to DriftMap. If you create a local Share Review Link, compressed review data is embedded in its URL; anyone who receives the URL can inspect that review, and opening it makes a request to DriftMap. Submitting the early-access or onboarding forms sends the fields you enter to DriftMap.
+              Opening the Workbench requires sign-in. Local Workbench comparisons process imported samples in the browser and store local workspace data in IndexedDB. Cloud sync sends the workspace snapshots you choose to sync to DriftMap. If you create a local Share Review Link, compressed review data is embedded in its URL; anyone who receives the URL can decode its contents, and opening it makes a request to DriftMap. Submitting the early-access or onboarding forms sends the fields you enter to DriftMap.
             </p>
           </section>
 

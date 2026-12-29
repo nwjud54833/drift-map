@@ -5,20 +5,19 @@ import sitemap from "@/app/sitemap";
 describe("search indexing routes", () => {
   it("allows public pages and disallows API and admin routes", () => {
     expect(robots()).toEqual({
-      rules: { userAgent: "*", allow: ["/", "/workbench", "/docs", "/pricing", "/privacy", "/terms"], disallow: ["/api/", "/admin"] },
+      rules: { userAgent: "*", allow: ["/", "/docs", "/pricing", "/privacy", "/terms"], disallow: ["/api/", "/admin", "/workbench"] },
       sitemap: "https://driftmap.in/sitemap.xml",
       host: "https://driftmap.in",
     });
   });
 
-  it("lists public landing, Workbench, Docs, Privacy, and Terms pages", () => {
+  it("lists public pages and excludes the private Workbench", () => {
     expect(sitemap().map(({ url }) => url)).toEqual([
       "https://driftmap.in/",
       "https://driftmap.in/pricing",
       "https://driftmap.in/downloads",
       "https://driftmap.in/downloads/vscode",
       "https://driftmap.in/downloads/cli",
-      "https://driftmap.in/workbench",
       "https://driftmap.in/docs",
       "https://driftmap.in/docs/playground",
       "https://driftmap.in/docs/api-reference",

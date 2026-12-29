@@ -40,7 +40,7 @@ export async function GET(request: Request) {
           where: { ...workspaceFilter, id: { in: ids } },
           include: { snapshots: { orderBy: { createdAt: "asc" }, include: { samples: true } } },
         });
-        return NextResponse.json({ workspaces });
+        return NextResponse.json({ workspaces }, { headers: { "Cache-Control": "private, no-store" } });
       }
       const workspaces = await tx.workspace.findMany({
         where: workspaceFilter,
