@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
 import { WorkbenchPage } from "@/components/driftmap/workbench-page";
 import { resumeWorkbenchLink, workbenchSignIn } from "@/lib/auth/workbench-return";
+import { Spinner } from "@/components/ui/spinner";
 
 // The server authorizes every page request. Also unmount the editor when an
 // already open tab loses its session or changes identity in another tab.
@@ -63,9 +64,14 @@ export function WorkbenchSession({ userId, billing }: { userId: string; billing:
   }, [status, currentId, userId, expires]);
 
   if (!ready || status !== "authenticated" || currentId !== userId) {
-    return <main className="grid flex-1 place-items-center" aria-busy="true">
-      <p role="status" className="font-mono text-xs text-neutral-300">Checking session…</p>
-    </main>;
+    return (
+      <main className="grid flex-1 place-items-center p-10" aria-busy="true">
+        <div className="ui-spinner-center text-neutral-300">
+          <Spinner variant="grid" size={24} />
+          <p role="status" className="font-mono text-xs text-neutral-300">Checking session…</p>
+        </div>
+      </main>
+    );
   }
   return <WorkbenchPage billing={billing} />;
 }

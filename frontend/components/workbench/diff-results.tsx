@@ -6,7 +6,7 @@ import type { ChangeSeverity, ContractChange, ContractDirection, DiffSummary } f
 import { Button } from "@/components/ui/button";
 import { ChangeTypeBadge, SEVERITY_LABEL, SEVERITY_ORDER, Severity, SEVERITY_ICON_SIZE } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Spinner } from "@/components/ui/spinner";
 import { filterChanges, groupChangesBySeverity, sideValueLabel } from "@/lib/workbench/diff-view";
 
 const SEVERITY_GLYPH = {
@@ -69,9 +69,9 @@ export function DiffResults({
             </strong>
           </div>
           {recomputing && (
-            <span className="ca-recomputing" role="status">
-              <Skeleton width={12} height={12} radius="50%" shimmer />
-              Recomputing…
+            <span className="ca-recomputing ui-spinner-inline" role="status">
+              <Spinner variant="flow" size={12} />
+              <span>Recomputing…</span>
             </span>
           )}
         </div>

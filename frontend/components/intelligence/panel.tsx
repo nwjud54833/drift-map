@@ -5,6 +5,7 @@ import { X, Maximize2, Minimize2, PanelRightClose } from "lucide-react";
 import type { Finding } from "@/lib/driftmap/presentation";
 import type { ContractDirection } from "@/lib/contract/types";
 import { prepare } from "@/lib/intelligence/context";
+import { Spinner } from "@/components/ui/spinner";
 import { adapter, local } from "@/lib/intelligence/local";
 import {
   actions,
@@ -519,7 +520,12 @@ export default function Intelligence({
               </button>
             </div>
           )}
-          {busy && <p role="status">Generating with {model}…</p>}
+          {busy && (
+            <p role="status" className="ui-spinner-inline">
+              <Spinner variant="wave" size={14} />
+              <span>Generating with {model}…</span>
+            </p>
+          )}
           {displayed && (
             <article>
               <div className="ai-meta">
