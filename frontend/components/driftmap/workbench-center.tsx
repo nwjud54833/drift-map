@@ -11,6 +11,7 @@ import type { ContractForceGraphHandle } from "./contract-force-graph";
 import { TimelineScrubber } from "./timeline-scrubber";
 import { useFloatingRowHighlight } from "./use-floating-row-highlight";
 import { enter } from "@/lib/motion/native";
+import { Spinner } from "@/components/ui/spinner";
 
 const ContractForceGraph = lazy(async () => ({
   default: (await import("./contract-force-graph")).ContractForceGraph,
@@ -240,7 +241,10 @@ export const WorkbenchCenter = forwardRef<WorkbenchCenterHandle, {
         </div>
 
         {recomputing && (
-          <p className="text-[11px] font-mono text-sky-300" role="status">Recomputing from the debounced draft…</p>
+          <p className="ui-spinner-inline text-[11px] font-mono text-sky-300" role="status">
+            <Spinner variant="flow" size={12} />
+            <span>Recomputing from the debounced draft…</span>
+          </p>
         )}
       </div>
 
@@ -297,7 +301,14 @@ export const WorkbenchCenter = forwardRef<WorkbenchCenterHandle, {
       </div>}
 
       {mode === "graph" && (
-        <Suspense fallback={<p className="graph-empty" role="status">Loading contract graph…</p>}>
+        <Suspense
+          fallback={
+            <div className="graph-empty ui-spinner-center" role="status">
+              <Spinner variant="grid" size={24} />
+              <span>Loading contract graph…</span>
+            </div>
+          }
+        >
           <ContractForceGraph ref={graphRef} findings={filtered}
             selected={filtered[rowIndex] ? rowIndex : 0} onSelectFinding={select}/>
         </Suspense>

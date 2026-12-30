@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { rememberWorkbenchLink } from "@/lib/auth/workbench-return";
 import { useRouter } from "next/navigation";
+import { Spinner } from "@/components/ui/spinner";
 
 const fieldClass = "mt-2 w-full rounded-md border border-white/10 bg-[#111111] px-4 py-3 text-sm text-[#f5f5f5] outline-none transition focus:border-[#c0c0c0] focus:ring-2 focus:ring-[#c0c0c0]/20";
 
@@ -93,9 +94,15 @@ export function OnboardingSurveyForm({ settings }: { settings?: AccountSettings 
           </label>
 
           {error && <p className="rounded-md border border-red-400/20 bg-red-400/5 p-3 text-sm text-red-200" role="alert">{error}</p>}
-          {saved && <p className="text-sm text-emerald-300" role="status">{settings ? "Profile saved." : "Saved. Opening your Workbench…"}</p>}
-          <button className="w-full rounded-md btn-geist-primary px-5 py-3.5 text-sm font-semibold text-[#171321] transition  disabled:cursor-wait disabled:opacity-60" disabled={saving} type="submit">
-            {saving ? "Saving…" : settings ? "Save changes" : "Continue to Workbench"}
+          {saved && (
+            <p className="text-sm text-emerald-300 ui-spinner-inline" role="status">
+              {!settings && <Spinner variant="flow" size={12} />}
+              <span>{settings ? "Profile saved." : "Saved. Opening your Workbench…"}</span>
+            </p>
+          )}
+          <button className="w-full rounded-md btn-geist-primary px-5 py-3.5 text-sm font-semibold text-[#171321] transition inline-flex items-center justify-center gap-2 disabled:cursor-wait disabled:opacity-60" disabled={saving} aria-busy={saving} type="submit">
+            {saving && <Spinner variant="flow" size={12} />}
+            <span>{saving ? "Saving…" : settings ? "Save changes" : "Continue to Workbench"}</span>
           </button>
         </form>
       </section>

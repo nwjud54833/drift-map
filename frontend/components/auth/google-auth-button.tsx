@@ -1,8 +1,8 @@
 "use client";
 
-import { LoaderCircle } from "lucide-react";
 import { signIn } from "next-auth/react";
 import { useState } from "react";
+import { Spinner } from "@/components/ui/spinner";
 
 type AuthButtonProps = { callbackUrl?: string; compact?: boolean; beforeSignIn?: () => void };
 type AuthProvider = "google" | "github";
@@ -63,7 +63,7 @@ function ProviderAuthButton({ provider, callbackUrl = "/workbench", compact = fa
       <button type="button" className={`auth-provider-button ${buttonStyle}`} onClick={() => void continueWithProvider()} disabled={pending} aria-busy={pending}>
         <span className="auth-provider-icon" aria-hidden="true">
           {pending ? (
-            <LoaderCircle size={18} className="auth-spinner" aria-hidden="true" />
+            <Spinner variant="grid" size={14} />
           ) : isGoogle ? (
             <GoogleIcon />
           ) : (

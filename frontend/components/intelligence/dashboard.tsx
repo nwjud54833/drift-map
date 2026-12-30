@@ -12,6 +12,7 @@ import {
   type Adjustment,
 } from "@/lib/intelligence/shared";
 import "./surface.css";
+import { Spinner } from "@/components/ui/spinner";
 type Row = Record<string, string | number | boolean | null>;
 type Data = {
   server: boolean;
@@ -159,7 +160,14 @@ export default function Dashboard() {
       return "Update failed.";
     }
   }
-  if (!p || !data) return <p role="status">{message || "Loading Intelligence policy…"}</p>;
+  if (!p || !data) {
+    return (
+      <p role="status" className="ui-spinner-inline">
+        {!message && <Spinner variant="grid" size={16} />}
+        <span>{message || "Loading Intelligence policy…"}</span>
+      </p>
+    );
+  }
   const update = (i: number, fields: Partial<Model>) =>
     set({ ...p, models: p.models.map((m, j) => (i === j ? { ...m, ...fields } : m)) });
   const customerSave = (reset: boolean) =>

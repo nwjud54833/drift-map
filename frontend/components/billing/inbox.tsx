@@ -2,6 +2,7 @@
 import { Bell, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Inbox } from "@/lib/saas/notifications";
+import { Spinner } from "@/components/ui/spinner";
 
 export function NotificationCenter() {
   const [data, setData] = useState<Inbox>();
@@ -80,7 +81,10 @@ export function NotificationCenter() {
         {error ? (
           <button onClick={() => void load()}>Cannot load messages. Retry</button>
         ) : !data ? (
-          <p role="status">Loading messages…</p>
+          <p role="status" className="ui-spinner-inline">
+            <Spinner variant="flow" size={12} />
+            <span>Loading messages…</span>
+          </p>
         ) : (
           <>
             <div>

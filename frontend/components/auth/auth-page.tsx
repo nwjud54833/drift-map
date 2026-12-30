@@ -7,6 +7,7 @@ import { ArrowLeft, ShieldCheck } from "lucide-react";
 import { signOut, useSession } from "next-auth/react";
 import { DriftMapLogo } from "@/components/brand/driftmap-logo";
 import { AuthProviderButtons } from "./google-auth-button";
+import { Spinner } from "@/components/ui/spinner";
 import { getAuthErrorMessage } from "@/lib/auth/email";
 import { rememberWorkbenchLink } from "@/lib/auth/workbench-return";
 
@@ -54,7 +55,10 @@ export function AuthPage({ mode, errorCode, callbackUrl }: { callbackUrl?: strin
 
         {/* Provider buttons */}
         {status === "loading" ? (
-          <div className="auth-loading" role="status" aria-live="polite">Checking session…</div>
+          <div className="auth-loading ui-spinner-inline" role="status" aria-live="polite">
+            <Spinner variant="flow" size={12} />
+            <span>Checking session…</span>
+          </div>
         ) : status === "authenticated" ? (
           <div className="auth-provider-list">
             <div className="auth-loading" role="status">
