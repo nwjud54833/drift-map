@@ -13,6 +13,6 @@ export const LANDING_FAQ_ITEMS = [
   },
   {
     question: "How do I run DriftMap in CI?",
-    answer: "Run `npx driftmap-cli diff main.json candidate.json` to compare two local files. In GitHub Actions, configure the DriftMap Action with baseline-path and candidate-path inputs, then set fail-on to breaking or warning to choose the CI failure threshold.",
+    answer: "Run `npx driftmap-cli compare main.json candidate.json` to compare two local files. In GitHub Actions, configure the DriftMap Action with baseline-path and candidate-path inputs, then set fail-on to breaking or warning to choose the CI failure threshold.",
   },
 ] as const;

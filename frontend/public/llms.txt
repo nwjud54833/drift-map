@@ -11,7 +11,7 @@ Opening the Workbench requires sign-in. Local Workbench comparisons run in the b
 - Compare JSON payload samples or OpenAPI 3.0 or 3.1 documents in JSON or YAML. Each imported payload or specification is limited to 2 MB; remote OpenAPI references are not fetched.
 - Infer paths, observed types, nullability, and requiredness from inputs.
 - Review changes with compatibility classifications and before/after evidence.
-- Run comparisons locally with `npx driftmap-cli diff main.json candidate.json` or gate CI with the GitHub Action.
+- Run comparisons locally with `npx driftmap-cli compare main.json candidate.json` or gate CI with the GitHub Action.
 
 - Use Contract Studio for advisory rename suggestions, snapshot history, declared dependencies and compatibility reports. Compare GraphQL schemas in a separate local view.
 

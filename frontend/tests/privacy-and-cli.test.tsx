@@ -25,7 +25,7 @@ describe("privacy policy and CLI hero snippet", () => {
 
   it("renders the npx command and one-click copy control", () => {
     const html = renderToStaticMarkup(<CliInstallSnippet />);
-    expect(DRIFTMAP_CLI_COMMAND).toBe("npx driftmap-cli diff main.json candidate.json");
+    expect(DRIFTMAP_CLI_COMMAND).toBe("npx driftmap-cli compare main.json candidate.json");
     expect(html).toContain(DRIFTMAP_CLI_COMMAND);
     expect(html).toContain('aria-label="Copy CLI command"');
   });

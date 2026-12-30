@@ -12,7 +12,7 @@
  * Nothing here may import Prisma, Auth.js, Dexie, or a Next.js runtime.
  */
 
-import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { basename, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
@@ -983,8 +983,19 @@ async function main(): Promise<number> {
   return outcome.exitCode;
 }
 
-const invokedDirectly = process.argv[1] !== undefined
-  && import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
+function isEntryPoint(entry: string | undefined): boolean {
+  if (!entry) return false;
+  if (import.meta.url === pathToFileURL(resolve(entry)).href) return true;
+  try {
+    // Node resolves the module URL but preserves an npm .bin link in argv.
+    return import.meta.url === pathToFileURL(realpathSync(entry)).href;
+  } catch {
+    // Embedders can supply an argv label that is not a filesystem path.
+    return false;
+  }
+}
+
+const invokedDirectly = isEntryPoint(process.argv[1]);
 if (invokedDirectly) {
   main().then((exitCode) => { process.exitCode = exitCode; }).catch(() => {
     process.stderr.write(`${errorBlock("Unable to complete the contract comparison.")}\n`);
