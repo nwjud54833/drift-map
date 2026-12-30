@@ -1,0 +1,30 @@
+{
+  "name": "driftmap-launch",
+  "version": "1.0.0",
+  "description": "",
+  "main": "src/index.ts",
+  "scripts": {
+    "check": "tsc --noEmit && node scripts/check.mjs",
+    "still": "remotion still src/index.ts DriftMap",
+    "render": "remotion render src/index.ts DriftMap"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "UNLICENSED",
+  "type": "commonjs",
+  "private": true,
+  "dependencies": {
+    "@remotion/cli": "4.0.552",
+    "@remotion/fonts": "4.0.552",
+    "lucide-react": "1.52.0",
+    "react": "19.1.0",
+    "react-dom": "19.1.0",
+    "remotion": "4.0.552"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "typescript": "5.9.2"
+  }
+}

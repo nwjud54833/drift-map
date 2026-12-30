@@ -1,0 +1,13 @@
+driftmap compare  order.v1.json → order.v2.json
+response · fail on breaking
+  3 breaking   1 warning   0 safe   0 info        RESULT: FAIL (exit 1)
+
+  [!!] BREAKING (3)
+    POINTER       CHANGE                  BEFORE  AFTER
+    /currency     Required field removed  string  missing
+    /customer_id  Required field removed  number  missing
+    /total        Type changed            number  string
+
+  [~ ] WARNING (1)
+    POINTER      CHANGE                BEFORE  AFTER
+    /customerId  Optional field added  absent  number
