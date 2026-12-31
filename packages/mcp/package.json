@@ -5,11 +5,31 @@
   "license": "MIT",
   "type": "module",
   "private": true,
-  "bin": { "driftmap-mcp": "dist/server.js" },
-  "engines": { "node": ">=22.14" },
-  "files": ["dist/server.js", "dist/worker.js", "dist/THIRD-PARTY-NOTICES.txt", "README.md", "LICENSE"],
-  "repository": { "type": "git", "url": "git+https://github.com/nwjud54833/drift-map.git", "directory": "packages/mcp" },
-  "keywords": ["mcp", "openapi", "api-contracts", "breaking-changes", "driftmap"],
+  "bin": {
+    "driftmap-mcp": "dist/server.js"
+  },
+  "engines": {
+    "node": ">=22.14"
+  },
+  "files": [
+    "dist/server.js",
+    "dist/worker.js",
+    "dist/THIRD-PARTY-NOTICES.txt",
+    "README.md",
+    "LICENSE"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nwjud54833/drift-map.git",
+    "directory": "packages/mcp"
+  },
+  "keywords": [
+    "mcp",
+    "openapi",
+    "api-contracts",
+    "breaking-changes",
+    "driftmap"
+  ],
   "scripts": {
     "build": "node build.mjs",
     "prepack": "npm run build",
@@ -25,7 +45,7 @@
     "@types/js-yaml": "^4.0.9",
     "@types/node": "^22.0.0",
     "esbuild": "^0.28.2",
-    "js-yaml": "4.3.2",
+    "js-yaml": "4.3.3",
     "typescript": "~5.9.2"
   }
 }

@@ -32,6 +32,7 @@ jobs:
       - name: Install packed archive and check a real STDIO session
         shell: bash
         run: |
+          sha256sum driftmap-mcp-0.1.0.tgz
           mkdir clean
           npm install --prefix clean --ignore-scripts ./driftmap-mcp-0.1.0.tgz
           node test/offline.test.mjs clean/node_modules/driftmap-mcp/dist/server.js
