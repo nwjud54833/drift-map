@@ -65,6 +65,28 @@ describe("Developer downloads", () => {
       expect(guide).toContain(artifact.sha256);
     });
   }
+  it("keeps Marketplace branding, licensing and the comparison command in sync", () => {
+    const pkg = JSON.parse(readFileSync(resolve("../extensions/vscode/package.json"), "utf8"));
+    const icon = readFileSync(resolve("../extensions/vscode", pkg.icon));
+    expect([icon.readUInt32BE(16), icon.readUInt32BE(20)]).toEqual([256, 256]);
+    expect(pkg.publisher + "." + pkg.name).toBe("driftmap.driftmap");
+    expect(pkg.license).toBe("MIT");
+    const compare = pkg.contributes.commands.find(
+      (entry: { command: string }) => entry.command === "driftmap.compare",
+    );
+    expect(renderToStaticMarkup(<Editor />)).toContain("DriftMap: " + compare.title);
+    expect(readFileSync(resolve("../extensions/vscode/README.md"), "utf8")).toContain(compare.title);
+  });
+
+  it("keeps CLI installation and release metadata aligned", () => {
+    const pkg = JSON.parse(readFileSync(resolve("../packages/driftmap/package.json"), "utf8"));
+    expect(pkg.name).toBe("driftmap-cli");
+    expect(pkg.publishConfig.registry).toBe("https://registry.npmjs.org/");
+    expect(pkg.license).toBe("MIT");
+    expect(readFileSync(resolve("../packages/driftmap/README.md"), "utf8")).toContain(manifest.cli.name);
+    expect(renderToStaticMarkup(<Downloads />)).toContain(manifest.cli.version);
+  });
+
   it("distinguishes registry and archive commands", () => {
     const html = renderToStaticMarkup(<CLI />);
     expect(install).toBe("npm install --save-dev driftmap-cli@0.1.1");

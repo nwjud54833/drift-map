@@ -53,6 +53,9 @@ export function IntegrationsClient() {
         </Link>
       </div>
 
+      <p className="dm-docs-lead">
+        Using a coding agent? <Link href="/integrations/mcp">Set up the local DriftMap MCP server →</Link>
+      </p>
       <div className="dm-docs-callout" data-tone="info" role="note">
         <strong>Verified immutable GitHub Action pin</strong>
         <p>

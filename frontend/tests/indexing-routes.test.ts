@@ -22,6 +22,8 @@ describe("search indexing routes", () => {
       "https://driftmap.in/docs/playground",
       "https://driftmap.in/docs/api-reference",
       "https://driftmap.in/docs/integrations",
+      "https://driftmap.in/integrations",
+      "https://driftmap.in/integrations/mcp",
       "https://driftmap.in/docs/sdk/javascript",
       "https://driftmap.in/docs/sdk/python",
       "https://driftmap.in/privacy",

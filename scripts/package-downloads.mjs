@@ -40,7 +40,6 @@ function run(cwd, tool, args) {
 run("extensions/vscode", "vsce", [
   "package",
   "--no-dependencies",
-  "--allow-missing-repository",
   "--out",
   "../../frontend/public/downloads/" + vsix,
 ]);
@@ -48,6 +47,10 @@ run("packages/driftmap", "npm", [
   "pack",
   "--pack-destination",
   "../../frontend/public/downloads",
+]);
+
+execFileSync(process.platform === "win32" ? "python" : "python3", [
+  "scripts/canonical-download.py", resolve(assets, vsix), resolve(assets, npm),
 ]);
 
 function record(name, version, requires) {

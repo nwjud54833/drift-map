@@ -1,11 +1,31 @@
 # DriftMap for VS Code
 
-Install the VSIX with Extensions → Install from VSIX. Run DriftMap: Compare contract files, choosing the old response first. Use Explorer → DriftMap or Problems to jump to findings. Removed fields appear on the baseline. Source positions are hints using the first matching key or the document start for synthetic pointers. The first 1,000 diagnostics are displayed. Editing invalidates the results.
+Compare two versions of an API response or OpenAPI document before a client breaks. DriftMap runs the comparison in the extension host. You can work offline without an account.
 
-Use Save active file as baseline to remember a file URI for this workspace. Compare active file with baseline reads current contents. Copy migration recommendations, Show comparison history and Open comparison in Workbench are palette commands. Only counts and timestamps persist in the last 30 entries. Local file scheme only. Analysis runs offline in the extension host. Opening a review requires confirmation and a compatible Workbench with fragment support. Links include recoverable source data, including in browser history.
+![Order API responses side by side with a removed currency, a type change and a null tracking ID in Problems](https://driftmap.in/downloads/problems.png)
 
-Build with npm ci in frontend and packages/driftmap, then npm test here. Package with vsce package --no-dependencies --allow-missing-repository. Requires VS Code 1.90 or later.
+## Compare your first change
 
-## Installed extension smoke test
+1. Open the Command Palette with **Ctrl+Shift+P** or **Cmd+Shift+P**.
+2. Run **DriftMap: Compare API Contracts**. Choose the baseline file first and the candidate second.
+3. Open **Explorer → DriftMap** or **View → Problems**. Select a finding to jump to the field. Removed keys point back to the baseline.
+4. Run **DriftMap: Copy migration recommendations** to share suggested fixes with your team.
 
-Install the VSIX into an empty profile with a separate extensions directory. Launch the VS Code executable with a fresh user data directory, --extensionDevelopmentPath pointing to the unpacked installed driftmap.driftmap directory and --extensionTestsPath pointing to the absolute host-test.cjs path from this checkout. Use a disposable workspace. The runner creates two synthetic files under the system temporary directory, checks command registration, compares local files and a saved baseline, and verifies diagnostic invalidation on edit. An optional DRIFTMAP_HOST_LOG path records the results. The runner is excluded from the package.
+Try changing `"total": 12900` to `"total": {"amount": 12900}`. An existing client expecting a number now receives an object. DriftMap marks the type change as breaking even though the amount is unchanged.
+
+## Review the next revision
+
+**Save active file as baseline** remembers a reference to the file. **Compare active file with baseline** reads its current contents. Save edits and rerun the comparison to refresh diagnostics. **Show comparison history** retains counts and timestamps for the last 30 comparisons.
+
+![DriftMap commands in the VS Code Command Palette](https://driftmap.in/downloads/commands.png)
+
+## Limits and privacy
+
+- Requires VS Code 1.90 or newer. Use local files up to 2 MiB each. Supported inputs include JSON samples and supported OpenAPI 3.0 and 3.1 documents in YAML or JSON.
+- Diagnostics show up to 1,000 findings. Locations are hints. Repeated keys may point to the first match and synthetic paths may point to the start of the document.
+- **Open comparison in Workbench** requires confirmation and web sign-in. For small comparisons the link contains recoverable input documents in its URL fragment. Browser history may retain the link. Never use this with secrets.
+- In a trusted workspace use **Sign In**, **Switch Workspace**, **Refresh Session** and **Sign Out** for account access. The extension stores credentials in VS Code SecretStorage. If disconnected during logout, revoke the session from [Developer Access](https://driftmap.in/settings/developer-access).
+
+[Install from VSIX](https://driftmap.in/downloads/vscode) · [Documentation](https://driftmap.in/docs) · [Report a problem](https://github.com/nwjud54833/drift-map/issues) · [Privacy](https://driftmap.in/privacy)
+
+MIT licensed. See LICENSE and the included third-party notices.

@@ -1,7 +1,7 @@
 {
   "name": "driftmap-cli",
-  "version": "0.1.3",
-  "description": "Detect API drift by comparing live API samples against an inferred or OpenAPI contract. See the full docs at the repo homepage.",
+  "version": "0.1.4",
+  "description": "Compare JSON and OpenAPI contracts locally, classify breaking API changes and enforce compatibility in CI.",
   "bin": {
     "driftmap": "dist/cli.js",
     "driftmap-cli": "dist/cli.js"
@@ -20,17 +20,19 @@
     "url": "git+https://github.com/nwjud54833/drift-map.git",
     "directory": "packages/driftmap"
   },
-  "homepage": "https://github.com/nwjud54833/drift-map#readme",
+  "homepage": "https://driftmap.in/downloads/cli",
   "bugs": {
     "url": "https://github.com/nwjud54833/drift-map/issues"
   },
   "keywords": [
     "api",
+    "api-diff",
     "openapi",
-    "contract",
-    "drift",
-    "cli",
-    "testing"
+    "json",
+    "contract-testing",
+    "breaking-changes",
+    "ci",
+    "cli"
   ],
   "scripts": {
     "build": "node build.mjs",
@@ -39,8 +41,12 @@
   },
   "devDependencies": {
     "esbuild": "^0.28.2",
-    "js-yaml": "4.3.2",
+    "js-yaml": "4.3.3",
     "zod": "4.6.7"
   },
-  "type": "module"
+  "type": "module",
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  }
 }

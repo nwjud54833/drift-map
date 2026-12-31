@@ -20,6 +20,9 @@ await build({
   format: "esm",
   alias: {
     "@": frontend,
+    // Resolve from this package even when the frontend has its own lockfile.
+    "js-yaml": join(here, "node_modules", "js-yaml"),
+    zod: join(here, "node_modules", "zod"),
   },
   // Dependencies are installed in this package for the composite GitHub
   // Action. The frontend path supports building from the application repo.

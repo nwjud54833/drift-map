@@ -5,7 +5,7 @@
 // `npm test` builds the distributable before exercising it with plain Node.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { test } from "node:test";
@@ -35,6 +35,25 @@ function run(args, color = "never") {
 test("dist/cli.js keeps the node shebang as its first line", () => {
   const firstLine = readFileSync(cli, "utf8").split("\n")[0];
   assert.equal(firstLine, "#!/usr/bin/env node");
+});
+
+test("linked npm entry point executes the comparison and fails on breaking drift", () => {
+  const dir = mkdtempSync(join(tmpdir(), "driftmap-bin-"));
+  try {
+    const link = join(dir, "driftmap");
+    const windows = process.platform === "win32";
+    if (windows) symlinkSync(dirname(cli), link, "junction");
+    else symlinkSync(cli, link, "file");
+    const executable = windows ? join(link, "cli.js") : link;
+    const result = spawnSync(process.execPath, [
+      executable, "diff", join(fixtures, "pair1-baseline.json"),
+      join(fixtures, "pair1-candidate.json"), "--color", "never",
+    ], { encoding: "utf8" });
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stdout, /breaking/i);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("pair1 fixture pair is breaking (exit 1)", () => {

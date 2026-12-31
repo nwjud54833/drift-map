@@ -1,99 +1,53 @@
 # driftmap-cli
 
-Command-line tool that detects API drift by comparing two JSON payloads (or OpenAPI 3.0 documents) inferred against each other as contracts. It is the CLI's presentation of the DriftMap engine; the full documentation lives in the repo: <https://github.com/nwjud54833/drift-map>.
-
-> The name `driftmap` on npm belongs to an unrelated project. Install and run `driftmap-cli`.
+Detect breaking API changes in JSON samples and supported OpenAPI 3.0 or 3.1 documents. Run a local comparison without an account or use the exit code to gate a build.
 
 ## Install
 
-Requires Node.js 20 or newer.
+Requires Node.js 20 or newer. Use a supported Node.js LTS release. The npm package is **driftmap-cli**. The separate package named **driftmap** is unrelated.
+
+For a downloaded release, verify the SHA-256 digest on the [CLI downloads page](https://driftmap.in/downloads/cli) and install the archive in your project.
 
 ```sh
-npx driftmap-cli compare baseline.json candidate.json
+npm install --save-dev ./driftmap-cli-0.1.4.tgz
+npx driftmap-cli --version
 ```
 
-or add it to a project:
+For a registry install, use `npm view driftmap-cli version` to check availability first. The earlier npm release 0.1.1 uses `compare` and does not include developer sign-in. The examples below target 0.1.4.
+
+## Compare two files
+
+Save `{"id":42,"currency":"USD"}` as old.json and `{"id":42}` as new.json.
 
 ```sh
-npm install --save-dev driftmap-cli@0.1.1
+npx driftmap-cli diff old.json new.json
+npx driftmap-cli diff old.json new.json --format markdown --out report.md
+npx driftmap-cli compare api-v1.yaml api-v2.yaml --fail-on warning
 ```
 
-The registry release 0.1.1 uses `compare`. For this newer downloadable build 0.1.3 (including `diff`, `--config`, and unified developer authentication commands `login`, `logout`, `whoami`, `auth`, and `workspace`), install the downloaded archive in a separate project with `npm install --save-dev ./driftmap-cli-0.1.3.tgz`. Run `npx driftmap-cli --help` to check available flags.
+The first example flags the removed required field `/currency` and exits 1. Writing a report does not suppress the failure status. Use **0** for a pass, **1** for findings at or above the selected threshold and **2** for invalid input or usage.
 
-## Quick start
+- `--format text|json|markdown` selects the report format.
+- `--direction response|request|event` selects the compatibility direction.
+- `--fail-on breaking|warning|off` sets the gate. Breaking is the default.
+- `--config rules.json` accepts overrides such as `{"rules":{"RULE_REQUIRED_FIELD_REMOVED":"warning"}}`.
+- `--insights` includes advisory scoring and rename evidence.
+- Quote JSON sample globs so DriftMap receives the pattern. Supply OpenAPI files individually.
+
+Treat generated reports as sensitive. Workbench review links can contain recoverable sample data. Never share credentials or private payloads.
+
+## Optional account access
 
 ```sh
-npx driftmap-cli compare order_v1.json order_v2.json
-npx driftmap-cli compare --fail-on warning openapi-a.json samples.json
-npx driftmap-cli compare --format json order_v1.json order_v2.json > diff.json
-npx driftmap-cli compare 'samples/v1/**/*.json' 'samples/v2/**/*.json'
+npx driftmap-cli login
+npx driftmap-cli whoami
+npx driftmap-cli workspace list
+npx driftmap-cli workspace switch "Engineering"
+npx driftmap-cli logout
 ```
 
-Detect breaking changes between two payload snapshots or OpenAPI 3.0 (JSON or YAML) specs. Compare result as text, JSON, or Markdown.
+Use `login --device` for a terminal without a local browser. Authorize only requests you started. Interactive login requires a supported OS credential store. If remote logout fails, revoke the session in [Developer Access](https://driftmap.in/settings/developer-access). Keep automation credentials in the CI secret store.
 
-## Flags
+[CLI reference](https://driftmap.in/docs/cli) · [GitHub Action setup](https://driftmap.in/downloads/cli#github-actions) · [Issues](https://github.com/nwjud54833/drift-map/issues)
 
-- `--direction` `request|response|event` — which side the payloads describe
-- `--fail-on` `breaking|warning|off` — threshold for the exit code (default `breaking`)
-- `--format` `text|json|markdown` — output format (default `text`)
-- `--config` — optional JSON file mapping `RULE_*` IDs to `breaking|warning|safe|info`
-- `--out` — write the report to a file instead of stdout
-- `--quiet` — print only the verdict line (for scripts)
-- `--verbose` — include raw `RULE_*` identifiers and sample counts
-- `--color` `auto|always|never` — ANSI colors; `auto` enables them only on a TTY. `--quiet` stays plain even under `--color=always`.
-
-JSON sample inputs can be passed as glob patterns (`*`, `**`, `?`, and character classes). All matched sample files are combined before contract inference. OpenAPI files must be passed individually.
-
-`compare` remains a backwards-compatible alias for `diff`.
-
-## GitHub Action
-
-The repository root includes a composite Action that builds this CLI, posts or updates one sticky PR comment, and returns the comparison's gate status. Grant the workflow `pull-requests: write` permission:
-
-```yaml
-permissions:
-  contents: read
-  pull-requests: write
-
-steps:
-  - uses: actions/checkout@v4
-  - uses: nwjud54833/drift-map@v2.5.12
-    with:
-      baseline-path: contracts/openapi-base.yaml
-      candidate-path: contracts/openapi.yaml
-      fail-on: breaking
-      github-token: ${{ secrets.GITHUB_TOKEN }}
-```
-
-For local development in this repository, the workflow example is [`.github/workflows/contract-review.yml`](../../.github/workflows/contract-review.yml). The action expects a `pull_request` event and a token with permission to write issue comments.
-
-See a [live breaking-change PR with the posted DriftMap report](https://github.com/nwjud54833/drift-map/pull/12).
-
-### Hosted workspace baseline
-
-The CLI and Action can fetch a selected workspace baseline over HTTPS. From the signed-in Workbench, select a cloud workspace with a baseline and choose **Use in CI / GitHub Action** to issue a 90-day read URL and separate promotion token. Store the URL as `DRIFTMAP_BASELINE_URL` and the promotion token as `DRIFTMAP_PROMOTE_TOKEN` in GitHub Actions secrets. Read tokens only read the workspace's selected baseline. Promotion tokens only promote that workspace and are accepted only by `POST /api/v1/workspaces/<workspace-id>/baseline`.
-
-```yaml
-steps:
-  - uses: actions/checkout@v4
-  - uses: nwjud54833/drift-map@v2.5.12
-    with:
-      baseline-path: ${{ secrets.DRIFTMAP_BASELINE_URL }}
-      candidate-path: contracts/openapi.yaml
-      promote-on-push: true
-      promote-token: ${{ secrets.DRIFTMAP_PROMOTE_TOKEN }}
-      webhook-url: ${{ secrets.DRIFTMAP_WEBHOOK_URL }}
-      github-token: ${{ secrets.GITHUB_TOKEN }}
-```
-
-Trigger the workflow on `pull_request` and `push` to `main`. The Action compares on both events and promotes only after a successful `main` push when `promote-on-push: true`. Set `webhook-url` to an HTTPS Slack/Discord-compatible incoming webhook for best-effort breaking-drift and promotion notices; DriftMap rejects private or local destinations. The standalone CLI supports `--webhook-url` for comparisons and `driftmap promote <baseline-url> <candidate-file> --webhook-url <url>`. Hosted reads accept HTTPS URLs only, reject redirects, and are limited to 2 MB. URL tokens are redacted from report output and sent to the API as authorization headers.
-
-## Exit codes
-
-- `0` — no findings at or above the threshold (pass)
-- `1` — findings at or above the threshold (fail)
-- `2` — usage or input error (missing file, unparseable JSON, unsupported OpenAPI 3.1, oversize input)
-
-## Repository
-
-Documentation and source: <https://github.com/nwjud54833/drift-map>. Reporting issues: <https://github.com/nwjud54833/drift-map/issues>
+MIT licensed. See LICENSE and dist/THIRD-PARTY-NOTICES.txt.

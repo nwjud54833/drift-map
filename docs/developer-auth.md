@@ -1,6 +1,6 @@
 # Developer Authentication & Access Guide
 
-DriftMap connects the **CLI (`driftmap-cli` `0.1.3`)**, **VS Code extension (`driftmap.driftmap` `0.2.0`)**, and **CI/CD pipelines** to your existing DriftMap account (Google or GitHub OAuth). No separate developer accounts or passwords exist.
+DriftMap connects the **CLI (`driftmap-cli` `0.1.4`)**, **VS Code extension (`driftmap.driftmap` `0.2.1`)**, and **CI/CD pipelines** to your existing DriftMap account (Google or GitHub OAuth). No separate developer accounts or passwords exist.
 
 Local comparisons (`diff`, `compare`, inline editor diagnostics, and local reports) always work **offline without signing in**.
 
@@ -40,7 +40,7 @@ driftmap auth revoke
 
 ## 2. VS Code Extension Authentication
 
-Commands added in `0.2.0` (all 6 original commands preserved):
+Selected commands in the candidate extension
 
 - `DriftMap: Sign In` (official `vscode.AuthenticationProvider` + external browser + PKCE S256 + `vscode://driftmap.driftmap/auth-callback`)
 - `DriftMap: Sign Out`
@@ -54,7 +54,9 @@ Commands added in `0.2.0` (all 6 original commands preserved):
 
 **Storage & privacy:** Credentials live strictly in VS Code `SecretStorage` — never in `settings.json`, `globalState`, `workspaceState`, or logs. Cloud operations require **Workspace Trust** (`capabilities.untrustedWorkspaces.supported = "limited"`); untrusted workspaces stay local-only.
 
-**Supported platforms & remote hosts:** Desktop Windows, macOS, and Linux are fully supported. Remote SSH, WSL, and dev containers use VS Code's official `env.openExternal` + URI handler forwarding; environments that cannot forward `vscode://` URIs should use the CLI device flow (`driftmap login --device`) or a scoped `DRIFTMAP_TOKEN`.
+**Desktop and remote hosts**
+
+The extension targets desktop VS Code on Windows, macOS and Linux. Remote SSH, WSL and dev containers depend on the editor forwarding the browser callback to the correct extension host. Test this with the installed extension before rollout. If the host cannot handle `vscode://` callbacks, use the CLI device flow (`driftmap login --device`) with an available OS keyring, or a scoped automation token for the CLI.
 
 ---
 
@@ -67,12 +69,16 @@ Create scoped, expiring personal access tokens at `/settings/developer-access`:
 - Token plaintext (`dmp_...`) is shown **only once** at creation; only its SHA-256 digest is stored on the server.
 - Supports atomic one-click **rotation** and immediate **revocation**.
 
+Install the checksum-verified 0.1.4 archive in a trusted CI workspace before providing the token. Use the installed binary directly so a missing dependency cannot cause npm to fetch a different version. Do not run this step on untrusted pull request code.
+
 ```yaml
-env:
-  DRIFTMAP_TOKEN: ${{ secrets.DRIFTMAP_TOKEN }}
 steps:
-  - run: npx driftmap-cli whoami
-  - run: npx driftmap-cli workspace list
+  - name: Verify DriftMap account access
+    env:
+      DRIFTMAP_TOKEN: ${{ secrets.DRIFTMAP_TOKEN }}
+    run: |
+      node node_modules/driftmap-cli/dist/cli.js whoami
+      node node_modules/driftmap-cli/dist/cli.js workspace list
 ```
 
 Minimum recommended scopes for read-only CI checks: `profile:read`, `workspaces:read`, `contracts:read`.
@@ -95,4 +101,4 @@ Minimum recommended scopes for read-only CI checks: `profile:read`, `workspaces:
 - **`No OS keyring available` on Linux:** Install/unlock `libsecret` (`secret-tool`) or pass `DRIFTMAP_TOKEN` via environment.
 - **Session expired or revoked:** Run `driftmap login` (or `DriftMap: Sign In` in VS Code). Check `/settings/developer-access` Security Activity for `refresh.reuse_detected` or `session.revoked`.
 - **Untrusted workspace warning in VS Code:** Local comparisons continue normally. Trust the workspace only if you trust its contents before connecting to DriftMap cloud.
-- **Publication status:** Neither `driftmap-cli@0.1.3` (npm registry currently hosts `0.1.1`) nor `driftmap.driftmap@0.2.0` (VS Code Marketplace) has been published externally. Install reviewed artifacts from `/downloads` after verifying `SHA256SUMS.txt`.
+- **Publication status:** Neither `driftmap-cli@0.1.4` (npm registry currently hosts `0.1.1`) nor `driftmap.driftmap@0.2.1` (VS Code Marketplace) has been published externally. Use the reviewed local candidate archives until the downloads page lists these versions. Verify `SHA256SUMS.txt`.

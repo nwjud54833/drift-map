@@ -1,0 +1,4 @@
+{
+  "info": {"name":"Orders","schema":"https://schema.getpostman.com/json/collection/v2.1.0/collection.json"},
+  "item":[{"name":"List orders","request":{"method":"GET","url":"https://example.invalid/orders"},"response":[{"name":"OK","code":200,"body":"{\"id\":42,\"currency\":\"USD\"}"}]}]
+}

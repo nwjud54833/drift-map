@@ -73,7 +73,7 @@ export default function CLI() {
           <p>
             Run <code>npx driftmap-cli --help</code> in your project. Use{" "}
             <code>compare</code> with the public release. Install the downloaded
-            package for <code>diff</code> and <code>--config</code>.
+            package for <code>diff</code>, <code>--config</code> and <code>login</code>.
           </p>
         </details>
         <details>

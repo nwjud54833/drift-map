@@ -1,0 +1,18 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "resolveJsonModule": true,
+    "types": ["node"],
+    "paths": {
+      "@/*": ["../../frontend/*"],
+      "zod": ["./node_modules/zod"],
+      "js-yaml": ["./node_modules/@types/js-yaml"]
+    }
+  },
+  "include": ["src"]
+}

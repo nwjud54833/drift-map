@@ -59,15 +59,21 @@ export const workflow = `name: Contract check
 on: pull_request
 permissions:
   contents: read
-  pull-requests: write
 jobs:
   compare:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: nwjud54833/drift-map@v2.5.12
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          baseline-path: contracts/old.json
-          candidate-path: contracts/new.json
-          fail-on: breaking
-          github-token: \${{ secrets.GITHUB_TOKEN }}`;
+          token: \${{ secrets.GITHUB_TOKEN }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Verify and run the offline CLI
+        run: |
+          echo "${manifest.cli.sha256}  ${manifest.cli.name}" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/dm"
+          tar -xzf ${manifest.cli.name} -C "$RUNNER_TEMP/dm"
+          node "$RUNNER_TEMP/dm/package/dist/cli.js" diff contracts/old.json contracts/new.json --fail-on breaking`;

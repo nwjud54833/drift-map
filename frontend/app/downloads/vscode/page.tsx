@@ -48,9 +48,9 @@ export default function Editor() {
           <Image
             unoptimized
             src="/downloads/commands.png"
-            width={1080}
-            height={668}
-            alt="Six DriftMap commands listed in the VS Code Command Palette"
+            width={1520}
+            height={960}
+            alt="DriftMap comparison, account and workspace commands in the VS Code Command Palette"
           />
           <figcaption>Search for DriftMap in the Command Palette.</figcaption>
         </figure>
@@ -60,7 +60,7 @@ export default function Editor() {
           <h2>Inspect a removed field</h2>
           <DiagnosticPreview />
           <p>
-            Run <strong>DriftMap: Compare contract files</strong>. Select the
+            Run <strong>DriftMap: Compare API Contracts</strong>. Select the
             old JSON file first, then the new one. When currency is missing, the
             extension underlines its original key in the baseline.
           </p>
@@ -77,9 +77,9 @@ export default function Editor() {
           <Image
             unoptimized
             src="/downloads/problems.png"
-            width={1080}
-            height={668}
-            alt="A removed currency key underlined on line three with the DriftMap diagnostic in Problems"
+            width={1520}
+            height={960}
+            alt="Two order responses with a missing currency, a changed total and a null tracking ID in Problems"
           />
           <figcaption>
             The Problems panel points to the original field.
@@ -103,7 +103,7 @@ export default function Editor() {
         <details id="release" open>
           <summary>Release notes · v{manifest.vscode.version}</summary>
           <p>
-            Adds official VS Code <code>AuthenticationProvider</code> sign-in
+            Updates the command guide and extension branding. Includes VS Code <code>AuthenticationProvider</code> sign-in
             with PKCE S256 and <code>SecretStorage</code>, Account sidebar,
             status bar states, Workspace Trust gating, and workspace switching,
             alongside local file comparisons, inline diagnostics, findings tree,
@@ -125,7 +125,7 @@ export default function Editor() {
           <p>
             Comparison runs in the local extension host. History retains counts
             and timestamps for up to 30 comparisons. Opening Workbench requires
-            confirmation and includes both documents in a recoverable URL
+            sign-in and confirmation and includes both documents in a recoverable URL
             fragment. Browser history can retain the link. Never use this
             handoff with secrets.
           </p>

@@ -1,15 +1,16 @@
 {
   "name": "driftmap",
-  "displayName": "DriftMap",
+  "displayName": "DriftMap – API Contract Diff",
   "publisher": "driftmap",
-  "version": "0.2.0",
-  "description": "Inspect API contract changes locally in your editor and connect securely to DriftMap workspaces.",
+  "version": "0.2.1",
+  "description": "Compare JSON and OpenAPI files offline. Catch breaking API changes in Problems, save a baseline and review migration guidance in VS Code.",
   "license": "MIT",
   "engines": {
     "vscode": "^1.90.0"
   },
   "categories": [
-    "Other"
+    "Testing",
+    "Linters"
   ],
   "main": "./dist/extension.cjs",
   "capabilities": {
@@ -124,5 +125,29 @@
         }
       ]
     }
+  },
+  "icon": "icon.png",
+  "galleryBanner": {
+    "color": "#090909",
+    "theme": "dark"
+  },
+  "keywords": [
+    "api",
+    "openapi",
+    "json",
+    "yaml",
+    "contract testing",
+    "breaking changes",
+    "api diff",
+    "compatibility"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nwjud54833/drift-map.git",
+    "directory": "extensions/vscode"
+  },
+  "homepage": "https://driftmap.in/downloads/vscode",
+  "bugs": {
+    "url": "https://github.com/nwjud54833/drift-map/issues"
   }
 }

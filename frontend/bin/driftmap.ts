@@ -12,7 +12,7 @@
  * Nothing here may import Prisma, Auth.js, Dexie, or a Next.js runtime.
  */
 
-import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { basename, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
@@ -76,7 +76,7 @@ Options:
   --color <auto|always|never>           When to colorize (default: auto; colors need a TTY and NO_COLOR unset)
   --webhook-url <https-url>               Best-effort notification for breaking drift and baseline promotion
   --help                                Show this help
-  --version                             Print the checkout CLI package version
+  --version                             Print the CLI package version
 
 Examples:
   driftmap diff main.json candidate.json --format markdown --out report.md
@@ -938,7 +938,7 @@ async function runPromoteCommand(argv: string[]): Promise<number> {
 async function main(): Promise<number> {
   const argv = process.argv.slice(2);
   if (argv.length === 1 && argv[0] === "version") {
-    process.stdout.write(`driftmap-cli ${CLI_VERSION} (checkout)\n`);
+    process.stdout.write(`driftmap-cli ${CLI_VERSION}\n`);
     return 0;
   }
   if (argv[0] === "help") {
@@ -954,7 +954,7 @@ async function main(): Promise<number> {
     return 2;
   }
   if (parsed.version) {
-    process.stdout.write(`driftmap-cli ${CLI_VERSION} (checkout)\n`);
+    process.stdout.write(`driftmap-cli ${CLI_VERSION}\n`);
     return 0;
   }
   if (parsed.help) {
@@ -983,9 +983,20 @@ async function main(): Promise<number> {
   return outcome.exitCode;
 }
 
-const invokedDirectly = process.argv[1] !== undefined
-  && import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
-if (invokedDirectly) {
+// npm bin links can leave argv[1] pointing at the link while Node resolves
+// import.meta.url to the real module. A missed entry point silently passes CI.
+function isEntryPoint(file: string | undefined): boolean {
+  if (!file) return false;
+  if (import.meta.url === pathToFileURL(resolve(file)).href) return true;
+  try {
+    return import.meta.url === pathToFileURL(realpathSync(file)).href;
+  } catch {
+    // Test runners and embedders can supply a non-file argv[1].
+    return false;
+  }
+}
+
+if (isEntryPoint(process.argv[1])) {
   main().then((exitCode) => { process.exitCode = exitCode; }).catch(() => {
     process.stderr.write(`${errorBlock("Unable to complete the contract comparison.")}\n`);
     process.exitCode = 2;
