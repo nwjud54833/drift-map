@@ -143,7 +143,12 @@ async function main() {
   }
 }
 
-main().catch(() => {
+main().catch((error) => {
+  // Keep URLs, request bodies, credentials and Playwright call logs out of CI.
+  const location = error?.stack?.match(/ci-e2e-monitors\.mjs:\d+:\d+/)?.[0];
+  const kind = error?.name === "TimeoutError" ? "timeout" :
+    error?.code === "ERR_ASSERTION" ? "assertion" : "unexpected error";
+  console.error(kind, location ?? "outside test harness");
   console.error("Monitor E2E failed. Sensitive diagnostics suppressed.");
   process.exit(1);
 });
