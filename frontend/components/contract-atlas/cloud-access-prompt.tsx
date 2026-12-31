@@ -1,7 +1,8 @@
 "use client";
 
-import { Cloud, LoaderCircle, X } from "lucide-react";
+import { Cloud, X } from "lucide-react";
 import { AuthProviderButtons } from "@/components/auth/google-auth-button";
+import { Spinner } from "@/components/ui/spinner";
 
 export function CloudAccessPrompt({ onStayLocal }: { onStayLocal: () => void }) {
   return <div className="ca-cloud-prompt-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onStayLocal(); }}>
@@ -19,5 +20,10 @@ export function CloudAccessPrompt({ onStayLocal }: { onStayLocal: () => void }) 
 
 export function SessionStatus({ status }: { status: "loading" | "authenticated" | "unauthenticated" }) {
   if (status !== "loading") return null;
-  return <span className="ca-session-status" role="status" aria-live="polite"><LoaderCircle size={13} className="ca-auth-spinner" /> Checking session…</span>;
+  return (
+    <span className="ca-session-status ui-spinner-inline" role="status" aria-live="polite">
+      <Spinner variant="flow" size={12} />
+      <span>Checking session…</span>
+    </span>
+  );
 }

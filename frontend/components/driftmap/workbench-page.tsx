@@ -9,6 +9,7 @@ import { useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { Images } from "lucide-react";
 import { PaneDivider } from "./pane-divider";
+import { Spinner } from "@/components/ui/spinner";
 import type { ChangeSeverity, ContractDirection, ContractSnapshot, ImportArtifact, Workspace } from "@/lib/contract/types";
 import { buildDiff, compareContracts } from "@/lib/contract/compare";
 import { OpenApiComparisonError } from "@/lib/contract/openapi";
@@ -1136,9 +1137,12 @@ export function WorkbenchPage({ billing = true }: { billing?: boolean } = {}) {
 
       {loading || reviewStatus === "loading" ? (
         <div className="flex-1 grid place-items-center p-10" aria-busy="true">
-          <p className="font-mono text-xs text-[#5E606E]" role="status" aria-live="polite">
-            {mode === "cloud" ? "Loading cloud workspaces…" : "Opening the local workspace…"}
-          </p>
+          <div className="ui-spinner-center text-[#9496A1]">
+            <Spinner variant="grid" size={24} />
+            <p className="font-mono text-xs text-[#9496A1]" role="status" aria-live="polite">
+              {mode === "cloud" ? "Loading cloud workspaces…" : "Opening the local workspace…"}
+            </p>
+          </div>
         </div>
       ) : !hasComparison ? (
         <WorkbenchEmptyState

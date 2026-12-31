@@ -7,6 +7,7 @@ import { Cloud, HardDrive, Share2, FolderOpen, Check, FileText, ShieldAlert, Shi
 import type { Workspace } from "@/lib/contract/types";
 import { getProCheckoutUrl } from "@/lib/client/pro-checkout";
 import type { ExampleDiffPresetId } from "@/lib/workbench/example-presets";
+import { Spinner } from "@/components/ui/spinner";
 
 /**
  * Workbench sub-toolbar.
@@ -307,8 +308,9 @@ export function WorkbenchToolbar({
             </button>
           )}
 
-          <button type="button" onClick={onShareReview} disabled={sharingReview || !active?.baselineSnapshotId || !active.candidateSnapshotId} className="btn-geist-secondary rounded-lg px-3 py-1.5 text-xs font-mono text-sky-200 disabled:opacity-50">
-            {sharingReview ? "Preparing link…" : "Share Review Link"}
+          <button type="button" onClick={onShareReview} disabled={sharingReview || !active?.baselineSnapshotId || !active.candidateSnapshotId} aria-busy={sharingReview} className="btn-geist-secondary rounded-lg px-3 py-1.5 text-xs font-mono text-sky-200 inline-flex items-center gap-1.5 disabled:opacity-50">
+            {sharingReview && <Spinner variant="flow" size={11} />}
+            <span>{sharingReview ? "Preparing link…" : "Share Review Link"}</span>
           </button>
 
           <button

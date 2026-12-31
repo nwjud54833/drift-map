@@ -6,6 +6,7 @@ import { GeistMono } from "geist/font/mono";
 import "./tokens.css";
 import "./globals.css";
 import "./primitives.css";
+import "./spinkit.css";
 import "./workbench.css";
 import "./landing-v4.css";
 import "./product.css";

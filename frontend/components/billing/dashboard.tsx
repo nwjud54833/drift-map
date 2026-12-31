@@ -5,6 +5,7 @@ import type { Report } from "@/lib/saas/report";
 import { price } from "@/lib/saas/prices";
 export type { Offer as PlanView } from "@/lib/saas/catalog";
 import { labels, type Resource } from "@/lib/saas/policy";
+import { Spinner } from "@/components/ui/spinner";
 
 export const panel = "dm-account-panel rounded-xl border border-white/15 bg-[#090909] p-5 min-w-0 space-y-4";
 export const field = "rounded-md bg-black px-3 py-2 text-sm border border-white/20 min-w-0 max-w-full";
@@ -73,7 +74,10 @@ export function useDashboard<T>(path: string) {
       </button>
     </p>
   ) : !data ? (
-    <p role="status">Loading account…</p>
+    <p role="status" className="ui-spinner-inline">
+      <Spinner variant="flow" size={12} />
+      <span>Loading account…</span>
+    </p>
   ) : null;
   return { data, busy, message, submit };
 }

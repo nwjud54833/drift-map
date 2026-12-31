@@ -7,6 +7,7 @@ import { signOut } from "next-auth/react";
 import { Avatar } from "@/components/ui/avatar";
 import { Menu, MenuHeader, MenuItem, MenuSeparator } from "@/components/ui/menu";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Spinner } from "@/components/ui/spinner";
 import { browserPreferenceStorage, writeWorkbenchMode } from "@/lib/workbench/preferences";
 
 interface AccountUser {
@@ -32,7 +33,12 @@ export function AccountMenu({ user }: { user: AccountUser | null }) {
   }
 
   if (signingOut) {
-    return <span className="ca-auth-loading" role="status" aria-live="polite">Signing out…</span>;
+    return (
+      <span className="ca-auth-loading ui-spinner-inline" role="status" aria-live="polite">
+        <Spinner variant="flow" size={11} />
+        <span>Signing out…</span>
+      </span>
+    );
   }
 
   const label = user.name ?? user.email ?? "Account";
