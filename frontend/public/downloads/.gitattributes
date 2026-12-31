@@ -1,0 +1,9 @@
+# Serve identical download bytes from Windows and Linux checkouts.
+examples/v1.yaml text eol=lf
+examples/orders.postman_collection.json text eol=lf
+examples/contract-check.yml text eol=lf
+INTEGRATIONS.sha256 text eol=lf
+SHA256SUMS.txt text eol=lf
+*.tgz binary
+*.vsix binary
+*.whl binary

@@ -60,7 +60,7 @@ export function activate(ctx: v.ExtensionContext) {
       getTreeItem: (x) => x,
     },
   });
-  view.message = "Choose Compare contract files to begin.";
+  view.message = "Choose Compare API Contracts to begin.";
 
   const history = () => ctx.workspaceState.get<string[]>("history", []);
 

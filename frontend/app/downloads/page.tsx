@@ -1,4 +1,6 @@
 import Image from "next/image";
+import { Catalog } from "./catalog";
+import manifest from "@/lib/downloads/manifest.json";
 import Link from "next/link";
 import { pageMetadata } from "@/lib/seo/metadata";
 import { install, registry } from "@/lib/downloads/commands";
@@ -15,7 +17,7 @@ export default function Downloads() {
   return (
     <>
       <header className="dl-intro">
-        <div className="dl-label">Developer tools</div>
+        <div className="dl-label">Developer downloads · Release candidates</div>
         <h1>DriftMap, wherever you build.</h1>
         <p>
           Detect breaking API changes directly from your editor, terminal and
@@ -44,10 +46,10 @@ export default function Downloads() {
           >
             <Image
               src="/downloads/problems.png"
-              width={1080}
-              height={668}
+              width={1520}
+              height={960}
               unoptimized
-              alt="The extension flags the removed currency field in old.json"
+              alt="Order API comparison with three breaking changes in the VS Code Problems panel"
             />
           </Link>
           <div className="dl-actions">
@@ -89,7 +91,7 @@ export default function Downloads() {
       </div>
       <section className="dl-registry">
         <div>
-          <h2>Install from npm</h2>
+          <h2>Published CLI</h2>
           <p>
             {registry} uses <code>compare</code>. For custom rules, use the
             downloadable package.
@@ -97,6 +99,7 @@ export default function Downloads() {
         </div>
         <CopyLine value={install} label="npm install" />
       </section>
+      <Catalog />
       <section>
         <h2>Compatibility</h2>
         <table>
@@ -135,7 +138,7 @@ export default function Downloads() {
           <p>
             Use npm for the currently published <code>0.1.1</code>{" "}
             <code>compare</code> command. Download the newer{" "}
-            <code>0.1.3</code> archive for custom compatibility rules,{" "}
+            <code>{manifest.cli.version}</code> archive for custom compatibility rules,{" "}
             <code>diff</code>, and secure developer authentication (pending npm
             publication approval).
           </p>

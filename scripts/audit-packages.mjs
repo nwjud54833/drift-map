@@ -29,11 +29,24 @@ const SECRET_PATTERNS = [
 
 function checkArchive(name, entries, textSampleFn) {
   const issues = [];
+  const cli = name.endsWith(".tgz");
+  const expected = cli ? [
+    "package/package.json", "package/LICENSE", "package/README.md",
+    "package/dist/cli.js", "package/dist/THIRD-PARTY-NOTICES.txt",
+  ] : [
+    "extension.vsixmanifest", "[Content_Types].xml", "extension/package.json",
+    "extension/readme.md", "extension/changelog.md", "extension/icon.png",
+    "extension/LICENSE.txt", "extension/JS-YAML-LICENSE.txt", "extension/ZOD-LICENSE.txt",
+    "extension/dist/extension.cjs",
+  ];
+  if (entries.length !== expected.length || expected.some(path => !entries.includes(path))) {
+    return ["Unexpected or missing package members in " + name];
+  }
   for (const entry of entries) {
     for (const pat of FORBIDDEN_PATHS) {
       if (pat.test(entry)) issues.push(`Forbidden path in ${name}: ${entry}`);
     }
-    if (/\.(js|cjs|mjs|json|md|txt|xml)$/i.test(entry)) {
+    if (!entry.endsWith(".png")) {
       const content = textSampleFn(entry);
       for (const pat of SECRET_PATTERNS) {
         if (pat.test(content)) issues.push(`Potential secret matched ${pat} in ${name}:${entry}`);
@@ -41,6 +54,13 @@ function checkArchive(name, entries, textSampleFn) {
       if (/(?:^|\/)package\.json$/.test(entry)) {
         try {
           const pkgJson = JSON.parse(content);
+          const expectedName = cli ? "driftmap-cli" : "driftmap";
+          if (pkgJson.name !== expectedName || pkgJson.license !== "MIT" ||
+              pkgJson.version !== (cli ? manifest.cli.version : manifest.vscode.version) ||
+              (!cli && (pkgJson.publisher !== "driftmap" || pkgJson.main !== "./dist/extension.cjs")) ||
+              (cli && pkgJson.bin?.driftmap !== "dist/cli.js")) {
+            issues.push("Incorrect package identity, version, entry point or license in " + name);
+          }
           for (const hook of ["preinstall", "install", "postinstall", "prepare"]) {
             if (pkgJson.scripts && pkgJson.scripts[hook]) {
               issues.push(`Lifecycle install script "${hook}" found in ${name}:${entry}`);
@@ -127,6 +147,9 @@ const frontendLock = JSON.parse(readFileSync(resolve(root, "frontend/package-loc
 const bundledComponents = (lock, pkgNames) =>
   pkgNames.map((name) => {
     const meta = lock.packages["node_modules/" + name];
+    if (!meta?.integrity || !meta.version || !meta.license) {
+      throw new Error("Incomplete dependency metadata for " + name);
+    }
     return {
       type: "library",
       name,
@@ -134,6 +157,10 @@ const bundledComponents = (lock, pkgNames) =>
       licenses: meta?.license ? [{ license: { id: meta.license } }] : [],
     };
   });
+
+// The CLI pins its own esbuild aliases. The VSIX resolves from frontend.
+// js-yaml's command-line parser is not part of either bundle.
+const bundled = ["js-yaml", "zod"];
 
 const emitSbom = (outFile, componentName, version, components) => {
   const sbom = {
@@ -148,12 +175,12 @@ const emitSbom = (outFile, componentName, version, components) => {
   writeFileSync(resolve(root, outFile), JSON.stringify(sbom, null, 2) + "\n");
 };
 
-emitSbom("docs/sbom-cli.json", "driftmap-cli", manifest.cli.version, bundledComponents(cliLock, ["argparse", "js-yaml", "zod"]));
+emitSbom("docs/sbom-cli.json", "driftmap-cli", manifest.cli.version, bundledComponents(cliLock, bundled));
 emitSbom(
   "docs/sbom-vscode.json",
   "driftmap.driftmap",
   manifest.vscode.version,
-  bundledComponents(frontendLock, ["argparse", "js-yaml", "zod"]),
+  bundledComponents(frontendLock, bundled),
 );
 
 console.log(

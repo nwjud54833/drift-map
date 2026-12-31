@@ -1,0 +1,72 @@
+name: MCP package compatibility
+on:
+  pull_request:
+    paths:
+      - "packages/mcp/**"
+      - "frontend/lib/**"
+      - "scripts/canonical-download.py"
+      - ".github/workflows/mcp-compatibility.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline-tools:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        node: [22, 24]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: packages/mcp
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: ${{ matrix.node }}
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm audit --audit-level=moderate
+      - run: npm pack
+      - name: Require exact reviewed bytes on every runner
+        shell: bash
+        run: |
+          python ../../scripts/canonical-download.py driftmap-mcp-0.1.0.tgz
+          cmp driftmap-mcp-0.1.0.tgz ../../frontend/public/downloads/driftmap-mcp-0.1.0.tgz
+      - name: Install packed archive and check a real STDIO session
+        shell: bash
+        run: |
+          mkdir clean
+          npm install --prefix clean --ignore-scripts ./driftmap-mcp-0.1.0.tgz
+          node test/offline.test.mjs clean/node_modules/driftmap-mcp/dist/server.js
+  attest-reviewed-downloads:
+    needs: offline-tools
+    if: github.repository == 'nwjud54833/drift-map' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Require exact distribution files and matching manifest
+        working-directory: frontend/public/downloads
+        run: |
+          sha256sum driftmap-mcp-0.1.0.tgz driftmap-sdk-local-0.1.0.tgz \
+            driftmap_client_local-0.1.0-py3-none-any.whl examples/v1.yaml \
+            examples/orders.postman_collection.json examples/contract-check.yml | cmp - INTEGRATIONS.sha256
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-path: |
+            frontend/public/downloads/driftmap-mcp-0.1.0.tgz
+            frontend/public/downloads/driftmap-sdk-local-0.1.0.tgz
+            frontend/public/downloads/driftmap_client_local-0.1.0-py3-none-any.whl

@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -80,4 +80,6 @@ for (const ext of ["ts", "cts"]) {
 }
 
 copyFileSync(join(here, "..", "..", "LICENSE"), join(here, "LICENSE"));
+writeFileSync(join(here, "dist", "THIRD-PARTY-NOTICES.txt"),
+  ["js-yaml", "zod"].map(name => name + "\n" + readFileSync(join(root, "node_modules", name, "LICENSE"), "utf8")).join("\n"));
 console.log("built packages/sdk/dist/index.{js,cjs,d.ts,d.cts}");

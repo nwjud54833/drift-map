@@ -3,7 +3,7 @@
     "id": "github-actions",
     "name": "GitHub Actions",
     "type": "Native",
-    "description": "Gate pull requests, update one sticky Markdown report, and optionally promote passing main baselines using a verified immutable commit SHA.",
+    "description": "Historical reference only. This Action revision installs an affected YAML parser. Use the verified CLI workflow in Downloads for new pull request checks.",
     "file": ".github/workflows/driftmap.yml",
     "code": "name: Contract check\non:\n  pull_request:\n  push:\n    branches: [main]\npermissions:\n  contents: read\n  pull-requests: write\njobs:\n  contract:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      # Pinned to verified DriftMap commit SHA (contains action.yml)\n      - uses: nwjud54833/drift-map@dbb47b4fab879e3707e201c4e0b843b86c42ddd8\n        with:\n          baseline-path: main.json\n          candidate-path: candidate.json\n          github-token: ${{ secrets.GITHUB_TOKEN }}\n          fail-on: breaking"
   },

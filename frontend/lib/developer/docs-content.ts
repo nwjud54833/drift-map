@@ -149,7 +149,7 @@ const ENRICHMENTS: Record<string, ArticleEnrichment> = {
         code: {
           label: "Repository root",
           language: "sh",
-          code: "npm ci --prefix packages/driftmap\nnpm run build --prefix packages/driftmap\nnode packages/driftmap/dist/cli.js --version\n# driftmap-cli 0.1.3 (checkout)",
+          code: "npm ci --prefix packages/driftmap\nnpm run build --prefix packages/driftmap\nnode packages/driftmap/dist/cli.js --version\n# driftmap-cli 0.1.4",
         },
       },
       {
@@ -816,7 +816,7 @@ const ENRICHMENTS: Record<string, ArticleEnrichment> = {
         id: "hardening",
         heading: "CI hardening checklist",
         bullets: [
-          `Pin DriftMap's GitHub Action by verified full commit SHA: ${ACTION_PIN_REF}.`,
+          `Avoid the historical pin ${ACTION_PIN_REF} because it installs js-yaml 4.3.2. Use the read-only CLI template in Downloads.`,
           "Restrict DRIFTMAP_PROMOTE_TOKEN to protected branch environments (for example push to main).",
           "Keep pull_request jobs read-only with respect to baselines.",
           "Never expose repository secrets to fork pull requests running untrusted code.",
@@ -1045,7 +1045,7 @@ const ENRICHMENTS: Record<string, ArticleEnrichment> = {
         id: "platforms",
         heading: "Supported platforms",
         bullets: [
-          `GitHub Actions pinned to verified immutable SHA (${ACTION_PIN_REF}).`,
+          "GitHub Actions with a checksum-verified CLI archive from Downloads.",
           "GitLab CI, Bitbucket Pipelines, Jenkins, Azure Pipelines, and CircleCI templates.",
           "Slack, Discord, and generic public HTTPS port-443 webhook notifications.",
           "Postman v2.1.0 collection (/developer/postman.json) covering all supported public & M2M endpoints.",

@@ -1,0 +1,22 @@
+name: Contract check
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Verify and run the offline CLI
+        run: |
+          echo "e34cc3803ce415d0a7112411c89541861ecce6622582053662a3b0c1a5db6014  driftmap-cli-0.1.4.tgz" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/dm"
+          tar -xzf driftmap-cli-0.1.4.tgz -C "$RUNNER_TEMP/dm"
+          node "$RUNNER_TEMP/dm/package/dist/cli.js" diff contracts/old.json contracts/new.json --fail-on breaking

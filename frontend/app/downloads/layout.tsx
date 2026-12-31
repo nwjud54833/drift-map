@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { PageMotion } from "@/components/motion/page-motion";
 import "./downloads.css";
+import "./catalog.css";
 
 export default function DownloadsLayout({
   children,

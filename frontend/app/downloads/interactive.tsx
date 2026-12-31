@@ -197,10 +197,9 @@ export function Installation() {
         <summary>GitHub Actions</summary>
         <p>
           Save as <code>.github/workflows/contracts.yml</code>. Commit both
-          example files under <code>contracts/</code>. The action needs access
-          to the repository and a writable pull request token for comments.
-          Forks can have read-only tokens. Use public-safe samples because the
-          report can include a review link.
+          example files under <code>contracts/</code> and the CLI archive at
+          the repository root. This read-only check verifies the archive and
+          fails on breaking changes. Results appear in the job log.
         </p>
         <CopyLine value={workflow} label="GitHub Actions workflow" />
       </details>
@@ -215,7 +214,7 @@ export function InstallGuide({tool}: {tool: "cli" | "vscode"}) {
   const steps = [
     ["Verify", "Compare the SHA-256 digest for " + pkg.name + " against the published checksum."],
     ["Install", tool === "cli" ? archiveInstall : "code --install-extension " + pkg.name],
-    ["Inspect", tool === "cli" ? "Run npx driftmap-cli --help in the project and inspect the available commands." : "Open the VS Code Command Palette and search for DriftMap: Compare contract files."],
+    ["Inspect", tool === "cli" ? "Run npx driftmap-cli --help in the project and inspect the available commands." : "Open the VS Code Command Palette and search for DriftMap: Compare API Contracts."],
   ];
   return <div className="dl-guide-steps">
     <small>Archive guide · v{pkg.version}</small>
