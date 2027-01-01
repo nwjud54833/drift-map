@@ -16,6 +16,34 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 from uuid import UUID
 
 DEFAULT_BASE_URL = "https://driftmap.in"
+
+
+def compare_schema(baseline: str, candidate: str, *, cli: str,
+                   mode: Literal["sql", "validator", "schema", "samples"] = "sql",
+                   fail_on: Literal["breaking", "warning"] = "breaking") -> dict[str, Any]:
+    """Compare inline metadata through a trusted local Phase 7 CLI bundle."""
+    if mode not in ("sql", "validator", "schema", "samples") or fail_on not in ("breaking", "warning"):
+        raise DriftError("options")
+    if any(len(text.encode("utf8")) > 524288 for text in (baseline, candidate)):
+        raise DriftError("size")
+    env = {k:v for k,v in os.environ.items() if k.upper() in ("PATH","SYSTEMROOT","WINDIR","TEMP","TMP")}
+    try:
+        with TemporaryDirectory() as temp:
+            paths = [Path(temp, f"{n}.json") for n in range(2)]
+            for path, text in zip(paths, (baseline, candidate)):
+                path.write_text(text, encoding="utf8")
+            args = ["schema"] if mode == "sql" else ["mongo", mode]
+            result = subprocess.run(["node", str(Path(cli).resolve()), "connectors", *args,
+                                     *map(str,paths), fail_on], env=env, timeout=10,
+                                    capture_output=True, encoding="utf8")
+            if result.returncode not in (0,1):
+                raise DriftError("comparison")
+            report = json.loads(result.stdout)
+            if report.get("layer") != "database" or report.get("passed") is not (result.returncode == 0):
+                raise DriftError("response")
+            return report
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        raise DriftError("runtime") from None
 MAX_DOCUMENT_BYTES = 2 * 1024 * 1024
 _TOKEN_RE = re.compile(r"^[A-Za-z0-9_.-]{1,4096}$")
 _COMMIT_SHA_RE = re.compile(r"^[0-9a-fA-F]{7,64}$")

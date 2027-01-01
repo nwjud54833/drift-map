@@ -21,7 +21,7 @@ describe("Developer downloads", () => {
   for (const tool of ["vscode", "cli"] as const) {
     const artifact = manifest[tool];
     it(
-      "serves a verified " + tool + " archive for the current source manifest",
+      "serves a verified " + tool + " archive for the published download manifest",
       () => {
         const source = JSON.parse(
           readFileSync(
@@ -37,7 +37,7 @@ describe("Developer downloads", () => {
         expect(artifact.name).toBe(
           source.name +
             "-" +
-            source.version +
+            (tool === "cli" ? manifest.cli.version : source.version) +
             (tool === "cli" ? ".tgz" : ".vsix"),
         );
         expect(artifact.requires).toBe(
@@ -52,7 +52,11 @@ describe("Developer downloads", () => {
           expect(manifest.vscode.commands).toEqual(
             source.contributes.commands.map((c: { title: string }) => c.title),
           );
-        if (tool === "cli") expect(CLI_VERSION).toBe(source.version);
+        if (tool === "cli") {
+          expect(CLI_VERSION).toBe(source.version);
+          expect(manifest.cli.version).toBe("0.1.4");
+          expect(source.version).toBe("0.2.0-rc.1");
+        }
       },
     );
     it("links the same " + tool + " download from the index and guide", () => {

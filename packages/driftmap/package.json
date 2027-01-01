@@ -1,6 +1,6 @@
 {
   "name": "driftmap-cli",
-  "version": "0.1.4",
+  "version": "0.2.0-rc.1",
   "description": "Compare JSON and OpenAPI contracts locally, classify breaking API changes and enforce compatibility in CI.",
   "bin": {
     "driftmap": "dist/cli.js",

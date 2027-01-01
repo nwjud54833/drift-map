@@ -10,6 +10,7 @@ export function execute(
 ): Promise<unknown> {
   if (active >= 2) throw Error("busy");
   if (signal.aborted) throw Error("cancelled");
+  const expires = performance.now() + deadline;
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL("./worker.js", import.meta.url), {
       workerData: job,
@@ -26,7 +27,10 @@ export function execute(
     active++;
     let done = false;
     const cancel = () => finish("cancelled");
-    const timer = setTimeout(() => finish("timeout"), deadline);
+    const timer = setTimeout(
+      () => finish("timeout"),
+      Math.max(0, expires - performance.now()),
+    );
     function finish(error?: string, result?: unknown) {
       if (done) return;
       done = true;
@@ -41,6 +45,10 @@ export function execute(
     signal.addEventListener("abort", cancel, { once: true });
     worker.once("error", () => finish("worker"));
     worker.once("exit", () => finish("worker"));
-    worker.once("message", (message) => finish(message.error, message.data));
+    // A busy event loop can deliver a worker message ahead of an overdue timer.
+    worker.once("message", (message) => {
+      if (performance.now() >= expires) finish("timeout");
+      else finish(message.error, message.data);
+    });
   });
 }

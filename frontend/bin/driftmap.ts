@@ -17,6 +17,7 @@ import { basename, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { gzipSync } from "node:zlib";
+import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
 
 import { compareContracts } from "@/lib/contract/compare";
 import { inferContract } from "@/lib/contract/infer";
@@ -56,6 +57,15 @@ export type ParseResult =
   | { ok: false; message: string };
 
 export const USAGE = `Usage: driftmap diff <baseline> <candidate> [options]
+       driftmap connectors list
+       driftmap connectors setup <provider> <schema-or-collection> <database|api|validator|schema|samples>
+       driftmap connectors snapshot <postgres|supabase|mysql> <schema> [--exposed]
+       driftmap connectors snapshot mongodb <collection>
+       driftmap connectors snapshot postgrest <schema>
+       driftmap connectors mongo <schema|validator|samples> <old.json> [new.json] [breaking|warning]
+       driftmap connectors schema <old.json> <new.json> [breaking|warning] [mappings.json]
+       driftmap connectors api <provider> <old> <new>
+       driftmap connectors infer <provider> <document>
        driftmap diff --baseline <file-or-url> --candidate <file> [options]
        driftmap promote <baseline-url> <candidate-file>
 
@@ -935,8 +945,39 @@ async function runPromoteCommand(argv: string[]): Promise<number> {
   return outcome.exitCode;
 }
 
+type ConnectorResult = Awaited<ReturnType<typeof import("../lib/connectors/local").integration>>;
+function isolatedImport(args: string[]) {
+  return new Promise<ConnectorResult>((resolve, reject) => {
+    const worker = new Worker(new URL(import.meta.url), {
+      workerData: { connectorImport: args }, env: {}, execArgv: [],
+      resourceLimits: { maxOldGenerationSizeMb: 128, maxYoungGenerationSizeMb: 16 },
+    });
+    const timer = setTimeout(() => { void worker.terminate(); reject(Error("connector_timeout")); }, 6500);
+    worker.once("message", ({result, code}) => {
+      clearTimeout(timer);
+      if (result) resolve(result);
+      else reject(Error(code));
+    });
+    worker.once("error", reject);
+    worker.once("exit", () => { clearTimeout(timer); reject(Error("connector_failed")); });
+  });
+}
 async function main(): Promise<number> {
   const argv = process.argv.slice(2);
+  if (argv[0] === "connectors") {
+    try {
+      const { integration } = await import("../lib/connectors/local");
+      const result = argv[1] !== "snapshot" && argv[1] !== "list" && import.meta.url.endsWith(".js")
+        ? await isolatedImport(argv.slice(1)) : await integration(argv.slice(1));
+      process.stdout.write(JSON.stringify(result) + "\n");
+      if ("passed" in result) return result.passed ? 0 : 1;
+      return "summary" in result && result.summary.breaking ? 1 : 0;
+    } catch (error) {
+      const code = error instanceof Error && /^(invalid_(command|provider|scope|snapshot|size|file|json|policy|mapping|api|definition)|scope_(mismatch|unavailable)|local_config_required|catalog_unavailable|unknown_connector|report_too_large|incomplete_catalog|connector_timeout)$/.test(error.message) ? error.message : "connector_failed";
+      process.stderr.write("DriftMap: " + code + "\n");
+      return 2;
+    }
+  }
   if (argv.length === 1 && argv[0] === "version") {
     process.stdout.write(`driftmap-cli ${CLI_VERSION}\n`);
     return 0;
@@ -996,7 +1037,11 @@ function isEntryPoint(file: string | undefined): boolean {
   }
 }
 
-if (isEntryPoint(process.argv[1])) {
+if (!isMainThread && Array.isArray(workerData?.connectorImport)) {
+  import("../lib/connectors/local").then(({integration}) => integration(workerData.connectorImport))
+    .then(result => parentPort!.postMessage({result}))
+    .catch(error => parentPort!.postMessage({code: error?.message}));
+} else if (isEntryPoint(process.argv[1])) {
   main().then((exitCode) => { process.exitCode = exitCode; }).catch(() => {
     process.stderr.write(`${errorBlock("Unable to complete the contract comparison.")}\n`);
     process.exitCode = 2;

@@ -1,6 +1,6 @@
 # DriftMap MCP
 
-Run eight DriftMap contract tools over local STDIO from a coding agent. This private release candidate uses the official TypeScript SDK 1.32.3 and negotiates MCP 2025-11-25 with a compatible client. No DriftMap login, database, model, API key or hosted endpoint is needed.
+Run twelve DriftMap contract tools over local STDIO from a coding agent. This private release candidate uses the official TypeScript SDK 1.32.3 and negotiates MCP 2025-11-25 with a compatible client. No DriftMap login, database, model, API key or hosted endpoint is needed.
 
 ## Install the reviewed preview
 
@@ -12,13 +12,13 @@ sha256sum -c SHA256SUMS.txt
 # macOS
 shasum -a 256 -c SHA256SUMS.txt
 # Windows PowerShell, compare with SHA256SUMS.txt
-Get-FileHash ./driftmap-mcp-0.1.0.tgz -Algorithm SHA256
+Get-FileHash ./driftmap-mcp-0.2.0-rc.1.tgz -Algorithm SHA256
 ```
 
 From a trusted project containing the archive, run
 
 ```sh
-npm install --ignore-scripts ./driftmap-mcp-0.1.0.tgz
+npm install --ignore-scripts ./driftmap-mcp-0.2.0-rc.1.tgz
 node -p "require('node:path').resolve('node_modules/driftmap-mcp/dist/server.js')"
 ```
 
@@ -126,3 +126,7 @@ npx --yes @modelcontextprotocol/inspector@2.21.0 --cli node dist/server.js --met
 ```
 
 Use a Node version supported by Inspector (for example 24.22.1). Inspector and the optional local-model demo are development checks and are not runtime dependencies. The worker bundles DriftMap's shared engine, Studio mock and impact code and js-yaml. See LICENSE and the packaged third-party notices. Keep `private: true` until npm ownership and publication are explicitly approved.
+
+## Phase 7 connectors
+
+Use list_connectors and connector_setup to generate commands, normalize_snapshot for explicit content and compare_schemas for SQL snapshots or MongoDB validators. No MCP tool opens a database, executes a shell or retrieves remote contracts.

@@ -37,13 +37,14 @@ jobs:
       - name: Require exact reviewed bytes on every runner
         shell: bash
         run: |
-          python ../../scripts/canonical-download.py driftmap-mcp-0.1.0.tgz
-          cmp driftmap-mcp-0.1.0.tgz ../../frontend/public/downloads/driftmap-mcp-0.1.0.tgz
+          python ../../scripts/canonical-download.py driftmap-mcp-0.2.0-rc.1.tgz
+          echo "c4312b3d254230f640cf7125b78c1752905fd410abecf8090023301241232276  driftmap-mcp-0.2.0-rc.1.tgz" | sha256sum -c -
+          echo "b20bb8f6e8d876251949aae31003b81cd954cb07efc94b2c066bb03a63e190ba  ../../frontend/public/downloads/driftmap-mcp-0.1.0.tgz" | sha256sum -c -
       - name: Install packed archive and check a real STDIO session
         shell: bash
         run: |
           mkdir clean
-          npm install --prefix clean --ignore-scripts ./driftmap-mcp-0.1.0.tgz
+          npm install --prefix clean --ignore-scripts ./driftmap-mcp-0.2.0-rc.1.tgz
           node test/offline.test.mjs clean/node_modules/driftmap-mcp/dist/server.js
   attest-reviewed-downloads:
     needs: offline-tools

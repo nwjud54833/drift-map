@@ -4,10 +4,19 @@ import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
-from driftmap import DriftError, Workspace, compare
+from driftmap import DriftError, Workspace, compare, compare_schema
 
 WORKSPACE_ID = "6f9619ff-8b86-4d3a-a5a5-6d2a7e5b6c10"
 CLI_BUNDLE = Path(__file__).resolve().parents[2] / "driftmap" / "dist" / "cli.js"
+
+
+class ConnectorTests(unittest.TestCase):
+    def test_validator_gate(self):
+        report = compare_schema('{"properties":{"id":{"type":"string"}}}',
+                                '{"required":["id"],"properties":{"id":{"type":"string"}}}',
+                                cli=str(CLI_BUNDLE), mode="schema")
+        self.assertFalse(report["passed"])
+        self.assertEqual(report["summary"]["breaking"], 1)
 
 
 class _StubHandler(BaseHTTPRequestHandler):

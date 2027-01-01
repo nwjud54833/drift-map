@@ -1,6 +1,6 @@
 # DriftMap JS / TS SDK · private local candidate
 
-Node.js 20+. Install dependencies in `frontend` and `packages/driftmap` first. Run `npm test` here to build ESM, CommonJS, and TypeScript declarations (`dist/index.{js,cjs,d.ts,d.cts}`) and verify the test suite. Run `npm pack` to produce a local tarball (`./driftmap-sdk-local-0.1.0.tgz`).
+Node.js 20+. Install dependencies in `frontend` and `packages/driftmap` first. Run `npm test` here to build ESM, CommonJS, and TypeScript declarations (`dist/index.{js,cjs,d.ts,d.cts}`) and verify the test suite. Run `npm pack` to produce a local tarball (`./driftmap-sdk-local-0.2.0-rc.1.tgz`).
 
 ```js
 import { compare, filter, render, infer, DriftError, Workspace } from "driftmap-sdk-local";
@@ -21,3 +21,7 @@ console.log(report.breaking, filter(report, "warning"), render(report, "markdown
 - **Dual module support**: ESM (`import`) and CommonJS (`require("driftmap-sdk-local")`).
 
 > This package is marked `"private": true` and is intentionally unpublished. Confirm npm scope ownership, approved package name, semantic version, and release authorization before any public release.
+
+## Phase 7 connectors
+
+Use listConnectors(), setupConnector("postgres","public","database"), apiContract, apiReport, schemaReport, documentSchema and documentReport for local connector operations. All inputs are explicit content. Database clients run only in the CLI.

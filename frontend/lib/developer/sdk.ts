@@ -2,6 +2,18 @@ import { DriftError } from "./engine";
 import type { ContractDirection, StoredContract } from "@/lib/contract/types";
 
 export * from "./engine";
+export {setupConnector} from "../connectors/setup";
+import { connectors, compareSchemas, compareApi, apiSnapshot } from "../connectors/catalog";
+import { compareMongo, mongoSnapshot } from "../connectors/mongo";
+
+export function listConnectors(): {id:string;name:string;group:string;capabilities:readonly string[]}[]{return connectors()}
+export function schemaReport(before:string,after:string,options:{failOn?:"breaking"|"warning";mappings?:{relation:string;column:string;apiPointer:string}[]}={}):{
+  passed:boolean; summary:Record<string,number>;findings:{path:string;severity:string;rule:string;recommendation:string;impacts:string[]}[]
+}{return compareSchemas(before,after,options.mappings,options.failOn)}
+export function apiContract(provider:string,text:string):object{return apiSnapshot(provider,text)}
+export function apiReport(provider:string,before:string,after:string):object{return compareApi(provider,before,after)}
+export function documentSchema(text:string,mode:"validator"|"schema"|"samples"):object{return mongoSnapshot(text,mode)}
+export function documentReport(before:string,after:string,mode:"validator"|"schema"|"samples"):object{return compareMongo(before,after,mode)}
 
 const DEFAULT_BASE_URL = "https://driftmap.in";
 const MAX_DOCUMENT_BYTES = 2 * 1024 * 1024;

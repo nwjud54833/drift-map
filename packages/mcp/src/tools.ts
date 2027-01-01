@@ -44,6 +44,78 @@ function tool<I extends z.ZodObject, O extends z.ZodObject>(
   return { description, input, output };
 }
 export const tools = {
+  list_connectors: tool(
+    "List offline connector capabilities. Database connections are CLI only.",
+    z.strictObject({}),
+    z.strictObject({
+      connectors: z.array(
+        z.strictObject({
+          id: z.string(),
+          name: z.string(),
+          group: z.string(),
+          capabilities: z.array(z.string()),
+        }),
+      ),
+    }),
+  ),
+  connector_setup: tool(
+    "Generate local capture commands and a pull request workflow. Never executes them.",
+    z.strictObject({
+      provider: z.string().min(1).max(40),
+      scope: z.string().min(1).max(63),
+      mode: z.enum(["database", "api", "validator", "schema", "samples"]),
+    }),
+    z.strictObject({
+      install: z.string(),
+      snapshots: z.array(z.string()),
+      compare: z.string(),
+      path: z.string(),
+      workflow: z.string(),
+    }),
+  ),
+  normalize_snapshot: tool(
+    "Normalize inline exported metadata. No file, network or database access. Output includes names and paths.",
+    z.strictObject({
+      provider: z.string().min(1).max(40),
+      document,
+      kind: z.enum(["api", "database", "validator", "schema", "samples"]),
+    }),
+    z.strictObject({
+      snapshot: z.string(),
+      layer: z.enum(["database", "api"]),
+    }),
+  ),
+  compare_schemas: tool(
+    "Compare two inline v1 SQL snapshots or two MongoDB JSON documents. Mappings are potential impact only.",
+    pair.omit({ direction: true }).extend({
+      mode: z.enum(["sql", "validator", "schema", "samples"]).optional(),
+      mappings: z
+        .array(
+          z.strictObject({
+            relation: z.string(),
+            column: z.string(),
+            apiPointer: z.string(),
+          }),
+        )
+        .max(128)
+        .optional(),
+      failOn: z.enum(["warning", "breaking"]).optional(),
+    }),
+    z.strictObject({
+      summary,
+      passed: z.boolean(),
+      layer: z.literal("database"),
+      findings: z.array(
+        z.strictObject({
+          path: z.string(),
+          rule: z.string(),
+          severity,
+          recommendation: z.string(),
+          impacts: z.array(z.string()).optional(),
+        }),
+      ),
+    }),
+  ),
   compare_contracts: tool(
     "Compare two inline contracts with DriftMap. Returns JSON pointers, rule IDs and types, without example values.",
     pair,
