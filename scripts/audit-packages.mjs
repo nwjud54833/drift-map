@@ -75,7 +75,14 @@ function checkArchive(name, entries, textSampleFn) {
   return issues;
 }
 
-const cliArchive = resolve(downloads, manifest.cli.name);
+const candidate = process.argv[2] === "--candidate";
+if (candidate) {
+  if (process.argv[3] !== "driftmap-cli-0.2.0-rc.1.tgz") throw Error("Unexpected candidate");
+  manifest.cli = { ...manifest.cli, name: process.argv[3], version: "0.2.0-rc.1",
+    sha256: "733910b90100d60a96b9fef58b3a8cc2ad5a3af14a91587c79f4ec555b02bb7e",
+    bytes: 1003618 };
+}
+const cliArchive = resolve(candidate ? root : downloads, manifest.cli.name);
 const vsixArchive = resolve(downloads, manifest.vscode.name);
 if (!existsSync(cliArchive) || !existsSync(vsixArchive)) {
   throw new Error("Run scripts/package-downloads.mjs before auditing packages.");
@@ -134,7 +141,7 @@ if (issues.length) {
 // Verify SHA-256 matches manifest
 for (const key of ["vscode", "cli"]) {
   const pkg = manifest[key];
-  const bytes = readFileSync(resolve(downloads, pkg.name));
+  const bytes = readFileSync(key === "cli" ? cliArchive : vsixArchive);
   const actual = createHash("sha256").update(bytes).digest("hex");
   if (actual !== pkg.sha256 || bytes.length !== pkg.bytes) {
     throw new Error(`Integrity mismatch for ${pkg.name}`);
