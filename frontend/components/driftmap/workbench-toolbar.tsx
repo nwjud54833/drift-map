@@ -210,6 +210,7 @@ export function WorkbenchToolbar({
           </div>
 
         <ControlDisclosure label="Share & export" compact={<Share2 size={16} aria-hidden/>}>
+          <Link href="/integrations#stack-heading" className="inline-flex items-center px-2.5 py-1 rounded-md text-xs border border-white/20 hover:text-white">Connectors &amp; CI</Link>
           {!canUseCloud && (
             <Link
               href="/signin"

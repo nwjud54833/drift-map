@@ -1,4 +1,6 @@
 import Link from "next/link";
+import {Stack} from "./stack";
+import "./stack.css";
 import { PageMotion } from "@/components/motion/page-motion";
 import { pageMetadata } from "@/lib/seo/metadata";
 import { Catalog } from "../downloads/catalog";
@@ -23,6 +25,7 @@ export default function Integrations() {
             locally, then use the same comparison in a pull request.
           </p>
         </header>
+        <Stack />
         <Catalog full />
         <footer>
           <Link href="/downloads">Downloads</Link>

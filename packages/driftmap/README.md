@@ -6,14 +6,14 @@ Detect breaking API changes in JSON samples and supported OpenAPI 3.0 or 3.1 doc
 
 Requires Node.js 20 or newer. Use a supported Node.js LTS release. The npm package is **driftmap-cli**. The separate package named **driftmap** is unrelated.
 
-For a downloaded release, verify the SHA-256 digest on the [CLI downloads page](https://driftmap.in/downloads/cli) and install the archive in your project.
+The existing [CLI downloads page](https://driftmap.in/downloads/cli) lists driftmap-cli-0.1.4.tgz. The Phase 7 candidate below is a separate unpublished build. Verify its SHA-256 digest against the candidate checksum file before installing.
 
 ```sh
-npm install --save-dev ./driftmap-cli-0.1.4.tgz
+npm install --save-dev ./driftmap-cli-0.2.0-rc.1.tgz
 npx driftmap-cli --version
 ```
 
-For a registry install, use `npm view driftmap-cli version` to check availability first. The earlier npm release 0.1.1 uses `compare` and does not include developer sign-in. The examples below target 0.1.4.
+For a registry install, use `npm view driftmap-cli version` to check availability first. The earlier npm release 0.1.1 uses `compare` and does not include developer sign-in. The examples below target 0.2.0-rc.1.
 
 ## Compare two files
 
@@ -51,3 +51,7 @@ Use `login --device` for a terminal without a local browser. Authorize only requ
 [CLI reference](https://driftmap.in/docs/cli) · [GitHub Action setup](https://driftmap.in/downloads/cli#github-actions) · [Issues](https://github.com/nwjud54833/drift-map/issues)
 
 MIT licensed. See LICENSE and dist/THIRD-PARTY-NOTICES.txt.
+
+## Phase 7 connectors
+
+Use `driftmap connectors list` to discover adapters and `driftmap connectors setup postgres public database` to generate local capture commands and a GitHub Actions workflow. Local snapshots require an authorized loopback service. See docs/universal-connectors.md in the source repository.

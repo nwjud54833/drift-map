@@ -1,0 +1,40 @@
+name: Local connector compatibility
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'frontend/lib/connectors/**'
+      - 'packages/driftmap/**'
+      - 'packages/mcp/**'
+      - '.github/workflows/phase7-connectors.yml'
+permissions:
+  contents: read
+jobs:
+  connectors:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-15]
+        node: [22, 24]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: ${{ matrix.node }}
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --prefix packages/driftmap
+      - run: npm test --prefix packages/driftmap
+      - name: Verify candidate archive and generated workflow
+        working-directory: packages/driftmap
+        shell: bash
+        run: |
+          npm pack --ignore-scripts
+          python ../../scripts/canonical-download.py driftmap-cli-0.2.0-rc.1.tgz
+          echo "733910b90100d60a96b9fef58b3a8cc2ad5a3af14a91587c79f4ec555b02bb7e  driftmap-cli-0.2.0-rc.1.tgz" | sha256sum -c -
+          npm install --offline --prefix clean --ignore-scripts --no-audit --no-fund ./driftmap-cli-0.2.0-rc.1.tgz
+          node clean/node_modules/driftmap-cli/dist/cli.js connectors setup postgres public database > setup.json
+          node -e "const plan=require('./setup.json');const yaml=require('js-yaml').load(plan.workflow);if(yaml.permissions.contents!=='read'||plan.snapshots.length!==2)process.exit(1)"

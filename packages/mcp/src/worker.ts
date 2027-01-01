@@ -1,4 +1,5 @@
 import { parentPort, workerData } from "node:worker_threads";
+import { setupConnector } from "@/lib/connectors/setup";
 import { load } from "js-yaml";
 import { compare, render, recommendation } from "@/lib/developer/engine";
 import { parseOpenApiText } from "@/lib/contract/openapi";
@@ -6,6 +7,13 @@ import { isKnownRuleId } from "@/lib/driftmap/rule-catalog";
 import { mock } from "@/components/studio/mock";
 import { impact, trace } from "@/components/studio/impact";
 import type { Job } from "./tools";
+import {
+  connectors,
+  parseSchema,
+  apiSnapshot,
+  compareSchemas,
+} from "@/lib/connectors/catalog";
+import { compareMongo, mongoSnapshot } from "@/lib/connectors/mongo";
 
 // Bound the tree before the shared parsers recurse. Reject aliased objects.
 function inspect(text: string, schema = false) {
@@ -21,7 +29,8 @@ function inspect(text: string, schema = false) {
     throw Error("contract");
   if (
     !schema &&
-    ("swagger" in root ||
+    (("swagger" in root &&
+      (root.swagger !== "2.0" || !json || "openapi" in root)) ||
       "asyncapi" in root ||
       (typeof root.info === "object" &&
         root.info !== null &&
@@ -67,6 +76,30 @@ function inspect(text: string, schema = false) {
 }
 
 function run(job: Job) {
+  if (job.name === "list_connectors") return { connectors: connectors() };
+  if (job.name === "connector_setup")
+    return setupConnector(job.args.provider, job.args.scope, job.args.mode);
+  if (job.name === "normalize_snapshot") {
+    const { provider, document, kind } = job.args;
+    inspect(document, kind !== "api");
+    const value =
+      kind === "api"
+        ? apiSnapshot(provider, document)
+        : kind === "database"
+          ? parseSchema(document)
+          : mongoSnapshot(document, kind);
+    if (value.connector !== provider) throw Error("contract");
+    return { snapshot: JSON.stringify(value), layer: value.layer };
+  }
+  if (job.name === "compare_schemas") {
+    const { baseline, candidate, mode = "sql", failOn, mappings } = job.args;
+    if (mode !== "sql" && mappings?.length) throw Error("contract");
+    const { summary, passed, findings } =
+      mode === "sql"
+        ? compareSchemas(baseline, candidate, mappings, failOn)
+        : compareMongo(baseline, candidate, mode, failOn);
+    return { summary, passed, findings, layer: "database" };
+  }
   if (job.name === "validate_openapi") {
     try {
       const value = inspect(job.args.document);
@@ -98,7 +131,10 @@ function run(job: Job) {
   const { baseline, candidate, direction = "response" } = job.args;
   const left = inspect(baseline);
   const right = inspect(candidate);
-  if (Object.hasOwn(left, "openapi") !== Object.hasOwn(right, "openapi"))
+  if (
+    Object.hasOwn(left, "openapi") !== Object.hasOwn(right, "openapi") ||
+    Object.hasOwn(left, "swagger") !== Object.hasOwn(right, "swagger")
+  )
     throw Error("contract");
   const rules =
     job.name === "check_compatibility_policy" ? job.args.rules : undefined;

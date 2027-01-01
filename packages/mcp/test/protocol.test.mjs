@@ -32,7 +32,22 @@ async function run(name, args = pair) {
 }
 test("real SDK initialization and tool schemas", () => {
   assert.equal(session.client.getServerVersion().name, "driftmap-mcp");
-  assert.equal(session.tools.length, 8);
+  assert.equal(session.tools.length, 12);
+  for (const name of [
+    "compare_contracts",
+    "validate_openapi",
+    "detect_breaking_changes",
+    "suggest_compatible_changes",
+    "generate_mock",
+    "generate_report",
+    "analyze_dependency_impact",
+    "check_compatibility_policy",
+    "list_connectors",
+    "connector_setup",
+    "normalize_snapshot",
+    "compare_schemas",
+  ])
+    assert.ok(session.tools.some((t) => t.name === name));
   for (const tool of session.tools) {
     assert.equal(tool.annotations.readOnlyHint, true);
     assert.equal(tool.annotations.openWorldHint, false);
